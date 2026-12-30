@@ -102,6 +102,38 @@ export function quadruped(o) {
   part('tail', [[cat ? cyl : taper, c2, [0, 0, -0.34], [cat ? 0.08 : 0.2, cat ? 0.9 : 0.66, cat ? 0.08 : 0.2], [cat ? 1.2 : 1.9, 0, 0]]], 0, 0.88, -0.6);
   return { root, rig, parts, kind: 'quad', height: 1.4 };
 }
+/** A warden: one body made out of several, badly. `many` adds the rest of the household. */
+export function abomination(o) {
+  const L = { skin: 0x8a9676, skin2: 0xa08478, skin3: 0x74808a, cloth: 0x3a2e24, iron: 0x4c4844, rust: 0x7a4a2c, bone: 0xcfc4a4, thread: 0x1c1512, ...o };
+  const root = new THREE.Group(), rig = new THREE.Group(), parts = {}; root.add(rig);
+  const part = (n, rows, x, y, z, par = rig, mat = bodyMat) => { const g = new THREE.Group(); g.position.set(x, y, z); const m = new THREE.Mesh(bake(rows), mat); m.castShadow = mat === bodyMat; g.add(m); par.add(g); return (parts[n] = g); };
+  /** A seam: a dark line with cross stitches. */
+  const seam = (x, y, z, len, rz, ry = 0) => { const out = [[box, L.thread, [x, y, z], [len, 0.025, 0.04], [0, ry, rz]]]; for (let i = -2; i <= 2; i++) { const k = i * len / 5; out.push([box, L.thread, [x + Math.cos(rz) * k, y + Math.sin(rz) * k, z], [0.025, 0.13, 0.05], [0, ry, rz]]); } return out; };
+  const b = L.bloat ? 1.22 : 1, body = [[orb, L.skin, [0, 0.12, 0.12], [1.3 * b, 1.15 * b, 1.15 * b]], [orb, L.skin2, [0, 0.72, 0], [1.5, 0.95, 0.95]], [ball, L.skin3, [0.12, 1.05, -0.24], [1, 0.62, 0.72]], [orb, L.skin3, [-0.36, 0.3, 0.4 * b], [0.6, 0.62, 0.42]], [ball, L.skin2, [0.44, 0.02, 0.36 * b], [0.44, 0.5, 0.4]],
+    [taper, L.cloth, [0, -0.42, 0.08], [1.16, 0.5, 1]], [box, L.cloth, [0.06, -0.62, 0.52], [0.52, 0.62, 0.05], [-0.1, 0, 0.05]], [torus, L.iron, [0, -0.2, 0.08], [1.3 * b, 1.18 * b, 1.4], [Math.PI / 2, 0, 0]], [box, L.rust, [0, -0.2, 0.66 * b], [0.34, 0.26, 0.08]],
+    ...seam(-0.02, 0.44, 0.62 * b, 0.9, 0.12), ...seam(0.22, 0.1, 0.7 * b, 0.62, -0.9), ...seam(-0.2, 0.86, 0.46, 0.6, 0.5), ...[0, 1, 2].map(i => [torus, L.bone, [0.34, 0.6 - i * 0.12, 0.34], [0.5, 0.2, 0.7], [Math.PI / 2, 0.5, 0]]),
+    ...[[-0.3, 1.3, -0.4], [0.16, 1.36, -0.44], [0.5, 1.14, -0.36]].map(([x, y, z], i) => [cone, L.bone, [x, y, z], [0.12, 0.42 + i * 0.06, 0.12], [-0.7, 0, -x * 0.5]])];
+  if (L.bloat) for (let i = 0; i < 9; i++) body.push([ball, 0xc8d060, [Math.sin(i * 2.4) * 0.55, 0.1 + Math.cos(i * 1.7) * 0.4, 0.5 + Math.cos(i * 2.4) * 0.16], 0.13 + (i % 3) * 0.05]);
+  if (L.many) { // faces, arms and scraps of livery
+    for (const [x, y, z, k, c] of [[-0.5, 0.5, 0.56, 0.36, L.skin3], [0.46, 0.42, 0.6, 0.34, 0xc0a890], [0.02, -0.02, 0.76, 0.38, L.skin2], [-0.62, 0, 0.34, 0.32, 0xb09a80], [0.66, 0.9, 0.24, 0.34, L.skin]]) body.push([ball, c, [x, y, z], [k, k * 1.15, k]], [box, 0x0c0808, [x - k * 0.2, y + k * 0.1, z + k * 0.46], [k * 0.22, k * 0.16, 0.05]], [box, 0x0c0808, [x + k * 0.2, y + k * 0.1, z + k * 0.46], [k * 0.22, k * 0.16, 0.05]], [ball, 0x0c0808, [x, y - k * 0.26, z + k * 0.42], [k * 0.3, k * 0.36, 0.08]]);
+    for (const [x, y, z, rx, rz, c] of [[-0.7, 0.4, 0.2, -1.1, 0.9, 0xb09a80], [0.72, 0.3, 0.3, -1.3, -0.8, L.skin3], [-0.3, 0.95, 0.44, -1.5, 0.3, 0xc0a890], [0.36, -0.14, 0.62, -1.2, -0.4, L.skin], [0.5, 1.2, -0.3, 0.7, -0.6, L.skin2], [-0.5, 1.2, -0.3, 0.7, 0.6, 0xb09a80]]) { const q = new THREE.Vector3(0, 1, 0).applyEuler(new THREE.Euler(-rx, 0, rz)); body.push([cyl, c, [x + q.x * 0.26, y + q.y * 0.26, z + q.z * 0.26], [0.13, 0.62, 0.13], [-rx, 0, rz]], [ball, c, [x + q.x * 0.6, y + q.y * 0.6, z + q.z * 0.6], 0.18]); }
+    for (const [x, y, z, c] of [[-0.2, 0.66, 0.5, 0x2f4468], [0.2, 0.24, 0.72, 0x7a2430], [-0.44, -0.06, 0.6, 0xe0d4bc]]) body.push([box, c, [x, y, z], [0.36, 0.3, 0.06], [0.1, 0, x]]);
+  }
+  part('body', body, 0, 1.15, 0);
+  const h = [[ball, L.skin3, [0, 0.12, 0], [0.46, 0.48, 0.46]], [box, L.skin3, [0, -0.06, 0.12], [0.36, 0.18, 0.3]], [box, 0x140c0a, [0, -0.02, 0.27], [0.24, 0.07, 0.04]], ...[-1, 0, 1].map(i => [box, L.bone, [i * 0.08, -0.03, 0.29], [0.05, 0.07, 0.03]]), ...seam(0.06, 0.28, 0.2, 0.3, 0.7), [ball, 0x140c0a, [0.1, 0.15, 0.2], [0.12, 0.11, 0.08]], [ball, 0x140c0a, [-0.1, 0.13, 0.2], [0.14, 0.13, 0.08]]];
+  if (L.helm) h.push([cyl, L.iron, [0, 0.26, 0], [0.54, 0.24, 0.54]], [ball, L.iron, [0, 0.38, 0], [0.54, 0.26, 0.54]], [cyl, L.rust, [0, 0.16, 0], [0.62, 0.05, 0.62]]);
+  part('head', h, 0.08, 2.02, 0.42); part('eyes', [[ball, L.eyes || 0xf0e060, [-0.1, 0.13, 0.24], 0.07], [ball, L.eyes || 0xf0e060, [0.1, 0.15, 0.24], 0.05]], 0, 0, 0, parts.head, glowMat);
+  part('armR', [[ball, L.skin2, [-0.04, 0.02, 0], [0.66, 0.6, 0.62]], [taper, L.skin, [-0.05, -0.36, 0], [0.46, 0.7, 0.46], [Math.PI, 0, 0]], [flare, L.skin3, [-0.05, -0.86, 0.04], [0.44, 0.56, 0.44], [Math.PI, 0, 0]], [torus, L.iron, [-0.05, -0.74, 0.04], [0.5, 0.5, 0.8], [Math.PI / 2, 0, 0]], [ball, L.skin, [-0.05, -1.2, 0.06], [0.4, 0.38, 0.4]], ...seam(-0.05, -0.56, 0.24, 0.36, 0)], -0.8, 1.92, 0.05);
+  const chain = (n, y) => Array.from({ length: n }, (_, i) => [torus, L.iron, [0, y - i * 0.13, 0.06], [0.12, 0.17, 0.5], [0, i % 2 ? Math.PI / 2 : 0, 0]]);
+  part('armL', [[ball, L.skin3, [0.04, 0.02, 0], [0.52, 0.5, 0.52]], [taper, L.skin2, [0.05, -0.34, 0], [0.36, 0.66, 0.36], [Math.PI, 0, 0]], [flare, L.skin, [0.05, -0.8, 0.04], [0.32, 0.5, 0.32], [Math.PI, 0, 0]], [ball, L.skin2, [0.05, -1.08, 0.06], [0.3, 0.3, 0.3]], ...(L.many ? [] : chain(4, -1.2))], 0.78, 1.86, 0.05);
+  const W = { cleaver: [[cyl, 0x4a3018, [0, 0, 0.1], [0.1, 0.6, 0.1], [Math.PI / 2, 0, 0]], [box, 0x7e7a74, [0, 0.16, 0.86], [0.06, 0.66, 1.05]], [box, 0xb8b0a4, [0, 0.49, 0.86], [0.03, 0.06, 1.05]], [box, 0x5a1a14, [0, 0.3, 1.1], [0.07, 0.3, 0.4]], [cyl, 0x14100e, [0, 0.26, 1.22], [0.14, 0.09, 0.14], [0, 0, Math.PI / 2]]],
+    hook: [[cyl, 0x4a3018, [0, 0, 0.4], [0.09, 1.3, 0.09], [Math.PI / 2, 0, 0]], [cyl, L.iron, [0, 0, 1.16], [0.1, 0.34, 0.1], [Math.PI / 2, 0, 0]], ...[0, 1, 2, 3, 4, 5].map(i => [cyl, 0x8a8278, [0, 0.3 - Math.cos(i * 0.62) * 0.3, 1.34 + Math.sin(i * 0.62) * 0.3], [0.09 - i * 0.008, 0.24, 0.09 - i * 0.008], [Math.PI / 2 - i * 0.62, 0, 0]])],
+    maul: [[cyl, 0x4a3018, [0, 0, 0.45], [0.1, 1.5, 0.1], [Math.PI / 2, 0, 0]], [cyl, 0x5a5650, [0, 0, 1.2], [0.5, 0.86, 0.5]], ...[-0.36, 0.36].map(y => [torus, L.rust, [0, y, 1.2], [0.56, 0.56, 0.9], [Math.PI / 2, 0, 0]])], none: [[ball, L.skin, [0, 0, 0], 0.1]] }[L.weapon || 'none'];
+  part('hand', W, -0.05, -1.2, 0.08, parts.armR);
+  const leg = (c, k) => [[taper, c, [0, -0.2, 0], [0.5 * k, 0.5, 0.52 * k], [Math.PI, 0, 0]], [flare, L.skin3, [0, -0.56, 0], [0.4 * k, 0.4, 0.42 * k]], [ball, L.skin, [0, -0.76, 0.1], [0.42 * k, 0.2, 0.58 * k]], [torus, L.iron, [0, -0.62, 0], [0.44 * k, 0.44 * k, 0.7], [Math.PI / 2, 0, 0]]];
+  part('legR', leg(L.skin2, 1.1), -0.34, 0.84, 0); part('legL', leg(L.skin, 0.95), 0.34, 0.84, 0);
+  return { root, rig, parts, kind: 'brute', height: 2.55 };
+}
 export function spider(o) {
   const [c1, c2] = o.col, root = new THREE.Group(), rig = new THREE.Group(), parts = {}; root.add(rig); const add = (n, rows, x, y, z, mat = bodyMat) => { const g = new THREE.Group(); g.position.set(x, y, z); const m = new THREE.Mesh(bake(rows), mat); m.castShadow = true; g.add(m); rig.add(g); parts[n] = g; };
   add('body', [[orb, c1, [0, 0.1, -0.55], [0.95, 0.8, 1.05]], [gem, c2, [0, 0.47, -0.6], [0.34, 0.14, 0.6]], [orb, c1, [0, 0, 0.15], [0.55, 0.42, 0.6]], [cone, 0xd8ccb0, [0.09, -0.15, 0.45], [0.07, 0.24, 0.07], [2.8, 0, 0]], [cone, 0xd8ccb0, [-0.09, -0.15, 0.45], [0.07, 0.24, 0.07], [2.8, 0, 0]]], 0, 0.6, 0);
@@ -111,8 +143,8 @@ export function spider(o) {
 }
 export function ooze(o) {
   const root = new THREE.Group(), rig = new THREE.Group(); root.add(rig); const mat = new THREE.MeshLambertMaterial({ color: o.col[0], transparent: true, opacity: 0.82, emissive: o.col[0], emissiveIntensity: 0.25 });
-  const m = new THREE.Mesh(new THREE.SphereGeometry(0.85, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.62), mat); m.position.y = 0.28; m.castShadow = true; rig.add(m);
-  const inner = new THREE.Mesh(bake([[ball, 0xd8ccb0, [0.2, 0.5, 0.1], [0.28, 0.28, 0.3]], [cyl, 0xd8ccb0, [-0.25, 0.4, 0.15], [0.07, 0.5, 0.07], [0.5, 0, 1]], [cyl, 0xd8ccb0, [0, 0.3, -0.3], [0.06, 0.6, 0.06], [1.2, 0.3, 0]], [box, 0x111111, [0.14, 0.52, 0.24], [0.06, 0.07, 0.03]], [box, 0x111111, [0.26, 0.52, 0.22], [0.06, 0.07, 0.03]]]), bodyMat); rig.add(inner);
+  const m = new THREE.Mesh(new THREE.SphereGeometry(0.85, o.small ? 12 : 18, o.small ? 8 : 12, 0, Math.PI * 2, 0, Math.PI * 0.62), mat); m.position.y = 0.28; m.castShadow = true; rig.add(m);
+  if (!o.small) rig.add(new THREE.Mesh(bake([[ball, 0xd8ccb0, [0.2, 0.5, 0.1], [0.28, 0.28, 0.3]], [cyl, 0xd8ccb0, [-0.25, 0.4, 0.15], [0.07, 0.5, 0.07], [0.5, 0, 1]], [cyl, 0xd8ccb0, [0, 0.3, -0.3], [0.06, 0.6, 0.06], [1.2, 0.3, 0]], [box, 0x111111, [0.14, 0.52, 0.24], [0.06, 0.07, 0.03]], [box, 0x111111, [0.26, 0.52, 0.22], [0.06, 0.07, 0.03]]]), bodyMat));
   const eyes = new THREE.Mesh(bake([[ball, o.col[1], [0.25, 0.82, 0.55], 0.17], [ball, o.col[1], [-0.18, 0.9, 0.55], 0.22], [ball, o.col[1], [0.02, 0.7, 0.72], 0.12]]), glowMat); rig.add(eyes);
   return { root, rig, parts: {}, kind: 'ooze', height: 1.4 };
 }
@@ -143,7 +175,7 @@ export const HEROES = {
 export function buildUnit(u) {
   let m; if (u.kind === 'pet') m = quadruped({ col: [0x8a8478, 0x5c564e], eyes: 0x80d0ff });
   else if (u.side === 'party') { const h = HEROES[`${u.cls}/${u.spec}`]; m = h.cat ? quadruped(h) : humanoid(h); }
-  else { const d = u.def; m = d.model === 'wolf' ? quadruped({ col: d.col, dog: d.dog, eyes: d.dog ? 0x1c120a : 0xffa030 }) : d.model === 'spider' ? spider(d) : d.model === 'ooze' ? ooze(d) : d.model === 'ghost' ? ghost(d) : humanoid(d.model === 'ghoul' ? { ...d.look, metal: 0, armor: 'leather', dead: false, eyes: 0xd0ff60, hunch: true, helm: 'none', hair: d.look.skin } : d.look); if (d.model === 'ghoul') m.hunch = 0.5; m.root.scale.setScalar(u.scale); if (d.model === 'spider') m.root.scale.multiplyScalar(0.95); }
+  else { const d = u.def; m = d.model === 'wolf' ? quadruped({ col: d.col, dog: d.dog, eyes: d.dog ? 0x1c120a : 0xffa030 }) : d.model === 'brute' ? abomination(d.look) : d.model === 'spider' ? spider(d) : d.model === 'ooze' ? ooze(d) : d.model === 'ghost' ? ghost(d) : humanoid(d.model === 'ghoul' ? { ...d.look, metal: 0, armor: 'leather', dead: false, eyes: 0xd0ff60, hunch: true, helm: 'none', hair: d.look.skin } : d.look); if (d.model === 'ghoul') m.hunch = 0.5; m.root.scale.setScalar(u.scale); if (d.model === 'spider') m.root.scale.multiplyScalar(0.95); }
   m.t = Math.random() * 9; m.walk = 0; m.swing = 0; m.hit = 0; m.dead = 0; m.scale = m.root.scale.x; m.height *= m.scale; return m;
 }
 const L = THREE.MathUtils.lerp;
@@ -157,6 +189,9 @@ export function pose(m, dt, speed, casting, alive, air = 0) {
     if (m.hunch) { P.armR.rotation.x -= 0.6; P.armL.rotation.x -= 0.6; } if (P.hand) P.hand.rotation.x = 0.25 - sw * 0.7 + (m.book ? 0 : P.gem ? -1.15 + m.cast * 1.3 : 0); P.body.rotation.y = s * 0.1 * a - sw * 0.45; P.body.position.y = 0.92 + br; P.head.position.y = 1.56 + br; P.head.rotation.y = sw * 0.2; if (P.cape) P.cape.rotation.x = 0.1 + a * 0.5 + Math.sin(m.t * 3) * 0.04 + (P.legL.rotation.x > 0 ? 0.03 : 0);
   } else if (m.kind === 'quad') {
     m.rig.position.y = Math.abs(s) * 0.08 * a; m.rig.rotation.x = Math.sin(m.walk * 2) * 0.05 * a - sw * 0.35; m.rig.position.z = sw * 0.5; P.l0.rotation.x = s * 0.9 * a - sw * 1.1; P.l1.rotation.x = Math.sin(m.walk + 0.7) * 0.9 * a; P.l2.rotation.x = -s * 0.9 * a; P.l3.rotation.x = -Math.sin(m.walk + 0.7) * 0.9 * a; P.head.rotation.x = br * 3 + sw * 0.5 - m.cast * 0.6; P.tail.rotation.set(Math.sin(m.t * 2) * 0.1 - a * 0.3, Math.sin(m.t * 2.6) * 0.3, 0);
+  } else if (m.kind === 'brute') { // a heavy, lopsided stomp
+    m.rig.position.y = Math.abs(Math.cos(m.walk)) * 0.1 * a - d * 0.1; m.rig.rotation.x = a * 0.12 + sw * 0.24 - m.hit * 0.04; m.rig.rotation.z = s * 0.07 * a; P.legR.rotation.x = s * 0.65 * a; P.legL.rotation.x = -s * 0.55 * a;
+    P.armR.rotation.set(-0.35 - s * 0.35 * a - sw * 2 - m.cast * 2.1, sw * 0.4, -0.16 - m.cast * 0.1); P.armL.rotation.set(-0.45 + s * 0.45 * a - m.cast * 1.2 - sw * 0.5, 0, 0.2 + m.cast * 0.3); P.hand.rotation.x = 0.35 - sw * 0.5; P.body.scale.set(1 + br * 1.4, 1 + br, 1 + br * 1.8); P.body.rotation.y = s * 0.08 * a - sw * 0.35; P.head.rotation.set(br * 3 + m.cast * 0.2, Math.sin(m.t * 0.7) * 0.25 * (1 - a), Math.sin(m.t * 0.9) * 0.1);
   } else if (m.kind === 'spider') { m.rig.position.y = br * 2; m.rig.position.z = sw * 0.6; for (let i = 0; i < 8; i++) { const l = P['l' + i], k = Math.sin(m.walk * 1.6 + (i % 4) * 1.6 + (i % 2) * 3.1); l.rotation.y = l.userData.y + k * 0.35 * a; l.rotation.z = Math.max(0, k) * 0.25 * a * (i % 2 ? 1 : -1); } }
   else if (m.kind === 'ooze') { const k = Math.sin(m.t * 3.2) * 0.07 + sw * 0.35 + Math.sin(m.walk * 2) * 0.1 * a; m.rig.scale.set(1 - k * 0.6, 1 + k, 1 - k * 0.6 + sw * 0.4); }
   else { m.rig.position.y = 0.25 + Math.sin(m.t * 1.6) * 0.12; m.rig.rotation.x = a * 0.25; P.armR.rotation.set(-0.5 - sw * 1.8 - m.cast * 1.7, 0, -0.25 - m.cast * 0.4); P.armL.rotation.set(-0.5 - m.cast * 1.7, 0, 0.25 + m.cast * 0.4); P.head.rotation.x = -m.cast * 0.4; }

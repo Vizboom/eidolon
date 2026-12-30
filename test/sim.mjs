@@ -1,9 +1,9 @@
 // Plays whole dungeons headlessly with AI in every seat.
-// Usage: node test/sim.mjs [class] [spec] [difficulty] [first map]   VERBOSE=1 for per-fight detail
-// Each spec starts at level 1, clears one dungeon through the gate, then takes the same hero into the other by the hidden way.
+// Usage: node test/sim.mjs [class] [spec] [difficulty]   VERBOSE=1 for per-fight detail
+// Each spec starts at level 1, clears both dungeons in order, and takes the front door in one and the hidden way in the other; then again with the doors swapped.
 import { Sim, heroOf } from '../src/sim.js';
 import { CLASSES, autoTalents } from '../src/classes.js';
-import { MAPS } from '../src/maps.js';
+import { MAPS, unlocked } from '../src/maps.js';
 import { moveTo } from '../src/ai.js';
 import { DOORS, dist, findPath } from '../src/world.js';
 
@@ -31,14 +31,21 @@ export function play({ cls, spec, map, hero = null, diff = 'normal', seed = 7, r
     if (k.boss || V) log.push(`${k.boss || k.mobs.join('+')} L${lv} ${Math.round(S.fightT)}s low ${Math.round(low * 100)}%${wipes > w0 ? ` WIPES ${wipes - w0}` : ''}${V ? ' ' + Object.values(S.meter).map(m => `${m.u.spec}:${Math.round(m.dmg / S.fightT)}/${Math.round(m.heal / S.fightT)}`).join(' ') : ''}`);
     if (!ok || bad) return end(false, bad || `stuck on ${k.boss || k.mobs} at ${p.x.toFixed(0)},${p.z.toFixed(0)}`);
   }
+  if (S.won && M.fall) { // the floor gives way, and the way out leads to the next dungeon
+    const L = M.fall, use = label => { const i = S.interactAt(); if (i?.label !== label) return false; i.use(); return true; }; let to = '';
+    S.on(e => { if (e.type === 'travel') to = e.to; });
+    if (!run(() => moveTo(S, p, { x: 0, z: -112 }, DT, 2), () => S.flags.fell && !S.fall, 60)) return end(false, 'the floor held');
+    if (!walk(...L.exit, 2.5) || !use(L.climb)) return end(false, 'stuck in the vault');
+    if (!walk(...L.down, 2.5) || !use(L.enter) || to !== L.to) return end(false, 'no way down');
+  }
   return end(S.won);
 }
-const [, , c, s, diff = 'normal', first] = process.argv; let fail = 0; const ids = Object.keys(MAPS);
+const [, , c, s, diff = 'normal'] = process.argv; let fail = 0;
 for (const cls in CLASSES) for (const spec in CLASSES[cls].specs) {
   if (c && (c !== cls || (s && s !== spec))) continue;
-  for (const a of first ? [first] : ids) {
-    const b = ids.find(x => x !== a); let hero = null;
-    for (const [map, route] of [[a, 'gate'], [b, 'alt']]) { const r = play({ cls, spec, map, hero, diff, route }); hero = r.hero; if (!r.ok) fail++; console.log(`${r.ok ? 'ok  ' : 'FAIL'} ${cls}/${spec} ${diff} ${map}/${route} L${r.from}-${r.level} ${r.time}min wipes ${r.wipes} ${r.why || ''}\n     ${r.log.join(V ? '\n     ' : ' | ')}`); if (!r.ok) break; }
+  for (const routes of [['gate', 'alt'], ['alt', 'gate']]) {
+    let hero = null;
+    for (const [i, map] of Object.keys(MAPS).entries()) { const route = routes[i]; if (!unlocked(map, hero?.clears)) { fail++; console.log(`FAIL ${map} is still locked`); break; } const r = play({ cls, spec, map, hero, diff, route }); hero = r.hero; if (!r.ok) fail++; console.log(`${r.ok ? 'ok  ' : 'FAIL'} ${cls}/${spec} ${diff} ${map}/${route} L${r.from}-${r.level} ${r.time}min wipes ${r.wipes} ${r.why || ''}\n     ${r.log.join(V ? '\n     ' : ' | ')}`); if (!r.ok) break; }
   }
 }
 process.exit(fail ? 1 : 0);

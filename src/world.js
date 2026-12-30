@@ -19,7 +19,8 @@ export function noise(x, z) {
 // ------------------------------------------------------------ current map
 // The active dungeon. loadMap() refills these in place, so importers always see the live map.
 export let MAP = null;
-export const FLOORS = [], PROPS = [], SHRINES = [], TORCHES = [], DOORS = {};
+/** PITS are holes knocked in a floor during a run, as [x0, x1, z0, z1]. */
+export const FLOORS = [], PROPS = [], SHRINES = [], TORCHES = [], DOORS = {}, PITS = [];
 const SEGS = [];
 
 /** Signed distance to the walkable outdoor corridor (negative = on it) and blended height. */
@@ -54,7 +55,7 @@ export function zoneAt(x, z) {
 
 /** Make a dungeon the active map: copies its data in, places torches and builds the navigation grid. */
 export function loadMap(m) {
-  MAP = m; for (const a of [FLOORS, PROPS, SHRINES, TORCHES, SEGS]) a.length = 0; for (const k in DOORS) delete DOORS[k];
+  MAP = m; for (const a of [FLOORS, PROPS, SHRINES, TORCHES, SEGS, PITS]) a.length = 0; for (const k in DOORS) delete DOORS[k];
   FLOORS.push(...m.floors); for (const p of m.paths) for (let i = 1; i < p.pts.length; i++) SEGS.push({ a: p.pts[i - 1], b: p.pts[i], w: p.w });
   PROPS.push(...m.props.map(p => ({ rot: 0, ...p }))); for (const k in m.doors) DOORS[k] = { ...m.doors[k], open: false };
   PROPS.filter(p => p.type === 'shrine').forEach((p, i) => SHRINES.push({ id: i, x: p.x, z: p.z, name: m.shrines[i] }));
@@ -99,6 +100,7 @@ function raster() {
 export function rebuildWalk() {
   const src = base.slice();
   for (const d of Object.values(DOORS)) if (!d.open) for (let x = d.x0 + 0.1; x < d.x1; x += 0.5) for (let z = d.z0; z < d.z1; z += 0.5) src[idx(x, z)] = 0;
+  for (const [x0, x1, z0, z1] of PITS) for (let x = x0 - 0.2; x < x1 + 0.3; x += 0.25) for (let z = z0 - 0.2; z < z1 + 0.3; z += 0.25) src[idx(x, z)] = 0;
   walk.fill(0);
   for (let j = 1; j < G.h - 1; j++) for (let i = 1; i < G.w - 1; i++) {
     const k = j * G.w + i;

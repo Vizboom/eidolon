@@ -9,9 +9,11 @@ No dungeon starts at the front door. You begin on the road below the castle and 
 | Dungeon | Levels | Ways in | Bosses |
 |---|---|---|---|
 | Hollowmoor Keep | 1 to 15 | The gate key, or the servants' door | Rusk, Gristle (optional), Brannoc, Ysolde, Malreth |
-| The Queen's Reach | 1 to 15 | The two beacons, or the smugglers' cave | Sallow (optional), Muldrec, Rend, Corvane, Isaude |
+| The Undercroft | 1 to 15, opens once Hollowmoor Keep is cleared | The two sluice wheels, or the corpse chute | Mudgett (optional), Grole, the Curdle, Harrow, the Unburied |
 
-**Hollowmoor Keep** starts in formal gardens: gravel walks, clipped hedges, fountains and statues on three terraces, watched by gardeners, watchmen, herbalists and their dogs. Past the Fountain Court it moves indoors to carpeted, furnished halls held by half-armoured household guards and formally dressed casters. Packs are three or four strong.
+**Hollowmoor Keep** starts in formal gardens: gravel walks, clipped hedges, fountains and statues on three terraces, watched by gardeners, watchmen, herbalists and their dogs. Past the Fountain Court it moves indoors to carpeted, furnished halls held by half-armoured household guards and formally dressed casters. Packs are three or four strong. When the king dies the throne room floor gives way, drops the party into a vault below, and the way out uncovers a second path beside the garden gates.
+
+**The Undercroft** starts at the same garden gates and follows that path down to the drains under the castle. It holds two kinds of enemy: wardens, stitched together from several people, who stand alone and hit hard; and slimes, which break into smaller, weaker slimes when killed (`split` in `src/foes.js`).
 
 Your hero keeps level, talents and gear between dungeons, and enemies match your level. One clear of each takes a hero from 1 to 15.
 

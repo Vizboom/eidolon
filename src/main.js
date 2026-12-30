@@ -1,7 +1,7 @@
 // Entry point: input, camera, and the bridge from simulation to screen.
 import * as THREE from 'three';
 import { Sim, heroOf } from './sim.js';
-import { MAPS } from './maps.js';
+import { MAPS, unlocked } from './maps.js';
 import { A } from './classes.js';
 import { buildWorld, buildSky } from './scene.js';
 import { bodyMat, buildUnit, pose } from './models.js';
@@ -31,17 +31,18 @@ function showMap(id) {
 function resize() { const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.fov = w < h ? 70 : 58; camera.updateProjectionMatrix(); const px = h * renderer.getPixelRatio() * 0.9; fx.mat.uniforms.h.value = world.flames.uniforms.h.value = px; }
 
 // --------------------------------------------------------------- game flow
-const goodSave = s => (s && s.v === 2 && MAPS[s.map] && s.cls && s.spec ? s : null), seed = () => (Math.random() * 1e9) | 0;
+/** A usable save. If its dungeon no longer exists the hero is kept, and `rev` 0 sends them to the dungeon choice. */
+const goodSave = s => (s && s.v === 2 && s.cls && s.spec ? (MAPS[s.map] ? s : { ...s, map: 'hollowmoor', rev: 0 }) : null), seed = () => (Math.random() * 1e9) | 0;
 function title() {
   started = vista = false; $('hud').hidden = true; clearViews(); sim = ui = null; const s = goodSave(store.get(KEY));
-  createScreen({ save: s, onPick(cls, spec) { if (preview) scene.remove(preview.root); preview = buildUnit({ side: 'party', cls, spec }); preview.root.position.set(1.2, groundY(1.2, 154), 154); preview.root.rotation.y = 0.35; scene.add(preview.root); preview.swing = 1; }, onStart: h => choose({ ...h, level: 1, xp: 0, gear: {}, talents: {}, clears: {} }, 'hollowmoor'), onContinue() { if (s.won || (s.rev || 1) !== (MAPS[s.map].rev || 1)) return choose(heroOf(s)); /* finished, or the dungeon was rebuilt since */ try { showMap(s.map); begin(new Sim({ cls: s.cls, spec: s.spec, name: s.name, diff: s.diff, map: s.map, seed: seed(), save: s })); } catch (e) { console.error(e); title(); } } });
+  createScreen({ save: s, onPick(cls, spec) { if (preview) scene.remove(preview.root); preview = buildUnit({ side: 'party', cls, spec }); preview.root.position.set(1.2, groundY(1.2, 154), 154); preview.root.rotation.y = 0.35; scene.add(preview.root); preview.swing = 1; }, onStart: h => choose({ ...h, level: 1, xp: 0, gear: {}, talents: {}, clears: {} }, 'hollowmoor'), onContinue() { if (s.won || (s.rev ?? 1) !== (MAPS[s.map].rev || 1)) return choose(heroOf(s)); /* finished, or the dungeon was rebuilt since */ try { showMap(s.map); begin(new Sim({ cls: s.cls, spec: s.spec, name: s.name, diff: s.diff, map: s.map, seed: seed(), save: s })); } catch (e) { console.error(e); title(); } } });
 }
 /** Dungeon choice. The hero comes along; the run in progress does not. */
 function choose(hero, first) {
   started = false; $('hud').hidden = true; clearViews(); sim = ui = null; if (preview) scene.remove(preview.root); preview = null; vista = true;
-  dungeonScreen({ hero, first: first || Object.keys(MAPS).sort((a, b) => (hero.clears[a] || 0) - (hero.clears[b] || 0))[0], onShow: showMap, onBack: title, onGo: (map, diff) => { showMap(map); begin(new Sim({ ...hero, hero, diff, map, seed: seed() })); save(); } });
+  dungeonScreen({ hero, first: first || Object.keys(MAPS).filter(id => unlocked(id, hero.clears)).sort((a, b) => (hero.clears[a] || 0) - (hero.clears[b] || 0))[0], onShow: showMap, onBack: title, onGo: (map, diff) => { showMap(map); begin(new Sim({ ...hero, hero, diff, map, seed: seed() })); save(); } });
 }
-function clearViews() { for (const v of views.values()) scene.remove(v.root); views.clear(); for (const z of [...fx.zones.keys()]) fx.dropZone(z); for (const m of fx.shots.values()) scene.remove(m); fx.shots.clear(); }
+function clearViews() { $('fade').classList.remove('on'); for (const v of views.values()) scene.remove(v.root); views.clear(); for (const z of [...fx.zones.keys()]) fx.dropZone(z); for (const m of fx.shots.values()) scene.remove(m); fx.shots.clear(); }
 function begin(s) {
   initAudio(); clearViews(); if (preview) scene.remove(preview.root); preview = null; vista = false; $('create').hidden = true; sim = s; started = true; autorun = false; cam.yaw = Math.PI; cam.pitch = 0.2; cam.dist = 9; for (const k in keys) keys[k] = false; stick.x = stick.z = 0;
   sim.resolveSoft = (u, a) => { let t = u.target; if (t?.side === 'party') t = t.target; return t?.side === 'foe' && t.alive ? t : null; }; sim.on(onEvent);
@@ -63,7 +64,7 @@ function onEvent(e) {
     case 'castdone': { const v = V(e.u); if (v) v.swing = 1; break; }
     case 'zone': fx.addZone(e.z); break; case 'zonegone': fx.dropZone(e.z); break; case 'shake': shakeV = Math.max(shakeV, e.v); break; case 'kick': sfx('kick', at(e.t)); break; case 'pull': sfx('roar'); break;
     case 'death': sfx('die', at(e.t)); break; case 'level': sfx('level'); fx.play({ kind: 'beam', x: p.x, z: p.z, c: 0xffe08a }); fx.play({ kind: 'nova', x: p.x, z: p.z, r: 6, c: 0xffe08a }); break;
-    case 'door': sfx('door'); break; case 'won': sfx('win'); break; case 'gone': { const v = V(e.u); if (v) { scene.remove(v.root); views.delete(e.u); } break; } case 'blink': case 'teleport': for (const [u, v] of views) if (e.type === 'teleport' ? u.side === 'party' : u === e.u) v.snap = true; if (e.type === 'teleport') { cam.yaw = p.dir; cam.snap = true; } break;
+    case 'door': sfx('door'); break; case 'rumble': sfx('door'); break; case 'collapse': sfx('boom', 1); sfx('door'); fx.play({ kind: 'burst', x: e.x, z: e.z, r: 6, s: 'phys' }); break; case 'won': sfx('win'); break; case 'gone': { const v = V(e.u); if (v) { scene.remove(v.root); views.delete(e.u); } break; } case 'blink': case 'teleport': for (const [u, v] of views) if (e.type === 'teleport' ? u.side === 'party' : u === e.u) v.snap = true; if (e.type === 'teleport') { if (sim.fall) cam.pitch = 0.2; cam.yaw = p.dir; cam.snap = true; } break;
     case 'boss': setTimeout(() => ui?.nextLoot(), 1900); break; case 'save': save(); break;
   }
 }
@@ -100,8 +101,9 @@ function camOk(x, y, z, indoor) {
   if (indoor) return !!f || z > 37.4; if (f) return y > groundY(x, z) + 0.25 && !(f.id === 'gate' && y > 20); return MAP.clear(x, y, z) && y > terrainH(x, z) + 0.4;
 }
 function placeCamera(dt, v) {
-  const p = v.root.position, zone = zoneAt(sim.player.x, sim.player.z), hy = p.y + (v.kind === 'quad' ? 1.45 : 1.75) - 0, k = cam.snap ? 1 : Math.min(1, dt * 16); cam.snap = false; cam.x += (p.x - cam.x) * k; cam.y += (hy - cam.y) * Math.min(1, dt * 11 + (k === 1 ? 1 : 0)); cam.z += (p.z - cam.z) * k;
-  const cp = Math.cos(cam.pitch), dx = -Math.sin(cam.yaw) * cp, dy = Math.sin(cam.pitch), dz = -Math.cos(cam.yaw) * cp; let d = 0.4; const max = cam.dist; while (d < max) { const n = Math.min(max, d + 0.25); if (!camOk(cam.x + dx * (n + 0.3), cam.y + dy * (n + 0.1), cam.z + dz * (n + 0.3), zone.indoor)) break; d = n; if (n === max) break; }
+  const p = v.root.position, zone = zoneAt(sim.player.x, sim.player.z), sink = Math.min(0, sim.player.lift || 0), hy = p.y - sink * 0.85 + (v.kind === 'quad' ? 1.45 : 1.75), k = cam.snap ? 1 : Math.min(1, dt * 16); cam.snap = false; cam.x += (p.x - cam.x) * k; cam.y += (hy - cam.y) * Math.min(1, dt * 11 + (k === 1 ? 1 : 0)); cam.z += (p.z - cam.z) * k;
+  if (sink) cam.pitch += (0.95 - cam.pitch) * Math.min(1, dt * 7); // look down the hole, not through the floor
+  const cp = Math.cos(cam.pitch), dx = -Math.sin(cam.yaw) * cp, dy = Math.sin(cam.pitch), dz = -Math.cos(cam.yaw) * cp; let d = 0.4; const max = cam.dist; if (sim.fall) d = max; while (d < max) { const n = Math.min(max, d + 0.25); if (!camOk(cam.x + dx * (n + 0.3), cam.y + dy * (n + 0.1), cam.z + dz * (n + 0.3), zone.indoor)) break; d = n; if (n === max) break; }
   cam.cur = d < cam.cur ? cam.cur + (d - cam.cur) * Math.min(1, dt * 18) : cam.cur + (d - cam.cur) * Math.min(1, dt * 5); if (cam.cur > d + 0.6) cam.cur = d; const s = shakeV * 0.25; shakeV = Math.max(0, shakeV - dt * 1.3);
   camera.position.set(cam.x + dx * cam.cur + (Math.random() - 0.5) * s, cam.y + dy * cam.cur + (Math.random() - 0.5) * s, cam.z + dz * cam.cur + (Math.random() - 0.5) * s); camera.lookAt(cam.x, cam.y + 0.25, cam.z); v.root.visible = cam.cur > 1; return zone;
 }
@@ -124,8 +126,8 @@ function step(dt) {
   if (jumpV || jump > 0) { jump += jumpV * dt; jumpV -= 16 * dt; if (jump <= 0) { jump = 0; jumpV = 0; } }
   for (const u of sim.units) {
     const near = dist(u, p) < 72; let v = views.get(u); if (!v) { if (!near) continue; v = buildUnit(u); v.snap = true; views.set(u, v); scene.add(v.root); } v.root.visible = near; if (!near) { v.snap = true; continue; }
-    const q = v.root.position, y = groundY(u.x, u.z), k = v.snap ? 1 : Math.min(1, dt * 20); q.x += (u.x - q.x) * k; q.z += (u.z - q.z) * k; if (v.snap) { v.y = y; v.dir = u.dir; v.snap = false; } v.y += (y - v.y) * Math.min(1, dt * 14); const hop = u.dash ? Math.min(1, Math.hypot(u.dash.x - u.x, u.dash.z - u.z) / 5) * 0.9 : 0; v.hop = (v.hop || 0) + (hop - (v.hop || 0)) * Math.min(1, dt * 14); q.y = v.y + v.hop + (u === p ? jump : 0);
-    v.dir += Math.atan2(Math.sin(u.dir - v.dir), Math.cos(u.dir - v.dir)) * Math.min(1, dt * 13); v.root.rotation.y = v.dir; pose(v, dt, u.dash ? 9 : u.input?.back ? -u.moving : u.moving, !!u.cast, u.alive, u === p ? clamp(jump * 2, 0, 1) : 0); if (!u.alive && u.side === 'foe' && u.deadT > 18) q.y -= (u.deadT - 18) * 0.25;
+    const q = v.root.position, y = groundY(u.x, u.z), k = v.snap ? 1 : Math.min(1, dt * 20); q.x += (u.x - q.x) * k; q.z += (u.z - q.z) * k; if (v.snap) { v.y = y; v.dir = u.dir; v.snap = false; } v.y += (y - v.y) * Math.min(1, dt * 14); const hop = u.dash ? Math.min(1, Math.hypot(u.dash.x - u.x, u.dash.z - u.z) / 5) * 0.9 : 0; v.hop = (v.hop || 0) + (hop - (v.hop || 0)) * Math.min(1, dt * 14); q.y = v.y + v.hop + (u === p ? jump : 0) + (u.lift || 0);
+    v.dir += Math.atan2(Math.sin(u.dir - v.dir), Math.cos(u.dir - v.dir)) * Math.min(1, dt * 13); v.root.rotation.y = v.dir; pose(v, dt, u.dash ? 9 : u.input?.back ? -u.moving : u.moving, !!u.cast, u.alive, u.lift ? 1 : u === p ? clamp(jump * 2, 0, 1) : 0); if (!u.alive && u.side === 'foe' && u.deadT > 18) q.y -= (u.deadT - 18) * 0.25;
   }
   const t = p.target; ring.visible = !!t && t.alive && !!views.get(t); if (ring.visible) { const v = views.get(t), s = (t.rad || 0.5) * 1.5 + 0.35; ring.position.set(v.root.position.x, groundY(t.x, t.z) + 0.12, v.root.position.z); ring.scale.set(s, 1, s); ring.material.color.set(t.side === 'foe' ? (t.engaged ? 0xff4020 : 0xffb040) : 0x60d060); }
   const zone = placeCamera(dt, views.get(p)); sky.step(dt, time, views.get(p).root.position, zone, camera);

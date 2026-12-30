@@ -20,6 +20,7 @@ export class FX {
     switch (e.kind) {
       case 'nova': this.ring(e.x, e.z, e.r, e.c); for (let i = 0; i < 26; i++) { const a = i / 26 * 6.28; this.part(e.x, y + 0.4, e.z, Math.sin(a) * e.r * 1.8, 1, Math.cos(a) * e.r * 1.8, e.c, 0.35, 0.5, -1, 0.93); } break;
       case 'spin': for (const h of [0.8, 1.3]) { const m = this.mesh(new THREE.RingGeometry(e.r * 0.45, e.r * 0.62, 24, 1, 0, 4.2).rotateX(-Math.PI / 2), e.c, 0.35, (m, k) => { m.rotation.y = -k * 7; m.scale.setScalar(0.8 + k * 0.5); }, 0.45); m.position.set(e.x, y + h, e.z); } break;
+      case 'splat': this.ring(e.x, e.z, e.r, e.c, 0.4); for (let i = 0; i < 24; i++) { const a = Math.random() * 6.28, v = 2 + Math.random() * 5; this.part(e.x, y + 0.6, e.z, Math.sin(a) * v, 2 + Math.random() * 4, Math.cos(a) * v, e.c, 0.45, 0.7, -12); } break;
       case 'slash': this.ring(e.x, e.z, e.r, e.c, 0.3, y + 0.8); break;
       case 'cone': { const c = SCH[e.s]; for (let i = 0; i < 40; i++) { const a = e.dir + (Math.random() * 2 - 1) * e.half, r = Math.random() * e.r; this.part(e.x + Math.sin(a) * r, y + 0.2, e.z + Math.cos(a) * r, Math.sin(a) * 4, 2 + Math.random() * 3, Math.cos(a) * 4, c, 0.4, 0.6, -6); } break; }
       case 'burst': { const c = SCH[e.s]; this.ring(e.x, e.z, e.r, c, 0.4); for (let i = 0; i < 26; i++) { const a = Math.random() * 6.28, r = Math.random() * e.r; this.part(e.x + Math.sin(a) * r, y + 0.2, e.z + Math.cos(a) * r, 0, 3 + Math.random() * 4, 0, c, 0.45, 0.6, -6); } break; }

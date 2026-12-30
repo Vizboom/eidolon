@@ -3,7 +3,7 @@
 import { A, CLASSES, RES, START_LEVEL, MAX_LEVEL, LEARN_AT, autoTalents, pointsAt, xpNeed } from './classes.js';
 import { FOES, SLOT_W, itemHp, itemPower, lootFor } from './foes.js';
 import { MAPS, bracketOf } from './maps.js';
-import { DOORS, MAP, SHRINES, loadMap, clamp, dist, groundY, los, moveBy, nearestFree, clearLine, rebuildWalk, rng, zoneAt } from './world.js';
+import { DOORS, MAP, PITS, SHRINES, loadMap, clamp, dist, groundY, los, moveBy, nearestFree, clearLine, rebuildWalk, rng, zoneAt } from './world.js';
 import { thinkAlly, thinkFoe, thinkPet } from './ai.js';
 
 export const RUN = 7, GCD = 1.3;
@@ -33,7 +33,7 @@ export class Sim {
     const p = this.player = this.mkAlly(cls, spec, name, true);
     p.gear = { ...own?.gear }; p.talents = { ...own?.talents };
     if (save) { this.flags = save.flags || {}; this.bossDown = save.bossDown || {}; this.packsDown = save.packsDown || {}; this.shrine = save.shrine || 0; this.time = save.time || 0; this.deaths = save.deaths || 0; this.kills = save.kills || 0; this.won = !!save.won; for (const id in DOORS) DOORS[id].open = !!this.flags[id]; }
-    rebuildWalk();
+    PITS.length = 0; if (this.flags.fell) PITS.push(this.map.fall.hole); rebuildWalk();
     this.formParty(save?.party);
     this.spawnAll();
     const s = SHRINES[this.shrine], at = save ? nearestFree(s.x, s.z + 1.5) || s : { x: 0, z: 159 };
@@ -80,7 +80,7 @@ export class Sim {
   place(x, z, dir) {
     for (const [i, u] of this.party.entries()) {
       const a = i === 1 ? -1.2 : 1.2, r = i ? 2.9 : 0, q = nearestFree(x + Math.sin(dir + Math.PI + a) * r, z + Math.cos(dir + Math.PI + a) * r) || { x, z };
-      Object.assign(u, { x: q.x, z: q.z, dir, path: null, dash: null }); if (u.pet) Object.assign(u.pet, { x: q.x, z: q.z, path: null, dash: null });
+      Object.assign(u, { x: q.x, z: q.z, dir, path: null, dash: null, dodge: null }); if (u.pet) Object.assign(u.pet, { x: q.x, z: q.z, path: null, dash: null });
     }
     this.emit('teleport');
   }
@@ -183,15 +183,25 @@ export class Sim {
     return false;
   }
   stopCast(u) { if (u.cast?.zones) for (const z of u.cast.zones) z.dead = true; if (u.cast) this.emit('caststop', { u }); u.cast = null; }
-  kill(t, by) {
+  /** A slime breaks up: smaller ones scatter from the body and carry on with its grudges. */
+  split(t, by) {
+    const { to, n } = t.def.split, turn = this.rand() * 6.28; this.fx('splat', t, { c: t.def.col[0], r: t.rad * 3 });
+    for (let i = 0; i < n; i++) {
+      const a = turn + i * 6.283 / n, r = 1.2 + t.rad * 1.3, at = nearestFree(t.x + Math.sin(a) * r, t.z + Math.cos(a) * r, 5); if (!at) continue;
+      const c = this.mkFoe(to, t.x, t.z, { pack: t.pack, owner2: t.owner2, home: { ...t.home }, dir: a }); c.dash = { ...at, sp: 9, t: 0.6 };
+      for (const [u, v] of t.threat) c.threat.set(u, v * 0.15); this.engage(c, by || t.target);
+    }
+  }
+  kill(t, by, o = {}) {
     t.hp = 0; t.alive = false; t.deadT = 0; this.stopCast(t); t.auras = []; t.path = null; t.dash = null; this.emit('death', { t, by });
     if (t.side === 'party') { if (!t.owner) { this.say(`${t.name} has fallen.`, 'bad'); if (t.isPlayer) this.deaths++; const k = by?.def?.yell?.kill; if (k && this.time - (by.yellT || -99) > 12) { by.yellT = this.time; this.yell(by, k); } } return; }
     for (const p of this.party) if (p.target === t) p.lastTarget = t;
     this.kills++; for (const z of this.zones) if (z.src === t) z.dead = true;
+    if (t.def.split && !o.clean) this.split(t, by);
     if (t.def.xp) this.gainXp(t.def.xp * (1 + 0.1 * (t.lvl - 1)));
     if (t.boss) {
       const id = t.def.id; this.bossDown[id] = Math.round(this.time); if (t.def.yell?.die) this.yell(t, t.def.yell.die);
-      for (const f of this.foes) if (f.def.add && f.alive && f.boss === false && f.owner2 === t) this.kill(f, by);
+      for (const f of this.foes) if (f.def.add && f.alive && f.boss === false && f.owner2 === t) this.kill(f, by, { clean: true });
       const M = this.map, items = lootFor(id, this.player.cls, CLASSES[this.player.cls].armor, this.player.role, this.rand, t.lvl, bracketOf(M).quality); if (items.length) this.loot.push({ boss: t.name, items });
       if (id === M.gate.key && !this.flags[M.gate.door]) { this.flags.key = true; this.say(`You take the ${M.gate.keyName}.`, 'good'); }
       if (Object.keys(M.seal.needs).every(k => this.bossDown[k]) && !DOORS[M.seal.door].open) { this.openDoor(M.seal.door); this.say(M.seal.open, 'good'); }
@@ -314,10 +324,13 @@ export class Sim {
   }
   interactAt() {
     const p = this.player; if (!p.alive) return null; const near = (x, z, r) => Math.hypot(p.x - x, p.z - z) < r;
-    const M = this.map, g = M.gate, shut = !DOORS[g.door].open, open = () => { this.openDoor(g.door); this.say(g.open, 'good'); };
+    const M = this.map, g = M.gate, L = M.fall, fl = this.flags; if (this.fall) return null;
+    if (fl.fell && !fl.out) { if (near(...L.exit, 3.5)) return { label: L.climb, use: () => this.surface() }; if (near(...L.grate, 3.5)) return { label: L.listen, use: () => this.say(L.heard, 'info') }; }
+    if (fl.out && near(...L.down, 3.5)) return { label: L.enter, use: () => this.emit('travel', { to: L.to }) };
+    const shut = !DOORS[g.door].open, open = () => { this.openDoor(g.door); this.say(g.open, 'good'); };
     if (shut && near(...g.winch, 3.5) && p.z < DOORS[g.door].z0) return { label: 'Turn the winch', use: open };
     if (shut && near(...g.at, 5.5)) return this.canOpen ? { label: g.use, use: open } : { label: g.try, use: () => { this.flags.tried = true; this.say(g.shut, 'warn'); this.emit('quest'); } };
-    for (const [i, s] of (g.switches || []).entries()) if (!this.flags['sw' + i] && !this.combat && near(s.x, s.z, 3.5)) return { label: s.label, use: () => { this.flags['sw' + i] = true; this.fx('pillar', s, { r: 2, c: 0xffa040 }); const n = g.switches.length - this.lit; this.say(n ? `The beacon catches. ${n} still dark.` : 'Both beacons burn. The gate will answer now.', 'good'); this.emit('quest'); this.emit('save'); } };
+    for (const [i, s] of (g.switches || []).entries()) if (!this.flags['sw' + i] && !this.combat && near(s.x, s.z, 3.5)) return { label: s.label, use: () => { this.flags['sw' + i] = true; this.fx('pillar', s, { r: 2, c: 0xffa040 }); const n = g.switches.length - this.lit; this.say(n ? g.one : g.all, 'good'); this.emit('quest'); this.emit('save'); } };
     if (!DOORS[M.seal.door].open && near(...M.seal.at, 4)) return { label: 'Examine the seal', use: () => { const n = Object.keys(M.seal.needs); this.say(`${M.seal.text} Broken: ${n.filter(k => this.bossDown[k]).length} of ${n.length}.`, 'warn'); } };
     if (near(...M.alt.journal, 3)) return { label: 'Read the note', use: () => { this.flags.journal = true; this.emit('journal'); this.emit('quest'); } };
     return null;
@@ -325,7 +338,7 @@ export class Sim {
   get lit() { return (this.map.gate.switches || []).filter((s, i) => this.flags['sw' + i]).length; }
   get canOpen() { const g = this.map.gate; return g.key ? !!this.flags.key : this.lit === g.switches.length; }
   quest() {
-    const b = this.bossDown, out = [], M = this.map, g = M.gate; if (this.won) return [[M.win.title, true]];
+    const b = this.bossDown, out = [], M = this.map, g = M.gate; if (this.won) { const f = M.fall, t = [M.win.title, true]; return f ? [t, [this.flags.out ? f.follow : this.flags.fell ? f.climb : f.search, false]] : [t]; }
     if (!this.flags[g.door] && !this.flags.inside) {
       out.push([M.goal, false]); if (this.canOpen) out.push([g.use, false, 1]); else if (this.flags.tried || this.lit) out.push([g.where + (g.switches ? ` (${this.lit} of ${g.switches.length})` : ''), false, 1]);
       if (this.flags.journal) out.push([M.alt.hint, false, 1]); return out;
@@ -337,9 +350,31 @@ export class Sim {
     return out;
   }
 
+  // ------------------------------------------------------- the floor gives way
+  /** After the last boss: once everyone is up and in the room, the floor cracks, tips and drops the party below. */
+  collapse(dt) {
+    const L = this.map.fall, p = this.player; if (!p.alive || this.party.some(u => !u.alive) || zoneAt(p.x, p.z).id !== L.room) return;
+    const was = this.crackT || 0, t = (this.crackT = was + dt); if (was < 2.6 && t >= 2.6) { this.say(L.crack, 'warn'); this.emit('rumble'); this.shake(0.5); } if (t > 2.6 && Math.floor(t * 3) > Math.floor(was * 3)) this.shake(0.3); if (t < 4.6) return;
+    const [x0, x1, z0, z1] = L.hole, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2; this.flags.fell = true; PITS.push(L.hole); rebuildWalk();
+    for (const f of [...this.foes]) if (!f.alive && f.x > x0 - 1 && f.x < x1 + 1 && f.z > z0 - 1 && f.z < z1 + 1) this.remove(f);
+    const all = this.party.concat(this.party.map(u => u.pet).filter(Boolean)); this.zones.forEach(z => (z.dead = true)); this.stepZones(0);
+    this.fall = { t: 0, cx, cz, all: all.map((u, i) => { this.stopCast(u); Object.assign(u, { path: null, dash: null, moving: 0, target: null, queue: null }); return { u, x: u.x, z: u.z, tx: cx + Math.sin(i * 2.2) * (i ? 2.2 : 0), tz: cz + Math.cos(i * 2.2) * (i ? 2.2 : 0) }; }) };
+    this.emit('collapse', { x: cx, z: cz }); this.shake(0.9);
+  }
+  fallStep(dt) {
+    const F = this.fall, L = this.map.fall, was = F.t, t = (F.t += dt), G = 9.5, hit = 1.55;
+    if (was < 1.15 && t >= 1.15) this.emit('fade', { on: true });
+    if (was < hit && t >= hit) { this.place(...L.land, L.face ?? 0); this.emit('fade', { on: false }); }
+    if (t < hit) for (const q of F.all) { const k = clamp(t / 0.6, 0, 1); q.u.x = q.x + (q.tx - q.x) * k; q.u.z = q.z + (q.tz - q.z) * k; q.u.lift = -G * Math.max(0, t - 0.4) ** 2; }
+    else { const y = 9 - G * (t - hit + 0.12) ** 2; for (const q of F.all) q.u.lift = Math.max(0, y); if (y > 0) return; for (const q of F.all) { q.u.lift = 0; q.u.hp = Math.max(1, Math.round(q.u.hp * 0.85)); } this.fall = null; this.fx('burst', this.player, { r: 6, s: 'phys' }); this.shake(0.8); this.say(L.landed, 'info'); this.emit('quest'); this.emit('save'); }
+  }
+  /** Out of the vault and into the gardens, by a path that was hidden until now. */
+  surface() { const L = this.map.fall; this.flags.out = true; this.openDoor(L.door); this.place(...L.out, Math.PI); this.say(L.reveal, 'good'); this.emit('reveal'); this.emit('quest'); this.emit('save'); }
+
   // ----------------------------------------------------------------- step
   step(dt) {
-    if (!this.won || this.combat) this.time += dt; const p = this.player;
+    if (this.fall) return this.fallStep(dt);
+    this.time += dt; const p = this.player;
     for (const u of this.units) {
       const f = u.side === 'foe'; if (!u.alive) { u.deadT += dt; continue; } if (f && !u.engaged && !u.evade && dist(u, p) > 65) continue;
       this.stats(u); this.tick(u, dt); if (!u.alive) continue;
@@ -396,6 +431,7 @@ export class Sim {
     if (!this.combat && was) { this.lastFight = this.time; this.order = null; this.restT = 0; this.emit('combat', { on: false }); }
     if (this.combat) { this.combatT += dt; this.fightT += dt; if (!alive.length) for (const f of [...this.foes]) if (f.engaged) this.resetFoe(f); }
     else if (alive.length && alive.length < this.party.length) { this.restT = (this.restT || 0) + dt; if (this.restT > 3) for (const u of this.party) if (!u.alive) { const at = alive[0]; this.revive(u, 0.5); if (dist(u, at) > 25) { u.x = at.x; u.z = at.z; } } }
+    if (this.won && this.map.fall && !this.flags.fell && !this.combat) this.collapse(dt);
     if (!this.combat) for (const u of this.party) if (u.pet && !u.pet.alive && u.alive && u.pet.deadT > 5) { this.revive(u.pet, 0.6); u.pet.x = u.x; u.pet.z = u.z; }
     if (alive.length && p.alive) for (const s of SHRINES) if (s.id !== this.shrine && dist(s, p) < 6 && !this.combat) { this.shrine = s.id; this.say(`${s.name} shrine attuned. You will wake here if the party falls.`, 'good'); this.fx('beam', s, { c: 0x80d8ff }); this.emit('save'); }
     const z = zoneAt(p.x, p.z); if (z.name !== this.zoneName) { this.zoneName = z.name; if (this.map.sideZones.includes(z.id)) this.flags.seenSide = true; if (this.map.inside.includes(z.id)) this.flags.inside = true; this.emit('area', { z }); this.emit('quest'); }
