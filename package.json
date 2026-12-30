@@ -1,0 +1,11 @@
+{
+  "name": "hollowmoor-keep",
+  "version": "0.1.0",
+  "description": "A single-player, three-player fantasy dungeon for the browser.",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "start": "node serve.mjs",
+    "test": "node test/data.mjs && node test/sim.mjs"
+  }
+}

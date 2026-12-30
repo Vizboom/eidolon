@@ -1,0 +1,53 @@
+// Particles, ground markers, projectiles and spell effects.
+import * as THREE from 'three';
+import { groundY } from './world.js';
+const MAX = 1600, SCH = { phys: 0xffb060, fire: 0xff6020, frost: 0x80d0ff, shadow: 0xa050ff, nature: 0x90e040, holy: 0xffd860 };
+
+export class FX {
+  constructor(scene) {
+    this.scene = scene; this.n = 0; this.p = []; this.live = []; this.zones = new Map(); this.shots = new Map();
+    const g = this.g = new THREE.BufferGeometry(); for (const [k, s] of [['position', 3], ['color', 3], ['size', 1]]) g.setAttribute(k, new THREE.BufferAttribute(new Float32Array(MAX * s), s).setUsage(THREE.DynamicDrawUsage));
+    this.mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, vertexColors: true, uniforms: { h: { value: 800 } }, vertexShader: 'attribute float size;uniform float h;varying vec3 c;void main(){c=color;vec4 v=modelViewMatrix*vec4(position,1.);gl_PointSize=min(90.,h*size/-v.z);gl_Position=projectionMatrix*v;}', fragmentShader: 'varying vec3 c;void main(){float a=smoothstep(1.,0.,length(gl_PointCoord-.5)*2.);gl_FragColor=vec4(c,a*a);}' });
+    this.points = new THREE.Points(g, this.mat); this.points.frustumCulled = false; scene.add(this.points);
+    this.ringG = new THREE.RingGeometry(0.86, 1, 48).rotateX(-Math.PI / 2); this.cylG = new THREE.CylinderGeometry(1, 1, 1, 20, 1, true); this.orbG = new THREE.IcosahedronGeometry(1, 1); this.arrowG = new THREE.CylinderGeometry(0.03, 0.03, 1, 5).rotateX(Math.PI / 2); this.col = new THREE.Color();
+  }
+  part(x, y, z, vx, vy, vz, c, size, life, grav = 0, drag = 1) { if (this.p.length >= MAX) this.p.shift(); this.p.push({ x, y, z, vx, vy, vz, c: this.col.set(c).clone(), size, life, max: life, grav, drag }); }
+  burst(x, y, z, c, n = 14, sp = 4, size = 0.3, life = 0.6, grav = -5) { for (let i = 0; i < n; i++) { const a = Math.random() * 6.28, u = Math.random() * 2 - 1, r = Math.sqrt(1 - u * u), v = sp * (0.4 + Math.random() * 0.6); this.part(x, y, z, Math.cos(a) * r * v, u * v + sp * 0.3, Math.sin(a) * r * v, c, size * (0.6 + Math.random() * 0.7), life * (0.6 + Math.random() * 0.6), grav, 0.96); } }
+  mesh(geo, c, life, fn, opacity = 0.8, side = THREE.DoubleSide) { const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity, depthWrite: false, side, blending: THREE.AdditiveBlending, fog: false })); this.scene.add(m); this.live.push({ m, t: 0, life, fn, o: opacity }); return m; }
+  ring(x, z, r, c, life = 0.55, y) { const m = this.mesh(this.ringG, c, life, (m, k) => { const s = r * (0.15 + 0.85 * (1 - (1 - k) ** 3)); m.scale.set(s, 1, s); }); m.position.set(x, (y ?? groundY(x, z)) + 0.25, z); }
+  play(e, pos) {
+    const y = groundY(e.x, e.z);
+    switch (e.kind) {
+      case 'nova': this.ring(e.x, e.z, e.r, e.c); for (let i = 0; i < 26; i++) { const a = i / 26 * 6.28; this.part(e.x, y + 0.4, e.z, Math.sin(a) * e.r * 1.8, 1, Math.cos(a) * e.r * 1.8, e.c, 0.35, 0.5, -1, 0.93); } break;
+      case 'spin': for (const h of [0.8, 1.3]) { const m = this.mesh(new THREE.RingGeometry(e.r * 0.45, e.r * 0.62, 24, 1, 0, 4.2).rotateX(-Math.PI / 2), e.c, 0.35, (m, k) => { m.rotation.y = -k * 7; m.scale.setScalar(0.8 + k * 0.5); }, 0.45); m.position.set(e.x, y + h, e.z); } break;
+      case 'slash': this.ring(e.x, e.z, e.r, e.c, 0.3, y + 0.8); break;
+      case 'cone': { const c = SCH[e.s]; for (let i = 0; i < 40; i++) { const a = e.dir + (Math.random() * 2 - 1) * e.half, r = Math.random() * e.r; this.part(e.x + Math.sin(a) * r, y + 0.2, e.z + Math.cos(a) * r, Math.sin(a) * 4, 2 + Math.random() * 3, Math.cos(a) * 4, c, 0.4, 0.6, -6); } break; }
+      case 'burst': { const c = SCH[e.s]; this.ring(e.x, e.z, e.r, c, 0.4); for (let i = 0; i < 26; i++) { const a = Math.random() * 6.28, r = Math.random() * e.r; this.part(e.x + Math.sin(a) * r, y + 0.2, e.z + Math.cos(a) * r, 0, 3 + Math.random() * 4, 0, c, 0.45, 0.6, -6); } break; }
+      case 'pillar': { const m = this.mesh(this.cylG, e.c, 0.6, (m, k) => { const s = e.r * (0.35 + 0.3 * k); m.scale.set(s, 14 * (1 - k * 0.6), s); }, 0.4); m.position.set(e.x, y + 5, e.z); this.ring(e.x, e.z, e.r, e.c); this.burst(e.x, y + 0.5, e.z, e.c, 40, 9, 0.6, 0.8); break; }
+      case 'beam': { const m = this.mesh(this.cylG, e.c, 0.9, (m, k) => { const s = 0.9 * (1 - k * 0.7); m.scale.set(s, 9, s); }, 0.4); m.position.set(e.x, y + 4.5, e.z); for (let i = 0; i < 20; i++) this.part(e.x + (Math.random() - 0.5) * 1.4, y + Math.random() * 2, e.z + (Math.random() - 0.5) * 1.4, 0, 2.5, 0, e.c, 0.3, 0.9); break; }
+      case 'heal': for (let i = 0; i < 9; i++) { const a = Math.random() * 6.28; this.part(e.x + Math.sin(a) * 0.6, y + 0.2 + Math.random(), e.z + Math.cos(a) * 0.6, 0, 1.6 + Math.random(), 0, e.c, 0.26, 0.8); } break;
+      case 'spark': this.burst(e.x, y + 1.1, e.z, e.c, 18, 6, 0.35, 0.5); break;
+      case 'mark': { const m = this.mesh(this.ringG, e.c, 0.7, (m, k) => { const s = 2.4 * (1 - k * 0.7); m.scale.set(s, 1, s); }); m.position.set(e.x, y + 2.6, e.z); break; }
+      case 'tether': { const a = pos(e.uid), b = pos(e.to.id); if (!a || !b) break; const p = new THREE.Vector3(a.x, a.y + 1.3, a.z), q = new THREE.Vector3(b.x, b.y + 1.1, b.z), m = this.mesh(this.cylG, e.c, 0.35, () => {}, 0.75); m.position.copy(p).lerp(q, 0.5); m.scale.set(0.06, p.distanceTo(q), 0.06); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), q.clone().sub(p).normalize()); this.burst(q.x, q.y, q.z, e.c, 6, 2.5, 0.28, 0.4, 0); break; }
+    }
+  }
+  /** Ground decal that hugs slopes: filled danger area for enemies, soft glow for allies. */
+  addZone(z) {
+    const seg = z.shape === 'cone' ? 18 : 40, rings = Math.max(3, Math.round(z.r / 1.5)), a0 = z.shape === 'cone' ? z.dir - z.half : 0, sp = z.shape === 'cone' ? z.half * 2 : Math.PI * 2, pos = [], uv = [], id = [];
+    for (let j = 0; j <= rings; j++) for (let i = 0; i <= seg; i++) { const r = z.r * j / rings, a = a0 + sp * i / seg, x = z.x + Math.sin(a) * r, q = z.z + Math.cos(a) * r; pos.push(x, groundY(x, q) + 0.09, q); uv.push(j / rings, i / seg); if (j < rings && i < seg) { const k = j * (seg + 1) + i; id.push(k, k + seg + 1, k + 1, k + 1, k + seg + 1, k + seg + 2); } }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(id);
+    const col = new THREE.Color(z.hostile ? (z.s === 'phys' ? 0xff4020 : z.s === 'frost' ? 0x40a8ff : z.s === 'nature' ? 0x90d020 : 0xb030ff) : z.c), m = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, uniforms: { c: { value: col }, k: { value: 0 }, t: { value: 0 }, host: { value: z.hostile ? 1 : 0 }, cone: { value: z.shape === 'cone' ? 1 : 0 } }, vertexShader: 'varying vec2 u;varying vec3 w;void main(){u=uv;w=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+      fragmentShader: 'varying vec2 u;varying vec3 w;uniform vec3 c;uniform float k,t,host,cone;void main(){float e=smoothstep(.93,.97,u.x);if(cone>.5)e=max(e,1.-smoothstep(.0,.02,min(u.y,1.-u.y)));float f=k<1.?step(u.x,k)*.28+.16:.26+.12*sin(w.x*2.+t*3.)*sin(w.z*2.2-t*2.);float a=host>.5?max(f,e*.95):max(.14+.08*sin(w.x*2.+t*3.)*sin(w.z*2.-t*2.),e*.55);gl_FragColor=vec4(c*(1.+e*.6),a);}' })); m.renderOrder = 2; this.scene.add(m); this.zones.set(z, m);
+  }
+  dropZone(z) { const m = this.zones.get(z); if (m) { this.scene.remove(m); m.geometry.dispose(); m.material.dispose(); this.zones.delete(z); } }
+  step(dt, time, sim, pos) {
+    for (const [z, m] of this.zones) { const u = m.material.uniforms; u.t.value = time; u.k.value = z.delay ? Math.min(1, z.t / z.delay) : 1; if (z.rain && Math.random() < dt * 60) { const a = Math.random() * 6.28, r = Math.sqrt(Math.random()) * z.r, x = z.x + Math.sin(a) * r, q = z.z + Math.cos(a) * r, y = groundY(x, q); if (z.rain === 'wolf') this.part(x - 3, y + 0.6, q, 12, 0, 0, z.c, 0.7, 0.5); else this.part(x, y + 7, q, -2, -18, 0, z.c, z.rain === 'ice' ? 0.42 : 0.24, 0.4); } else if (!z.hostile && !z.rain && Math.random() < dt * 25) { const a = Math.random() * 6.28, r = Math.sqrt(Math.random()) * z.r; this.part(z.x + Math.sin(a) * r, groundY(z.x, z.z) + 0.2, z.z + Math.cos(a) * r, 0, 1.6, 0, z.c, 0.35, 0.7); } else if (z.hostile && z.t > z.delay && Math.random() < dt * 14) { const a = Math.random() * 6.28, r = Math.sqrt(Math.random()) * z.r; this.part(z.x + Math.sin(a) * r, groundY(z.x, z.z) + 0.15, z.z + Math.cos(a) * r, 0, 1.2, 0, SCH[z.s] || z.c, 0.4, 0.9); } }
+    const seen = new Set(); for (const s of sim.shots) { seen.add(s.id); let m = this.shots.get(s.id); if (!m) { const arrow = ['arrow', 'arrows', 'target'].includes(s.ic); m = new THREE.Mesh(arrow ? this.arrowG : this.orbG, new THREE.MeshBasicMaterial({ color: s.c })); if (!arrow) m.scale.setScalar(s.big ? 0.42 : 0.2); m.userData = { arrow, y: (pos(s.src.id)?.y ?? 0) + s.h }; this.scene.add(m); this.shots.set(s.id, m); }
+      const T = pos(s.t.id), d = Math.max(0.1, Math.hypot(s.t.x - s.x, s.t.z - s.z)), ty = (T?.y ?? 0) + 1.1; m.userData.y += (ty - m.userData.y) * Math.min(1, dt * s.sp / d); m.position.set(s.x, m.userData.y, s.z); m.lookAt(s.t.x, ty, s.t.z); if (!m.userData.arrow || Math.random() < 0.4) this.part(s.x, m.userData.y, s.z, (Math.random() - 0.5) * 0.8, (Math.random() - 0.5) * 0.8, (Math.random() - 0.5) * 0.8, s.c, m.userData.arrow ? 0.12 : s.big ? 0.8 : 0.45, 0.35); }
+    for (const [id, m] of this.shots) if (!seen.has(id)) { this.burst(m.position.x, m.position.y, m.position.z, m.material.color, m.userData.arrow ? 5 : 14, 4, 0.3, 0.4); this.scene.remove(m); m.material.dispose(); this.shots.delete(id); }
+    this.live = this.live.filter(l => { l.t += dt; const k = l.t / l.life; if (k >= 1) { this.scene.remove(l.m); l.m.material.dispose(); return false; } l.fn(l.m, k); l.m.material.opacity = l.o * (1 - k); return true; });
+    const P = this.g.attributes.position.array, C = this.g.attributes.color.array, S = this.g.attributes.size.array; let n = 0;
+    this.p = this.p.filter(q => { q.life -= dt; if (q.life <= 0) return false; q.vy += q.grav * dt; q.vx *= q.drag; q.vz *= q.drag; q.x += q.vx * dt; q.y += q.vy * dt; q.z += q.vz * dt; const k = q.life / q.max; P[n * 3] = q.x; P[n * 3 + 1] = q.y; P[n * 3 + 2] = q.z; C[n * 3] = q.c.r * k; C[n * 3 + 1] = q.c.g * k; C[n * 3 + 2] = q.c.b * k; S[n] = q.size * (0.5 + k * 0.5); n++; return true; });
+    this.g.setDrawRange(0, n); for (const k of ['position', 'color', 'size']) this.g.attributes[k].needsUpdate = true;
+  }
+}

@@ -1,0 +1,26 @@
+// All sound is synthesised: no audio files to load.
+let ac, out, music, noiseBuf, on = true, last = {};
+export function initAudio() {
+  if (ac) { ac.resume?.(); return; } const C = window.AudioContext || window.webkitAudioContext; if (!C) return;
+  try { ac = new C(); } catch { return; } out = ac.createGain(); out.gain.value = on ? 0.5 : 0; out.connect(ac.destination); music = ac.createGain(); music.gain.value = 0.35; music.connect(out);
+  noiseBuf = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate); const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; wind();
+}
+export function setSound(v) { on = v; if (out) out.gain.value = v ? 0.5 : 0; }
+export const soundOn = () => on;
+function tone(f, d, { type = 'sine', to = f, v = 0.2, at = 0, a = 0.005, dst = out } = {}) { const t = ac.currentTime + at, o = ac.createOscillator(), g = ac.createGain(); o.type = type; o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, to), t + d); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(v, t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + d); o.connect(g).connect(dst); o.start(t); o.stop(t + d + 0.05); }
+function noise(d, { f = 1200, to = f, q = 1, v = 0.2, at = 0, type = 'bandpass' } = {}) { const t = ac.currentTime + at, s = ac.createBufferSource(), b = ac.createBiquadFilter(), g = ac.createGain(); s.buffer = noiseBuf; b.type = type; b.Q.value = q; b.frequency.setValueAtTime(f, t); b.frequency.exponentialRampToValueAtTime(Math.max(30, to), t + d); g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(0.0001, t + d); s.connect(b).connect(g).connect(out); s.start(t, Math.random()); s.stop(t + d + 0.05); }
+const FX = {
+  swing: v => noise(0.16, { f: 900, to: 2600, v: 0.1 * v }), phys: v => { noise(0.12, { f: 2400, to: 500, v: 0.3 * v }); tone(150, 0.12, { to: 60, v: 0.25 * v, type: 'triangle' }); },
+  fire: v => { noise(0.45, { f: 700, to: 160, v: 0.4 * v, q: 0.6 }); tone(110, 0.3, { to: 45, v: 0.25 * v }); }, frost: v => { tone(1900, 0.3, { to: 2600, v: 0.05 * v, type: 'triangle' }); noise(0.25, { f: 5200, to: 2400, v: 0.16 * v }); }, shadow: v => tone(190, 0.4, { to: 70, v: 0.12 * v, type: 'sawtooth' }), holy: v => { tone(880, 0.4, { v: 0.07 * v }); tone(1320, 0.45, { v: 0.05 * v, at: 0.04 }); }, nature: v => tone(420, 0.25, { to: 240, v: 0.13 * v, type: 'triangle' }),
+  heal: v => { tone(660, 0.5, { v: 0.06 * v }); tone(990, 0.5, { v: 0.045 * v, at: 0.07 }); }, cast: v => noise(0.5, { f: 400, to: 1800, v: 0.05 * v, q: 3 }), kick: () => { noise(0.18, { f: 3200, to: 300, v: 0.4 }); tone(300, 0.2, { to: 90, v: 0.2, type: 'square' }); }, warn: () => { tone(330, 0.25, { v: 0.12, type: 'triangle' }); tone(247, 0.4, { v: 0.12, at: 0.18, type: 'triangle' }); }, roar: () => { tone(95, 1.3, { to: 42, v: 0.42, type: 'sawtooth', a: 0.1 }); noise(1.3, { f: 380, to: 120, v: 0.4, q: 0.7 }); },
+  level: () => [392, 494, 587, 784].forEach((f, i) => tone(f, 0.7, { v: 0.14, at: i * 0.11, type: 'triangle' })), loot: () => [587, 740, 880].forEach((f, i) => tone(f, 0.35, { v: 0.1, at: i * 0.08 })), door: () => { noise(2, { f: 190, to: 90, v: 0.5, q: 0.7 }); for (let i = 0; i < 7; i++) tone(88, 0.12, { v: 0.2, at: i * 0.24, type: 'square', to: 60 }); }, click: () => tone(520, 0.06, { v: 0.07, type: 'triangle' }), boom: () => { tone(80, 0.7, { to: 28, v: 0.45 }); noise(0.6, { f: 320, to: 70, v: 0.45, q: 0.5 }); }, die: () => tone(220, 0.9, { to: 55, v: 0.18, type: 'triangle' }), win: () => [294, 370, 440, 587, 740, 880].forEach((f, i) => tone(f, 1.6, { v: 0.11, at: i * 0.17, type: 'triangle' })),
+};
+export function sfx(n, v = 1) { if (!ac || !on || v < 0.05 || !FX[n]) return; const t = ac.currentTime; if (t - (last[n] || 0) < 0.05) return; last[n] = t; FX[n](v); }
+function wind() { const s = ac.createBufferSource(), b = ac.createBiquadFilter(), g = ac.createGain(), l = ac.createOscillator(), lg = ac.createGain(); s.buffer = noiseBuf; s.loop = true; b.type = 'lowpass'; b.frequency.value = 320; g.gain.value = 0.05; l.frequency.value = 0.09; lg.gain.value = 0.03; l.connect(lg).connect(g.gain); s.connect(b).connect(g).connect(out); s.start(); l.start(); }
+// Sparse generative score: slow plucks in D dorian, with drums during fights.
+const SCALE = [146.8, 174.6, 196, 220, 261.6, 293.7, 349.2, 392]; let next = 0, beat = 0, bn = 0, note = 3;
+export function musicStep(combat, boss, indoor) {
+  if (!ac || !on) return; const t = ac.currentTime;
+  if (t > next) { next = t + (combat ? 0.4 : [0.5, 0.75, 1, 1.5, 2.6][Math.floor(Math.random() * 5)]); note = Math.max(0, Math.min(7, note + Math.floor(Math.random() * 5) - 2)); const f = SCALE[note] * (indoor ? 0.5 : 1); if (Math.random() < 0.8) tone(f, combat ? 0.5 : 2.4, { type: 'triangle', v: combat ? 0.1 : 0.16, dst: music }); if (Math.random() < 0.16) { tone(SCALE[0] / 2, 6, { v: 0.2, a: 1.5, dst: music }); tone(SCALE[note % 3] * 0.75, 6, { v: 0.09, a: 2, dst: music }); } }
+  if (combat && t > beat) { beat = t + (boss ? 0.24 : 0.3); const k = bn++ % 8; if ([0, 3, 6].includes(k)) tone(72, 0.24, { to: 38, v: k ? 0.3 : 0.5, dst: music }); if (boss && k % 2) tone(170, 0.06, { to: 110, v: 0.1, type: 'triangle', dst: music }); }
+}
