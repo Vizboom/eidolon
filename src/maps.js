@@ -179,14 +179,14 @@ const underProps = (() => {
   P('shrine', -5.4, -32.4, { r: 0.8 }); P('table', 9.4, -33, { hw: 2, hd: 0.8, rot: 0 }); P('rack', -13, -61, { hw: 1.6, hd: 0.5 }); P('rack', 13, -61, { hw: 1.6, hd: 0.5 }); P('hooks', 9, -51, { h: 6.4 }); P('hooks', -9, -51, { h: 6.4 }); P('puddle', 3, -43, { s: 3 }); P('puddle', -7, -56, { s: 2.6, c: 0x5a1614 }); P('bones', 12.4, -42, { r: 0.7 });
   // The Sump, under the throne
   P('rubble', 0, -100.4, { r: 2.6, s: 1.3 }); P('rubble', 7, -97, { r: 1.5, s: 0.7 }); P('rubble', -6.4, -103, { r: 1.5, s: 0.7 }); for (const z of [-88, -124]) for (const x of [-16, 16]) P('column', x, z, { r: 1.5, tall: true, big: true });
-  P('midden', -21, -96, { r: 2.2, s: 1.4 }); P('midden', 21, -118, { r: 2.2, s: 1.4 }); P('bones', 20, -94, { r: 1 }); P('bones', -20, -114, { r: 1 }); P('bones', 9, -126.6, { r: 1 }); P('puddle', 0, -113, { s: 8 }); P('puddle', -13, -106, { s: 5 }); P('puddle', 13, -106, { s: 5 }); P('puddle', 0, -126, { s: 4 });
+  P('midden', -21, -96, { r: 2.2, s: 1.4 }); P('midden', 21, -118, { r: 2.2, s: 1.4 }); P('bones', 20, -94, { r: 1 }); P('bones', -20, -114, { r: 1 }); P('bones', 9, -126.6, { r: 1 }); P('altar', 0, -121.6, { hw: 2, hd: 1 }); for (const s of [-1, 1]) { P('candelabra', s * 3.6, -121.4, { r: 0.35 }); P('sarcophagus', s * 10.5, -119.5, { hw: 1, hd: 1.8 }); P('sarcophagus', s * 15, -114, { hw: 1, hd: 1.8 }); } P('puddle', 0, -113, { s: 8 }); P('puddle', -13, -106, { s: 5 }); P('puddle', 13, -106, { s: 5 }); P('puddle', 0, -126, { s: 4 });
   return PROPS;
 })();
 const undercroft = {
   id: 'undercroft', n: 'The Undercroft', min: 1, max: 15, needs: 'hollowmoor', road: 'The Midden Path', art: ['skull', 'wild'],
-  d: 'Under the carpets, everything the king\'s house wished not to see. What the servants washed away has learned to move, and the wardens are still on duty.',
+  d: 'Under the carpets, everything the king\'s house wished not to see. What the servants washed away has learned to move, and the king\'s necromancer keeps the dead at their work.',
   intro: 'The hedge is down. Follow the midden path to the drains under the castle.', goal: 'Find a way into the Undercroft',
-  win: { title: 'The Unburied are at rest', text: 'The mass comes apart, quietly, into people. High above, light from the broken throne room reaches the floor of the Sump for the first time.' },
+  win: { title: 'The necromancer is dead', text: 'All through the undercroft, forty years of servants lie down at last. High above, light from the broken throne room reaches the floor of the Sump for the first time.' },
   lawns: [[-18, 18, 142, 172]], terrace, walks: [[-4, 4, 142, 172], [-15.5, 15.5, 151, 153.4]],
   paths: [{ w: 4, pts: MIDDEN }, { w: 5, pts: [MIDDEN.at(-1), [45, 108, -4.2], [44, 94, -5], [44, 78, -5.6], [34, 61, -6], [16, 52, -6], [0, 48, -6], [0, 37, -6]] }, { w: 4.5, pts: [[45, 110, -4.1], [60, 110, -4]] }, { w: 4.5, pts: [[44, 82, -5.5], [25, 80, -5]] }, { w: 5, pts: [[0, 48, -6], [-22, 50, -6.4], [-42, 49, -7], [-47, 43, -7.4], [-47, 36, -7.5]] }],
   clearings: [{ x: 60, z: 110, r: 9.5, y: -4 }, { x: 24, z: 80, r: 8.5, y: -5 }, { x: 0, z: 47, r: 8, y: -6 }],
@@ -206,9 +206,9 @@ const undercroft = {
   ],
   doors: { gate: { x0: -4, x1: 4, z0: 29.4, z1: 30.6 }, seal: { x0: -3, x1: 3, z0: -10.6, z1: -9.4 } },
   gate: { door: 'gate', at: [0, 33], switches: [{ x: 65, z: 112, label: 'Turn the lower wheel' }, { x: 18.4, z: 80, label: 'Turn the upper wheel' }], one: 'The wheel shrieks round. Somewhere below, water starts to fall.', all: 'Both sluices are open. The Great Drain is running dry.', use: 'Raise the drain grate', try: 'Try the drain grate', shut: 'The grate is held down by a chest-high rush of filth. Two sluice wheels up the path would cut it off.', where: 'Open both sluices: one in the Gallows Hollow, one on Mudgett\'s Heap', open: 'The flow drops to a trickle. The grate comes up.', winch: [6.4, 21.6] },
-  alt: { journal: [41.2, 101], title: 'A burial clerk\'s list', text: ['No more graves, by the king\'s order. A grave is a kind of leaving. From today the dead go to the stores, and the wardens will find a use for them.', 'Mudgett has the sluice wheels and will not open them for anyone. If the grate is under, use the corpse chute: west along the canal bed, below the servants\' door. It comes out in the charnel.', 'Do not hit the slimes. Or do, but bring a broom. There are always more of them after.'], hint: 'Or: the corpse chute, west along the drained canal' },
+  alt: { journal: [41.2, 101], title: 'A burial clerk\'s list', text: ['No more graves, by the king\'s order. A grave is a kind of leaving. From today the dead go to the stores, and Sexton Vael goes down at night to get them up again.', 'Mudgett has the sluice wheels and will not open them for anyone. If the grate is under, use the corpse chute: west along the canal bed, below the servants\' door. It comes out in the charnel.', 'Do not hit the slimes. Or do, but bring a broom. There are always more of them after.'], hint: 'Or: the corpse chute, west along the drained canal' },
   seal: { door: 'seal', at: [0, -6], goal: 'Open the way down to the cells', needs: { grole: 'the Charnel Stores', curdle: 'the Rendering Vats' }, text: 'Two bolts, one worked from the charnel and one from the vats.', open: 'The second bolt drops. The stair down to the cells is open.' },
-  final: 'unburied', finalGoal: 'Put the Unburied to rest, in the Sump', optional: 'mudgett', optionalText: 'Optional: Mudgett the Nightsoil Man, on his heap',
+  final: 'vael', finalGoal: 'Slay Sexton Vael, the king\'s necromancer, in the Sump', optional: 'mudgett', optionalText: 'Optional: Mudgett the Nightsoil Man, on his heap',
   shrines: ['Garden Gates', 'Midden Path', 'Drained Canal', 'Settling Hall', 'Warden Cells'],
   mouths: ['sluice', 'chute'], inside: ['settling', 'charnel', 'vats'], sideZones: [],
   clear: (x, y, z) => z < 170.6 && (z > 37.8 || y > 25),
@@ -223,7 +223,7 @@ const undercroft = {
     { at: [-36, 9], mobs: ['offal', 'offal', 'offal', 'offal'] }, { at: [-49, 16], mobs: ['hookwarden'] }, { boss: 'grole', at: [-46, -5] },
     { at: [36, 9], mobs: ['tallow', 'tallow', 'tallow'] }, { at: [47, 15], mobs: ['bloatwarden'] }, { boss: 'curdle', at: [46, -6] },
     { at: [0, -35], mobs: ['fleshwarden'] }, { at: [0, -43], mobs: ['greatsludge', 'greatsludge'] }, { boss: 'harrow', at: [0, -58.4] },
-    { at: [0, -72], mobs: ['sludge', 'sludge', 'sludge', 'sludge', 'sludge'] }, { at: [0, -89], mobs: ['bloatwarden'] }, { boss: 'unburied', at: [0, -114] },
+    { at: [0, -72], mobs: ['sludge', 'sludge', 'sludge', 'sludge', 'sludge'] }, { at: [0, -89], mobs: ['bloatwarden'] }, { boss: 'vael', at: [0, -114] },
   ],
   props: underProps, vista: [[30, 5, 74], [-6, 3, 30]],
   theme: { stone: { wall: [104, 98, 88], cobble: [84, 80, 70], slab: [96, 92, 82], roof: [58, 60, 70] }, grass: 0x55602f, dry: 0x6a6238, dirt: 0x54432f, rock: 0x4e4a42, sky: [[0.52, 0.46, 0.34], [0.32, 0.34, 0.33], [0.16, 0.19, 0.22]], glow: [0.8, 0.5, 0.2], cloud: [[0.24, 0.25, 0.25], [0.7, 0.58, 0.4]], stars: 0, sunAt: [-0.8, 0.22, -0.34], sun: 0xe0b888, sunK: 1.9, sunFrom: [-44, 60, 40], fog: 0x74705c, fogFar: 170, hemi: 0xa8ac9c, ground: 0x4a4432, trees: [0.12, 0.3, 0.3], treeN: 170, leaf: 0x4c5a2c,
