@@ -2,6 +2,7 @@
 // No rendering and no DOM, so tests can play the whole dungeon in Node.
 import { A, CLASSES, RES, START_LEVEL, MAX_LEVEL, LEARN_AT, autoTalents, pointsAt, xpNeed } from './classes.js';
 import { FOES } from './foes.js';
+import { contactOf } from './tempo.js';
 import { SLOT_W, companionWear, itemHp, itemPower, lootFor, mendItem } from './gear.js';
 import { MAPS, bracketOf } from './maps.js';
 import { DOORS, MAP, PITS, SHRINES, loadMap, clamp, dist, groundY, los, moveBy, nearestFree, clearLine, rebuildWalk, rng, zoneAt } from './world.js';
@@ -387,9 +388,10 @@ export class Sim {
     for (const u of this.units) {
       const f = u.side === 'foe'; if (!u.alive) { u.deadT += dt; continue; } if (f && !u.engaged && !u.evade && dist(u, p) > 65) continue;
       this.stats(u); this.tick(u, dt); if (!u.alive) continue;
-      if (u.dash) { const d = u.dash, l = Math.hypot(d.x - u.x, d.z - u.z), s = d.sp * dt; d.t -= dt; if (l <= s || d.t < 0) { if (l <= s) { u.x = d.x; u.z = d.z; } u.dash = null; } else { u.x += (d.x - u.x) / l * s; u.z += (d.z - u.z) / l * s; if (d.face === undefined) u.dir = Math.atan2(d.x - u.x, d.z - u.z); } u.moving = 0; continue; }
-      if (u.s.stun) { u.moving = 0; continue; }
+      if (u.dash) { u.vx = u.vz = 0; const d = u.dash, l = Math.hypot(d.x - u.x, d.z - u.z), s = d.sp * dt; d.t -= dt; if (l <= s || d.t < 0) { if (l <= s) { u.x = d.x; u.z = d.z; } u.dash = null; } else { u.x += (d.x - u.x) / l * s; u.z += (d.z - u.z) / l * s; if (d.face === undefined) u.dir = Math.atan2(d.x - u.x, d.z - u.z); } u.moving = 0; continue; }
+      if (u.s.stun) { u.moving = 0; u.blow = null; u.vx = u.vz = 0; continue; }
       if (f) thinkFoe(this, u, dt); else if (u.owner) thinkPet(this, u, dt); else if (!u.isPlayer || this.auto) thinkAlly(this, u, dt); else this.playerStep(u, dt);
+      if (u.blow && (u.blow.t -= dt) <= 0) { const b = u.blow; u.blow = null; b.fn(); }
       this.autoAttack(u, dt);
     }
     for (const s of this.shots) { const t = s.t, d = Math.hypot(t.x - s.x, t.z - s.z), m = s.sp * dt; if (!t.alive && !t.deadT) s.dead = true; if (d <= m + 0.4) { s.dead = true; s.x = t.x; s.z = t.z; this.emit('impact', { s }); s.go(); } else { s.x += (t.x - s.x) / d * m; s.z += (t.z - s.z) / d * m; } }
@@ -413,7 +415,9 @@ export class Sim {
     if (u.queue && u.isPlayer && !u.cast) { const q = u.queue; u.queue = null; if (this.time < q.until) this.cast(u, q.id, q.t); }
   }
   playerStep(u, dt) {
-    const i = u.input; u.moving = 0; if (i && (i.x || i.z) && u.s.speed > 0) { const l = Math.hypot(i.x, i.z), back = i.back ? 0.6 : 1, v = u.s.speed * back * dt / Math.max(1, l); moveBy(u, i.x * v, i.z * v); u.moving = u.s.speed * back; }
+    // `moving` is what the player asks for, so letting go frees a cast at once; the body takes a moment to gather speed and to stop.
+    const i = u.input; u.moving = 0; let tx = 0, tz = 0; if (i && (i.x || i.z) && u.s.speed > 0) { const l = Math.max(1, Math.hypot(i.x, i.z)), v = u.s.speed * (i.back ? 0.6 : 1) / l; tx = i.x * v; tz = i.z * v; u.moving = u.s.speed * (i.back ? 0.6 : 1); }
+    if (u.s.root) u.vx = u.vz = 0; const k = 1 - Math.exp(-dt * (tx || tz ? 13 : 17)); u.vx = (u.vx || 0) + (tx - (u.vx || 0)) * k; u.vz = (u.vz || 0) + (tz - (u.vz || 0)) * k; if (!tx && !tz && Math.hypot(u.vx, u.vz) < 0.25) u.vx = u.vz = 0; if (u.vx || u.vz) moveBy(u, u.vx * dt, u.vz * dt);
     if (u.queue && !u.cast && u.gcd <= 0) { const q = u.queue; u.queue = null; if (this.time < q.until) this.cast(u, q.id, q.t); }
     if (u.target?.gone) u.target = null;
   }
@@ -427,12 +431,14 @@ export class Sim {
     u.swing -= dt; if (u.swing > 0 || u.cast || !u.alive) return;
     const t = u.side === 'foe' ? (u.engaged && u.target) : u.isPlayer && !this.auto ? (u.auto && (u.target?.side === 'party' ? u.target.target : u.target)) : u.target;
     if (!t || !t.alive || t.side === u.side || t.evade) return; const d = dist(u, t);
-    if (u.side === 'foe') { const rg = u.def.ranged; if (d > (rg || 2.4 + u.rad) + 0.6 || !los(u, t)) return; u.swing = 2 / u.s.haste; u.dir = ang(u, t); this.emit('swing', { u, t }); if (rg) this.shots.push({ src: u, t, x: u.x, z: u.z, h: 1.4, c: u.def.caster || 0xc8b890, sp: 26, id: this.nextId++, ic: u.def.caster ? 'orb' : 'arrow', go: () => this.hit(u, t, 0.8, u.def.caster ? 'shadow' : 'phys', { id: 'auto', nocrit: true }) }); else this.hit(u, t, 1, 'phys', { id: 'auto', nocrit: true }); return; }
-    if (u.owner) { if (d > 3 + t.rad) return; u.swing = 1.5 / u.s.haste; this.emit('swing', { u, t }); this.hit(u, t, 0.62, 'phys', { id: 'auto' }); if (this.has(u, 'pcleave')) for (const e of this.foesNear(u, 5, u)) if (e !== t) this.hit(u, e, 0.4, 'phys', { id: 'auto' }); return; }
+    if (u.side === 'foe') { const rg = u.def.ranged; if (d > (rg || 2.4 + u.rad) + 0.6 || !los(u, t)) return; u.swing = 2 / u.s.haste; u.dir = ang(u, t); this.emit('swing', { u, t }); if (rg) this.shots.push({ src: u, t, x: u.x, z: u.z, h: 1.4, c: u.def.caster || 0xc8b890, sp: 26, id: this.nextId++, ic: u.def.caster ? 'orb' : 'arrow', go: () => this.hit(u, t, 0.8, u.def.caster ? 'shadow' : 'phys', { id: 'auto', nocrit: true }) }); else this.blow(u, t, 2.4 + u.rad, () => this.hit(u, t, 1, 'phys', { id: 'auto', nocrit: true })); return; }
+    if (u.owner) { if (d > 3 + t.rad) return; u.swing = 1.5 / u.s.haste; this.emit('swing', { u, t }); this.blow(u, t, 3 + t.rad, () => { this.hit(u, t, 0.62, 'phys', { id: 'auto' }); if (this.has(u, 'pcleave')) for (const e of this.foesNear(u, 5, u)) if (e !== t) this.hit(u, e, 0.4, 'phys', { id: 'auto' }); }); return; }
     const bow = u.cls === 'ranger'; if (!u.melee && !bow) return; if (d > (bow ? 30 : 3.4) + t.rad || !los(u, t)) return;
     u.swing = (u.resType === 'energy' ? 1.2 : 2) / u.s.haste; if (!u.steer) u.dir = ang(u, t); this.emit('swing', { u, t }); if (u.resType === 'rage') u.res = Math.min(100, u.res + 9);
-    const c = u.resType === 'energy' ? 0.36 : 0.55; if (bow) this.shots.push({ src: u, t, x: u.x, z: u.z, h: 1.3, c: 0xe8d8a0, sp: 42, ic: 'arrow', id: this.nextId++, go: () => this.hit(u, t, 0.42, 'phys', { id: 'auto' }) }); else this.hit(u, t, c, 'phys', { id: 'auto', threat: 1.2 });
+    const c = u.resType === 'energy' ? 0.36 : 0.55; if (bow) this.shots.push({ src: u, t, x: u.x, z: u.z, h: 1.3, c: 0xe8d8a0, sp: 42, ic: 'arrow', id: this.nextId++, go: () => this.hit(u, t, 0.42, 'phys', { id: 'auto' }) }); else this.blow(u, t, 3.4 + t.rad, () => this.hit(u, t, c, 'phys', { id: 'auto', threat: 1.2 }));
   }
+  /** A melee attack connects when the weapon arrives, if both are still standing and roughly in reach. */
+  blow(u, t, reach, fn) { u.blow = { t: contactOf(u), fn: () => { if (u.alive && t.alive && !t.evade && !u.evade && dist(u, t) < reach + 2.5) fn(); } }; }
   world(dt) {
     const p = this.player, was = this.combat, alive = this.party.filter(u => u.alive);
     this.combat = this.foes.some(f => f.alive && f.engaged);

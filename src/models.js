@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { barding, hero } from './armory.js';
 import { CLASSES } from './classes.js';
+import { styleOf } from './tempo.js';
 import { SHAPES, bake, bodyMat, glowMat, mix } from './shapes.js';
 export { SHAPES, bake, bodyMat };
 const { box, cyl, cone, ball, orb, taper, flare, torus, gem } = SHAPES;
@@ -160,24 +161,5 @@ export function buildUnit(u) {
   let m; if (u.kind === 'pet') m = quadruped({ col: [0x8a8478, 0x5c564e], eyes: 0x80d0ff });
   else if (u.side === 'party') { const h = HEROES[`${u.cls}/${u.spec}`]; const w = u.wear || {}, a = CLASSES[u.cls].armor; m = h.cat ? barding(quadruped(h), w) : hero(h, w, u.cls, a); }
   else { const d = u.def; m = d.model === 'wolf' ? quadruped({ col: d.col, dog: d.dog, eyes: d.dog ? 0x1c120a : 0xffa030 }) : d.model === 'brute' ? abomination(d.look) : d.model === 'spider' ? spider(d) : d.model === 'ooze' ? ooze(d) : d.model === 'ghost' ? ghost(d) : humanoid(d.model === 'ghoul' ? { ...d.look, metal: 0, armor: 'leather', dead: false, eyes: 0xd0ff60, hunch: true, helm: 'none', hair: d.look.skin } : d.look); if (d.model === 'ghoul') m.hunch = 0.5; m.root.scale.setScalar(u.scale); if (d.model === 'spider') m.root.scale.multiplyScalar(0.95); }
-  m.t = Math.random() * 9; m.walk = 0; m.swing = 0; m.hit = 0; m.dead = 0; m.scale = m.root.scale.x; m.height *= m.scale; return m;
-}
-const L = THREE.MathUtils.lerp;
-/** Advance a model's pose. `speed` is ground speed in m/s. */
-export function pose(m, dt, speed, casting, alive, air = 0) {
-  m.t += dt; m.walk += dt * speed * (m.kind === 'quad' ? 1.9 : 1.55) / Math.sqrt(m.scale); m.amt = L(m.amt || 0, Math.min(1, speed / 5), Math.min(1, dt * 10)); m.swing = Math.max(0, m.swing - dt * 2.8); m.hit = Math.max(0, m.hit - dt * 5); m.cast = L(m.cast || 0, casting ? 1 : 0, Math.min(1, dt * 9)); m.dead = alive ? Math.max(0, m.dead - dt * 2) : Math.min(1, m.dead + dt * 1.9);
-  const P = m.parts, s = Math.sin(m.walk), a = m.amt, sw = m.swing > 0 ? Math.sin((1 - m.swing) * Math.PI) : 0, br = Math.sin(m.t * 1.8) * 0.02, d = m.dead * m.dead;
-  if (m.kind === 'man') {
-    m.rig.position.y = Math.abs(Math.cos(m.walk)) * 0.07 * a - d * 0.1; m.rig.rotation.x = a * 0.1 + (m.hunch || 0) * 0.45 - m.hit * 0.1; P.legR.rotation.x = s * 0.85 * a - air * 0.6; P.legL.rotation.x = -s * 0.85 * a + air * 0.4;
-    P.armR.rotation.set(-0.25 - s * 0.6 * a - sw * 2.1 - m.cast * 1.3, sw * 0.5, -0.12 - m.cast * 0.15); P.armL.rotation.set(-0.15 + s * 0.6 * a - m.cast * 1.55 - sw * (P.bow ? 1.4 : 0.2), 0, 0.12 + m.cast * 0.25);
-    if (m.hunch) { P.armR.rotation.x -= 0.6; P.armL.rotation.x -= 0.6; } if (P.hand) P.hand.rotation.x = 0.25 - sw * 0.7 + (m.book ? 0 : P.gem ? -1.15 + m.cast * 1.3 : 0); P.body.rotation.y = s * 0.1 * a - sw * 0.45; P.body.position.y = 0.92 + br; P.head.position.y = 1.56 + br; P.head.rotation.y = sw * 0.2; if (P.cape) P.cape.rotation.x = 0.1 + a * 0.5 + Math.sin(m.t * 3) * 0.04 + (P.legL.rotation.x > 0 ? 0.03 : 0);
-  } else if (m.kind === 'quad') {
-    m.rig.position.y = Math.abs(s) * 0.08 * a; m.rig.rotation.x = Math.sin(m.walk * 2) * 0.05 * a - sw * 0.35; m.rig.position.z = sw * 0.5; P.l0.rotation.x = s * 0.9 * a - sw * 1.1; P.l1.rotation.x = Math.sin(m.walk + 0.7) * 0.9 * a; P.l2.rotation.x = -s * 0.9 * a; P.l3.rotation.x = -Math.sin(m.walk + 0.7) * 0.9 * a; P.head.rotation.x = br * 3 + sw * 0.5 - m.cast * 0.6; P.tail.rotation.set(Math.sin(m.t * 2) * 0.1 - a * 0.3, Math.sin(m.t * 2.6) * 0.3, 0);
-  } else if (m.kind === 'brute') { // a heavy, lopsided stomp
-    m.rig.position.y = Math.abs(Math.cos(m.walk)) * 0.1 * a - d * 0.1; m.rig.rotation.x = a * 0.12 + sw * 0.24 - m.hit * 0.04; m.rig.rotation.z = s * 0.07 * a; P.legR.rotation.x = s * 0.65 * a; P.legL.rotation.x = -s * 0.55 * a;
-    P.armR.rotation.set(-0.35 - s * 0.35 * a - sw * 2 - m.cast * 2.1, sw * 0.4, -0.16 - m.cast * 0.1); P.armL.rotation.set(-0.45 + s * 0.45 * a - m.cast * 1.2 - sw * 0.5, 0, 0.2 + m.cast * 0.3); P.hand.rotation.x = 0.35 - sw * 0.5; P.body.scale.set(1 + br * 1.4, 1 + br, 1 + br * 1.8); P.body.rotation.y = s * 0.08 * a - sw * 0.35; P.head.rotation.set(br * 3 + m.cast * 0.2, Math.sin(m.t * 0.7) * 0.25 * (1 - a), Math.sin(m.t * 0.9) * 0.1);
-  } else if (m.kind === 'spider') { m.rig.position.y = br * 2; m.rig.position.z = sw * 0.6; for (let i = 0; i < 8; i++) { const l = P['l' + i], k = Math.sin(m.walk * 1.6 + (i % 4) * 1.6 + (i % 2) * 3.1); l.rotation.y = l.userData.y + k * 0.35 * a; l.rotation.z = Math.max(0, k) * 0.25 * a * (i % 2 ? 1 : -1); } }
-  else if (m.kind === 'ooze') { const k = Math.sin(m.t * 3.2) * 0.07 + sw * 0.35 + Math.sin(m.walk * 2) * 0.1 * a; m.rig.scale.set(1 - k * 0.6, 1 + k, 1 - k * 0.6 + sw * 0.4); }
-  else { m.rig.position.y = 0.25 + Math.sin(m.t * 1.6) * 0.12; m.rig.rotation.x = a * 0.25; P.armR.rotation.set(-0.5 - sw * 1.8 - m.cast * 1.7, 0, -0.25 - m.cast * 0.4); P.armL.rotation.set(-0.5 - m.cast * 1.7, 0, 0.25 + m.cast * 0.4); P.head.rotation.x = -m.cast * 0.4; }
-  if (m.kind === 'ooze' || m.kind === 'ghost') { const k = Math.max(0.02, 1 - d); m.root.scale.set(m.scale * (1 + d * 0.4), m.scale * k, m.scale * (1 + d * 0.4)); } else { m.rig.rotation.z = d * 1.5; if (d) m.rig.position.y += d * 0.18; }
+  m.t = Math.random() * 9; m.walk = Math.random() * 6; m.hit = 0; m.style = styleOf(u); m.foe = u.side === 'foe'; m.dead = 0; m.scale = m.root.scale.x; m.height *= m.scale; return m;
 }

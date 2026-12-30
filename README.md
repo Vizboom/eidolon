@@ -71,6 +71,8 @@ On touch screens there is a movement stick, drag to look, and tap to target.
 | `src/foes.js` | Enemies and boss mechanics |
 | `src/gear.js` | Loot chances (`CHANCE`), item rolls, names and looks |
 | `src/armory.js` | Models and pictures for worn gear |
+| `src/motion.js` | Movement and combat animation: `MOVES`, move sets per weapon, weapon trails |
+| `src/tempo.js` | Swing timing shared by the simulation and the animation |
 | `src/shapes.js` | Shared low-poly building blocks |
 | `src/sim.js` | Combat, threat, auras, levelling, saves |
 | `src/ai.js` | Companion, pet and enemy behaviour |

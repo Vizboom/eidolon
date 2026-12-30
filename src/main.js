@@ -4,7 +4,8 @@ import { Sim, heroOf } from './sim.js';
 import { MAPS, unlocked } from './maps.js';
 import { A } from './classes.js';
 import { buildWorld, buildSky } from './scene.js';
-import { bodyMat, buildUnit, pose } from './models.js';
+import { bodyMat, buildUnit } from './models.js';
+import { bite, flinch, pose, stepTrails, strike, windUp } from './motion.js';
 import { FX } from './fx.js';
 import { UI, createScreen, dungeonScreen, KEYS, $ } from './ui.js';
 import { initAudio, sfx, setSound, soundOn, musicStep } from './audio.js';
@@ -14,7 +15,7 @@ import { clamp, dist, floorAt, groundY, los, terrainH, zoneAt, loadMap, MAP, DOO
 const KEY = 'hollowmoor.save.v4', OPT = 'hollowmoor.opt', store = { get: k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }, set: (k, v) => { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch { /* storage unavailable: play without saving */ } } };
 const coarse = matchMedia('(pointer: coarse)').matches, opt = { sound: true, shadows: true, invert: false, ...store.get(OPT) }; setSound(opt.sound);
 let renderer, scene, camera, world, sky, fx, sim = null, ui = null, preview = null, stage = null, vista = false, ring, time = 0, shakeV = 0, started = false;
-const views = new Map(), cam = { yaw: Math.PI, pitch: 0.24, dist: 9, cur: 9, x: 0, y: 0, z: 0 }, keys = {}, mouse = { l: false, r: false, moved: 0 }, stick = { x: 0, z: 0 }; let autorun = false, jump = 0, jumpV = 0;
+const views = new Map(), cam = { yaw: Math.PI, pitch: 0.24, dist: 9, cur: 9, x: 0, y: 0, z: 0 }, keys = {}, mouse = { l: false, r: false, moved: 0 }, stick = { x: 0, z: 0 }; let turnV = 0, autorun = false, jump = 0, jumpV = 0;
 
 function boot() {
   try { renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: !coarse, powerPreference: 'high-performance' }); } catch { $('loadmsg').textContent = 'This game needs WebGL, which this browser has turned off or does not support.'; return; }
@@ -35,7 +36,7 @@ function resize() { const w = innerWidth, h = innerHeight; renderer.setSize(w, h
 const goodSave = s => (s && s.v === 2 && s.cls && s.spec ? (MAPS[s.map] ? s : { ...s, map: 'hollowmoor', rev: 0 }) : null), seed = () => (Math.random() * 1e9) | 0;
 function title() {
   started = vista = false; $('hud').hidden = true; clearViews(); sim = ui = null; const s = goodSave(store.get(KEY));
-  createScreen({ save: s, onPick(cls, spec) { if (preview) scene.remove(preview.root); preview = buildUnit({ side: 'party', cls, spec }); preview.root.position.set(1.2, groundY(1.2, 154), 154); preview.root.rotation.y = 0.35; scene.add(preview.root); preview.swing = 1; }, onStart: h => choose({ ...h, level: 1, xp: 0, gear: {}, talents: {}, clears: {} }, 'hollowmoor'), onContinue() { if (s.won || (s.rev ?? 1) !== (MAPS[s.map].rev || 1)) return choose(heroOf(s)); /* finished, or the dungeon was rebuilt since */ try { showMap(s.map); begin(new Sim({ cls: s.cls, spec: s.spec, name: s.name, diff: s.diff, map: s.map, seed: seed(), save: s })); } catch (e) { console.error(e); title(); } } });
+  createScreen({ save: s, onPick(cls, spec) { if (preview) scene.remove(preview.root); preview = buildUnit({ side: 'party', cls, spec }); preview.root.position.set(1.2, groundY(1.2, 154), 154); preview.root.rotation.y = 0.35; scene.add(preview.root); strike(preview); }, onStart: h => choose({ ...h, level: 1, xp: 0, gear: {}, talents: {}, clears: {} }, 'hollowmoor'), onContinue() { if (s.won || (s.rev ?? 1) !== (MAPS[s.map].rev || 1)) return choose(heroOf(s)); /* finished, or the dungeon was rebuilt since */ try { showMap(s.map); begin(new Sim({ cls: s.cls, spec: s.spec, name: s.name, diff: s.diff, map: s.map, seed: seed(), save: s })); } catch (e) { console.error(e); title(); } } });
 }
 /** Dungeon choice. The hero comes along; the run in progress does not. */
 function choose(hero, first) {
@@ -58,10 +59,16 @@ function onEvent(e) {
   const V = u => views.get(u), p = sim.player;
   switch (e.type) {
     case 'fx': fx.play(e, id => { const u = sim.units.find(x => x.id === id), v = u && V(u); return v ? { x: v.root.position.x, y: v.root.position.y, z: v.root.position.z } : null; }); if (e.kind === 'burst' || e.kind === 'pillar') sfx('boom', at(e, 0.8)); if (e.kind === 'heal') sfx('heal', at(e, 0.6)); break;
-    case 'hit': { const v = V(e.t); if (v) v.hit = 1; if (!e.dot) { sfx(e.s, at(e.t, e.u === p || e.t === p ? 0.9 : 0.3)); if (v) fx.burst(v.root.position.x, v.root.position.y + v.height * 0.55, v.root.position.z, e.s === 'phys' ? 0xffc080 : { fire: 0xff7030, frost: 0x90e0ff, shadow: 0xa060ff, holy: 0xffe080, nature: 0xa0f060 }[e.s], e.crit ? 12 : 5, 4, 0.24, 0.35); } if (e.t === p && e.v > p.max * 0.15) shakeV = Math.max(shakeV, 0.22); break; }
-    case 'use': case 'swing': { const v = V(e.u); if (v) v.swing = 1; if (e.type === 'swing') sfx('swing', at(e.u, 0.6)); else if (e.u === p && e.a.tgt === 'self') sfx('cast', 1); break; }
-    case 'caststart': if (e.foe) { if (e.u.boss && (e.a.k === 'raid' || e.a.k === 'ring' || e.a.k === 'cone')) sfx('warn', at(e.u)); } else sfx('cast', at(e.u, e.u === p ? 1 : 0.3)); break;
-    case 'castdone': { const v = V(e.u); if (v) v.swing = 1; break; }
+    case 'hit': {
+      const v = V(e.t), w = e.u && V(e.u); if (e.dot) { if (v) v.hit = 0.5; break; }
+      const big = w?.act?.heavy, melee = e.u && w?.act?.melee && dist(e.u, e.t) < 7; sfx(melee && e.s === 'phys' ? (big ? 'crunch' : 'phys') : e.s, at(e.t, e.u === p || e.t === p ? 0.9 : 0.3));
+      if (v) { fx.burst(v.root.position.x, v.root.position.y + v.height * 0.55, v.root.position.z, e.s === 'phys' ? 0xffc080 : { fire: 0xff7030, frost: 0x90e0ff, shadow: 0xa060ff, holy: 0xffe080, nature: 0xa0f060 }[e.s], e.crit ? 12 : 5, 4, 0.24, 0.35); if (e.u && e.u !== e.t) flinch(v, Math.atan2(e.t.x - e.u.x, e.t.z - e.u.z) - v.dir, (melee ? (big ? 3.4 : 1.9) : 1.1) * (e.crit ? 1.5 : 1) / Math.max(1, v.scale * v.scale)); }
+      if (melee && (e.u === p || e.t === p)) { const stop = (big ? 0.075 : 0.04) + (e.crit ? 0.035 : 0); bite(w, stop); if (v) v.freeze = Math.max(v.freeze || 0, stop * 0.7); if (e.u === p) shakeV = Math.max(shakeV, (big ? 0.16 : 0.07) + (e.crit ? 0.08 : 0)); }
+      if (e.t === p && e.v > p.max * 0.15) shakeV = Math.max(shakeV, 0.22 + (big ? 0.12 : 0)); break;
+    }
+    case 'use': case 'swing': { const v = V(e.u); if (v) strike(v, { ability: e.a?.id, quick: e.type === 'use' || e.big, haste: e.u.s?.haste }); if (e.type === 'use' && e.u === p && e.a.tgt === 'self') sfx('cast', 1); break; }
+    case 'caststart': if (e.foe) { const w = V(e.u); if (w) windUp(w, e.a.k, e.u.cast?.dur || 1.5); if (e.u.boss && (e.a.k === 'raid' || e.a.k === 'ring' || e.a.k === 'cone')) sfx('warn', at(e.u)); } else sfx('cast', at(e.u, e.u === p ? 1 : 0.3)); break;
+    case 'castdone': { const v = V(e.u); if (v && (v.hold || !v.act)) strike(v, { quick: true }); break; }
     case 'zone': fx.addZone(e.z); break; case 'zonegone': fx.dropZone(e.z); break; case 'shake': shakeV = Math.max(shakeV, e.v); break; case 'kick': sfx('kick', at(e.t)); break; case 'pull': sfx('roar'); break;
     case 'death': sfx('die', at(e.t)); break; case 'level': redress(); sfx('level'); fx.play({ kind: 'beam', x: p.x, z: p.z, c: 0xffe08a }); fx.play({ kind: 'nova', x: p.x, z: p.z, r: 6, c: 0xffe08a }); break;
     case 'door': sfx('door'); break; case 'rumble': sfx('door'); break; case 'collapse': sfx('boom', 1); sfx('door'); fx.play({ kind: 'burst', x: e.x, z: e.z, r: 6, s: 'phys' }); break; case 'won': sfx('win'); break; case 'gone': { const v = V(e.u); if (v) { scene.remove(v.root); views.delete(e.u); } break; } case 'blink': case 'teleport': for (const [u, v] of views) if (e.type === 'teleport' ? u.side === 'party' : u === e.u) v.snap = true; if (e.type === 'teleport') { if (sim.fall) cam.pitch = 0.2; cam.yaw = p.dir; cam.snap = true; } break;
@@ -114,10 +121,22 @@ function placeCamera(dt, v) {
 
 // -------------------------------------------------------------- main loop
 function control(dt) {
-  const p = sim.player; if (ui.open) { p.input = null; p.steer = false; return; } const K = keys, turn = mouse.r ? 0 : (K.KeyA || K.ArrowLeft ? 1 : 0) - (K.KeyD || K.ArrowRight ? 1 : 0); cam.yaw += turn * dt * 2.6;
+  const p = sim.player; if (ui.open) { p.input = null; p.steer = false; return; } const K = keys, turn = mouse.r ? 0 : (K.KeyA || K.ArrowLeft ? 1 : 0) - (K.KeyD || K.ArrowRight ? 1 : 0); turnV += (turn * 2.7 - turnV) * Math.min(1, dt * 11); cam.yaw += turnV * dt;
   let f = (K.KeyW || K.ArrowUp || autorun || (mouse.l && mouse.r) ? 1 : 0) - (K.KeyS || K.ArrowDown ? 1 : 0), r = (K.KeyE ? 1 : 0) - (K.KeyQ ? 1 : 0) + (mouse.r ? (K.KeyD ? 1 : 0) - (K.KeyA ? 1 : 0) : 0); if (K.KeyS || K.ArrowDown) autorun = false; const touch = stick.x || stick.z; if (touch) { f = -stick.z; r = stick.x; }
   const s = Math.sin(cam.yaw), c = Math.cos(cam.yaw); p.input = f || r ? { x: s * f - c * r, z: c * f + s * r, back: f < 0 && !touch } : null; p.steer = !!(f || r || turn || mouse.r);
   if (p.alive && !p.s.stun) { if (touch) p.dir = Math.atan2(p.input.x, p.input.z); else if (f || r) { const o = f ? Math.atan2(r * (f < 0 ? -1 : 1), 1) * 0.75 : r * 1.1; p.dir = cam.yaw - o; } else if (turn || mouse.r) p.dir = cam.yaw; }
+}
+/** Move a model to its unit with weight: it turns on a spring, leans into speed and corners, and its feet follow the ground it really covers. */
+function animate(u, v, dt, p) {
+  const q = v.root.position, y = groundY(u.x, u.z), k = v.snap ? 1 : 1 - Math.exp(-dt * (u === p ? 26 : 15)), ox = q.x, oz = q.z; q.x += (u.x - q.x) * k; q.z += (u.z - q.z) * k;
+  if (v.snap) { v.y = y; v.dir = u.dir; v.av = v.vx = v.vz = 0; v.snap = false; } else if (dt > 0) { const c = Math.min(1, dt * 14), nx = (q.x - ox) / dt, nz = (q.z - oz) / dt, px = v.vx || 0, pz = v.vz || 0; v.vx = px + (nx - px) * c; v.vz = pz + (nz - pz) * c; v.ax = (v.ax || 0) + ((v.vx - px) / dt - (v.ax || 0)) * c; v.az = (v.az || 0) + ((v.vz - pz) / dt - (v.az || 0)) * c; }
+  v.y += (y - v.y) * Math.min(1, dt * 14); const hop = u.dash ? Math.min(1, Math.hypot(u.dash.x - u.x, u.dash.z - u.z) / 5) * 0.9 : 0; v.hop = (v.hop || 0) + (hop - (v.hop || 0)) * Math.min(1, dt * 14); q.y = v.y + v.hop + (u === p ? jump : 0) + (u.lift || 0);
+  const heavy = v.kind === 'brute', K = heavy ? 60 : 230, D = heavy ? 14 : 27, n = Math.ceil(dt / 0.01) || 1, h = dt / n; for (let i = 0; i < n; i++) { v.av += (Math.atan2(Math.sin(u.dir - v.dir), Math.cos(u.dir - v.dir)) * K - v.av * D) * h; v.dir += v.av * h; } v.root.rotation.y = v.dir;
+  const s = Math.sin(v.dir), c = Math.cos(v.dir), vx = v.vx || 0, vz = v.vz || 0, speed = Math.min(10, Math.hypot(vx, vz)), fwd = vx * s + vz * c, side = vx * c - vz * s, af = (v.ax || 0) * s + (v.az || 0) * c, up = u.lift ? 1 : u === p ? clamp(jump * 2, 0, 1) : 0;
+  if (v.hold && !u.cast) { v.hold = null; v.act = null; }
+  pose(v, dt, { speed: speed < 0.15 ? 0 : speed, fwd, side, casting: !!u.cast, alive: u.alive, air: up, guard: u.alive && (u.side === 'foe' ? u.engaged : sim.combat) ? 1 : 0, leanX: clamp(af * 0.008, -0.2, 0.2), leanZ: clamp(-v.av * speed * 0.009, -0.22, 0.22) });
+  if (v.whoosh) { sfx(v.whoosh > 1 ? 'heave' : 'swing', at(u, u === p ? 0.8 : 0.45)); v.whoosh = 0; }
+  if (v.foot) { const near = dist(u, p) < 16 && !up; if (near && heavy) { sfx('thud', at(u, 0.8)); shakeV = Math.max(shakeV, 0.07 * at(u)); } else if (near && u === p && speed > 2) sfx('step', 0.5); if (near && speed > 4 && !zoneAt(u.x, u.z).indoor) for (let i = 0; i < 3; i++) fx.part(q.x + (Math.random() - 0.5) * 0.4, q.y + 0.08, q.z + (Math.random() - 0.5) * 0.4, -vx * 0.08, 0.5, -vz * 0.08, 0x3a3020, 0.35, 0.4, 0, 0.94); v.foot = 0; }
 }
 function frame(now) {
   requestAnimationFrame(frame); const dt = Math.min(0.05, (now - (frame.t || now)) / 1000); frame.t = now; step(dt);
@@ -125,14 +144,14 @@ function frame(now) {
 function step(dt) {
   time += dt; world.step(dt, time, sim);
   if (!sim && vista) { const [a, b] = MAP.vista, k = Math.sin(time * 0.12) * 3; camera.position.set(a[0] + k, a[1] + Math.sin(time * 0.17) * 0.6, a[2]); camera.lookAt(...b); sky.step(dt, time, { x: a[0], y: a[1] - 6, z: a[2] - 22 }, { id: 'road', indoor: false }, camera); fx.step(dt, time, { shots: [] }, () => null); renderer.render(scene, camera); return; }
-  if (!sim) { if (preview) { pose(preview, dt, 0, false, true); preview.root.position.y = groundY(1.2, 154); } const w = innerWidth < 861, a = Math.sin(time * 0.16) * 0.12; camera.position.set(w ? 1.2 + a : 0.9 + a * 2, w ? 1.6 : 1.75, w ? 160.4 : 159.1); camera.lookAt(w ? 1.2 : 1.2, w ? -0.1 : 1.5, 154); sky.step(dt, time, { x: 1, y: 0, z: 154 }, { id: 'road', indoor: false }, camera); fx.step(dt, time, { shots: [] }, () => null); renderer.render(scene, camera); return; }
+  if (!sim) { if (preview) { pose(preview, dt, { guard: 0.6 }); if ((preview.showT = (preview.showT ?? 3) - dt) <= 0) { preview.showT = 3.2; strike(preview); } stepTrails(dt); preview.root.position.y = groundY(1.2, 154); } const w = innerWidth < 861, a = Math.sin(time * 0.16) * 0.12; camera.position.set(w ? 1.2 + a : 0.9 + a * 2, w ? 1.6 : 1.75, w ? 160.4 : 159.1); camera.lookAt(w ? 1.2 : 1.2, w ? -0.1 : 1.5, 154); sky.step(dt, time, { x: 1, y: 0, z: 154 }, { id: 'road', indoor: false }, camera); fx.step(dt, time, { shots: [] }, () => null); renderer.render(scene, camera); return; }
   control(dt); if (!ui.open || sim.combat) sim.step(dt); if (sim.loot.length && !sim.loot[0].boss && !sim.combat && !sim.fall && !ui.open && (lootT -= dt) <= 0) ui.nextLoot(); const p = sim.player;
-  if (jumpV || jump > 0) { jump += jumpV * dt; jumpV -= 16 * dt; if (jump <= 0) { jump = 0; jumpV = 0; } }
+  if (jumpV || jump > 0) { jump += jumpV * dt; jumpV -= 16 * dt; if (jump <= 0) { const v = views.get(p); if (v) { v.land = Math.min(1, -jumpV / 5.6); sfx('step', 1); fx.ring(p.x, p.z, 0.9, 0x4a4030, 0.3); } jump = 0; jumpV = 0; } }
   for (const u of sim.units) {
     const near = dist(u, p) < 72; let v = views.get(u); if (!v) { if (!near) continue; v = buildUnit(u); v.snap = true; views.set(u, v); scene.add(v.root); } v.root.visible = near; if (!near) { v.snap = true; continue; }
-    const q = v.root.position, y = groundY(u.x, u.z), k = v.snap ? 1 : Math.min(1, dt * 20); q.x += (u.x - q.x) * k; q.z += (u.z - q.z) * k; if (v.snap) { v.y = y; v.dir = u.dir; v.snap = false; } v.y += (y - v.y) * Math.min(1, dt * 14); const hop = u.dash ? Math.min(1, Math.hypot(u.dash.x - u.x, u.dash.z - u.z) / 5) * 0.9 : 0; v.hop = (v.hop || 0) + (hop - (v.hop || 0)) * Math.min(1, dt * 14); q.y = v.y + v.hop + (u === p ? jump : 0) + (u.lift || 0);
-    v.dir += Math.atan2(Math.sin(u.dir - v.dir), Math.cos(u.dir - v.dir)) * Math.min(1, dt * 13); v.root.rotation.y = v.dir; pose(v, dt, u.dash ? 9 : u.input?.back ? -u.moving : u.moving, !!u.cast, u.alive, u.lift ? 1 : u === p ? clamp(jump * 2, 0, 1) : 0); if (!u.alive && u.side === 'foe' && u.deadT > 18) q.y -= (u.deadT - 18) * 0.25;
+    animate(u, v, dt, p); if (!u.alive && u.side === 'foe' && u.deadT > 18) v.root.position.y -= (u.deadT - 18) * 0.25;
   }
+  stepTrails(dt);
   const t = p.target; ring.visible = !!t && t.alive && !!views.get(t); if (ring.visible) { const v = views.get(t), s = (t.rad || 0.5) * 1.5 + 0.35; ring.position.set(v.root.position.x, groundY(t.x, t.z) + 0.12, v.root.position.z); ring.scale.set(s, 1, s); ring.material.color.set(t.side === 'foe' ? (t.engaged ? 0xff4020 : 0xffb040) : 0x60d060); }
   const zone = placeCamera(dt, views.get(p)); sky.step(dt, time, views.get(p).root.position, zone, camera);
   fx.step(dt, time, sim, id => { for (const [u, v] of views) if (u.id === id) return v.root.position; return null; }); camera.updateMatrixWorld(); ui.step(dt, project); musicStep(sim.combat, sim.combat && sim.foes.some(f => f.boss && f.engaged), zone.indoor); renderer.render(scene, camera);

@@ -61,4 +61,9 @@ S.gainXp(1e6); assert.equal(S.level, MAX_LEVEL); assert(S.foes.every(f => f.lvl 
   for (const [cls, armor] of [['warrior', 'plate'], ['mage', 'cloth'], ['druid', 'leather']]) for (const slot in SLOTS) for (let i = 0; i < 700; i++) { const it = rollItem({ slot, cls, armor, role: 'dps', rand: Math.random, lvl: 8 }); assert(it.n && !/undefined|NaN/.test(it.n + it.kind), it.n); assert.deepEqual(lookOf(JSON.parse(JSON.stringify(it))), lookOf(it)); seen.add(lookKey(it)); n++; } assert.equal(seen.size, n, 'every piece looks different');
   const old = { slot: 'head', q: 'common', lvl: 4, n: 'Mourner\'s Hood of Force', power: 3, hp: 11 }, a = mendItem(old, 'mage', 'cloth'); assert(a.n === old.n && a.power === 3 && a.seed === mendItem(old, 'mage', 'cloth').seed, 'old items keep their stats');
 }
+{ // damage lands when the weapon does, and the player has a little momentum
+  const S = new Sim({ cls: 'warrior', spec: 'warlord', map: 'hollowmoor' }), p = S.player, f = S.foes[0]; for (const u of S.party.slice(1)) u.alive = false; S.place(f.x, f.z + 2, Math.PI); f.hp = f.max = 1e6; S.engage(f, p); p.target = f; p.auto = true; p.max = p.hp = 1e6;
+  let t = 0, swung = -1, hit = -1; S.on(e => { if (e.u !== p) return; if (e.type === 'swing' && swung < 0) swung = t; if (e.type === 'hit' && hit < 0) hit = t; }); for (; t < 5 && hit < 0; t += 0.01) S.step(0.01); assert(swung >= 0 && hit - swung > 0.25 && hit - swung < 0.5, `contact after the wind-up (${swung}, ${hit})`);
+  const R = new Sim({ cls: 'mage', spec: 'frost', map: 'hollowmoor' }), q = R.player; q.input = { x: 0, z: -1 }; R.step(0.016); assert(Math.abs(q.vz) < 3, 'speed builds'); for (let i = 0; i < 40; i++) R.step(0.016); assert(q.vz < -6.8, 'reaches full speed'); q.input = null; R.step(0.016); assert(q.moving === 0 && q.vz < -3, 'free to cast while the body settles'); for (let i = 0; i < 30; i++) R.step(0.016); assert(q.vz === 0, 'comes to rest');
+}
 console.log('data ok');
