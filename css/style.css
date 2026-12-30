@@ -80,3 +80,5 @@ kbd { font: 800 14px var(--body); }
 }
 @media (max-height: 560px) and (min-width: 600px) { #quest { font-size: 13px; } #map { width: 84px; height: 84px; } #zone { font-size: 14px; } #area { top: 40%; font-size: 32px; } #yell { top: 50%; font-size: 17px; } .ab { width: 46px; height: 46px; } #toast { bottom: 150px; } #stick { bottom: 20px; } #menu { bottom: 10px; } #menu button { min-height: 38px; padding: 4px 10px; } #prompt { bottom: 178px; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+@media (max-height: 680px) { .dungeons .bosses { display: none; } .dungeons { gap: 8px; } .dungeons button { padding: 9px 12px; } }

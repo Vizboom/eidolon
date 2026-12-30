@@ -405,6 +405,6 @@ export class Sim {
   respec(spec) { const p = this.player; p.talents = {}; const roleWas = p.role; if (spec !== p.spec) this.setSpec(p, spec); this.refresh(p); if (p.role !== roleWas) this.formParty(); this.place(p.x, p.z, p.dir); this.emit('talents'); this.emit('save'); }
   equip(it) { this.player.gear[it.slot] = it; this.refresh(this.player); if (this.player.pet) this.refresh(this.player.pet); this.emit('gear'); this.emit('save'); }
   pointsLeft() { return pointsAt(this.level) - Object.values(this.player.talents).reduce((a, b) => a + b, 0); }
-  save() { const p = this.player; return { v: 2, map: this.map.id, clears: this.clears, cls: p.cls, spec: p.spec, name: p.name, diff: this.diff, level: this.level, xp: this.xp, gear: p.gear, talents: p.talents, flags: this.flags, bossDown: this.bossDown, packsDown: this.packsDown, shrine: this.shrine, time: this.time, deaths: this.deaths, kills: this.kills, won: this.won, party: this.party.slice(1).map(u => [u.cls, u.spec, u.name]) }; }
+  save() { const p = this.player; return { v: 2, map: this.map.id, rev: this.map.rev || 1, clears: this.clears, cls: p.cls, spec: p.spec, name: p.name, diff: this.diff, level: this.level, xp: this.xp, gear: p.gear, talents: p.talents, flags: this.flags, bossDown: this.bossDown, packsDown: this.packsDown, shrine: this.shrine, time: this.time, deaths: this.deaths, kills: this.kills, won: this.won, party: this.party.slice(1).map(u => [u.cls, u.spec, u.name]) }; }
 }
 export { ang, clearLine, groundY };

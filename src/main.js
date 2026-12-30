@@ -34,7 +34,7 @@ function resize() { const w = innerWidth, h = innerHeight; renderer.setSize(w, h
 const goodSave = s => (s && s.v === 2 && MAPS[s.map] && s.cls && s.spec ? s : null), seed = () => (Math.random() * 1e9) | 0;
 function title() {
   started = vista = false; $('hud').hidden = true; clearViews(); sim = ui = null; const s = goodSave(store.get(KEY));
-  createScreen({ save: s, onPick(cls, spec) { if (preview) scene.remove(preview.root); preview = buildUnit({ side: 'party', cls, spec }); preview.root.position.set(1.2, groundY(1.2, 154), 154); preview.root.rotation.y = 0.35; scene.add(preview.root); preview.swing = 1; }, onStart: h => choose({ ...h, level: 1, xp: 0, gear: {}, talents: {}, clears: {} }, 'hollowmoor'), onContinue() { if (s.won) return choose(heroOf(s)); try { showMap(s.map); begin(new Sim({ cls: s.cls, spec: s.spec, name: s.name, diff: s.diff, map: s.map, seed: seed(), save: s })); } catch (e) { console.error(e); title(); } } });
+  createScreen({ save: s, onPick(cls, spec) { if (preview) scene.remove(preview.root); preview = buildUnit({ side: 'party', cls, spec }); preview.root.position.set(1.2, groundY(1.2, 154), 154); preview.root.rotation.y = 0.35; scene.add(preview.root); preview.swing = 1; }, onStart: h => choose({ ...h, level: 1, xp: 0, gear: {}, talents: {}, clears: {} }, 'hollowmoor'), onContinue() { if (s.won || (s.rev || 1) !== (MAPS[s.map].rev || 1)) return choose(heroOf(s)); /* finished, or the dungeon was rebuilt since */ try { showMap(s.map); begin(new Sim({ cls: s.cls, spec: s.spec, name: s.name, diff: s.diff, map: s.map, seed: seed(), save: s })); } catch (e) { console.error(e); title(); } } });
 }
 /** Dungeon choice. The hero comes along; the run in progress does not. */
 function choose(hero, first) {

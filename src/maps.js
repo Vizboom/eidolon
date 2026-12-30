@@ -15,112 +15,131 @@ const at = (type, x, z, o = {}) => ({ type, x, z, ...o });
 // ============================================================ Hollowmoor Keep
 const hollowProps = (() => {
   const PROPS = [], P = (type, x, z, o = {}) => PROPS.push({ type, x, z, rot: 0, ...o });
-  // starting camp
-  P('wagon', -6.5, 163, { rot: 0.5, r: 1.8 }); P('campfire', 3.5, 163, { r: 0.8 }); P('tent', 8, 165, { rot: -0.7, r: 2 }); P('signpost', 5.6, 146, { r: 0.3 });
-  P('shrine', -5, 153, { r: 0.8 }); P('gibbet', -11.5, 126, { r: 0.4 }); P('lantern', 9.8, 137, { r: 0.25 }); P('lantern', -12, 114, { r: 0.25 });
-  // Ashwick
-  P('house', -6, 108, { rot: 0, hw: 3.6, hd: 3, tall: true }); P('house', 17, 110, { rot: 1, hw: 3, hd: 3.6, tall: true }); P('house', -6, 92, { rot: 0, hw: 3.6, hd: 3, tall: true, ruin: true });
-  P('house', 21, 99, { rot: 1, hw: 2.6, hd: 3.2, tall: true, ruin: true }); P('well', 6, 100, { r: 1.5 }); P('shrine', 12, 92, { r: 0.8 }); P('cart', 0, 101, { rot: 1.1, r: 1.3 });
-  P('journal', -1.8, 95.2, { r: 0 });
-  P('lantern', 11.5, 104, { r: 0.25 });
-  // Deserter camp
-  P('campfire', 42, 88, { r: 0.9 }); P('tent', 49, 82, { rot: -0.9, r: 2.2 }); P('tent', 50, 92, { rot: -1.9, r: 2.2 }); P('tent', 40, 97, { rot: 3.1, r: 2.2 }); P('banner', 36, 79, { r: 0.3 }); P('crates', 45, 78, { r: 1.2 });
-  // upper road
-  P('lantern', 20.2, 78, { r: 0.25 }); P('gibbet', 12.6, 65, { r: 0.4 }); P('shrine', 6, 53.5, { r: 0.8 }); P('lantern', -5.3, 50, { r: 0.25 });
-  P('signpost', -6.6, 62, { r: 0.3, west: true }); P('boulder', -14, 70, { r: 1.2 }); P('boulder', -26, 66, { r: 1.3 }); P('webs', -22, 69.5, { r: 1 }); P('webs', -40, 60.4, { r: 0.8 });
-  // courtyard
-  P('well', -12, 2, { r: 1.7 }); P('hay', 25, 14, { r: 1.7 }); P('hay', 26.5, 10, { r: 1.5 }); P('kennel', 26.5, -4, { hw: 2.6, hd: 1.8 }); P('kennel', 26.5, -11, { hw: 2.6, hd: 1.8 }); P('kennel', 26.5, -18, { hw: 2.6, hd: 1.8 });
-  P('dummy', -24, 12, { r: 0.5 }); P('dummy', -24, 8, { r: 0.5 }); P('rack', -28.6, 3, { rot: Math.PI / 2, hw: 0.5, hd: 1.6 }); P('crates', -26, -22, { r: 1.7 }); P('cart', 10, 15, { rot: 0.4, r: 1.4 });
-  P('statue', -9, -21, { r: 1.2 }); P('statue', 9, -21, { r: 1.2 }); P('shrine', -8.5, 15.5, { r: 0.8 }); P('winch', 6, 18.6, { r: 0.7 });
-  // great hall
+  const pair = (type, x, z, o = {}) => { P(type, -x, z, o); P(type, x, z, o); };
+  // Garden Gates: the entry lawn
+  P('irongate', 0, 171.2, { hw: 5.5, hd: 0.4 }); P('shrine', -7, 150, { r: 0.8 }); P('signpost', 6.4, 145, { r: 0.3 });
+  pair('lantern', 5.2, 166, { r: 0.25 }); pair('lantern', 5.2, 143.2, { r: 0.25 }); pair('statue', 8.5, 163, { r: 1.1, marble: true }); pair('bed', 13.4, 158, { hw: 2.6, hd: 5 }); pair('topiary', 13.4, 167, { r: 0.7, k: 2 }); pair('urn', 6.6, 156, { r: 0.5 });
+  P('bed', -13, 146, { hw: 3, hd: 1.6 }); P('bench', -13, 150, { hw: 1.2, hd: 0.5 }); P('barrow', 14.5, 148.6, { r: 1, rot: 0.6 });
+  // The Grand Parterre
+  P('fountain', 0, 115, { r: 3.9, s: 1.45 });
+  for (const z of [105, 125]) { pair('bed', 19.5, z, { hw: 6.4, hd: 1.4 }); pair('topiary', 27.6, z, { r: 0.7, k: 1 }); } pair('bed', 14.4, 109.6, { hw: 1.8, hd: 1 }); pair('bed', 14.4, 120.4, { hw: 1.8, hd: 1 });
+  for (const z of [104.6, 125.4]) pair('topiary', 10.4, z, { r: 0.75, k: 0 });
+  for (const z of [109, 121]) pair('statue', 26.4, z, { r: 1.1, marble: true }); pair('bench', 21, 121.6, { hw: 1.2, hd: 0.5, rot: Math.PI }); pair('bench', 21, 108.4, { hw: 1.2, hd: 0.5 });
+  pair('lantern', 8.6, 111.4, { r: 0.25 }); pair('lantern', 8.6, 118.6, { r: 0.25 }); P('shrine', -7.4, 124.5, { r: 0.8 }); P('journal', -21, 107.4, { r: 0 }); pair('urn', 5.8, 100.8, { r: 0.5 }); pair('urn', 5.8, 129.2, { r: 0.5 });
+  // The Rose Terrace
+  pair('fountain', 16, 77, { r: 2.7 }); pair('bed', 16, 70, { hw: 4.6, hd: 1.3 }); pair('bed', 16, 84.4, { hw: 4.6, hd: 1.3 }); pair('topiary', 9, 70, { r: 0.75, k: 2 }); pair('topiary', 9, 84.4, { r: 0.75, k: 2 }); pair('statue', 26.4, 85, { r: 1.1, marble: true }); pair('statue', 26.4, 69, { r: 1.1, marble: true });
+  pair('lantern', 5.4, 77, { r: 0.25 }); pair('urn', 5.8, 87.2, { r: 0.5 }); pair('urn', 5.8, 66.8, { r: 0.5 });
+  // Gatewarden's Lodge
+  P('house', 50, 71, { hw: 3.6, hd: 3, tall: true, fine: true }); P('barrow', 40.5, 69, { r: 1, rot: 2 }); P('bed', 42.5, 86, { hw: 4, hd: 1 }); P('lantern', 45.6, 73.2, { r: 0.25 }); P('bench', 51.5, 78, { hw: 0.5, hd: 1.2, rot: -Math.PI / 2 }); P('kennel', 35.5, 69, { hw: 2.6, hd: 1.8 });
+  // the sunken walk
+  P('signpost', -29, 79.8, { r: 0.3, west: true }); P('barrow', -45, 69.5, { r: 1, rot: 1.2 }); P('lantern', -45.6, 47, { r: 0.25 }); P('crates', -52, 53, { r: 1.2 });
+  // forecourt
+  P('shrine', -9.5, 51.5, { r: 0.8 }); pair('statue', 7, 48.4, { r: 1.1, marble: true }); pair('lantern', 5.2, 53, { r: 0.25 }); pair('topiary', 11.8, 48.4, { r: 0.75, k: 0 }); P('bench', 9.5, 52.6, { hw: 1.2, hd: 0.5, rot: Math.PI });
+  // The Fountain Court
+  P('fountain', 0, -2, { r: 3.1, s: 1.15 }); P('kennel', 26.5, -4, { hw: 2.6, hd: 1.8 }); P('kennel', 26.5, -11, { hw: 2.6, hd: 1.8 }); P('kennel', 26.5, -18, { hw: 2.6, hd: 1.8 });
+  P('bed', -20, 15.5, { hw: 5, hd: 1.2 }); P('bed', 17, 15.5, { hw: 5, hd: 1.2 }); P('bed', -27, 2, { hw: 1.2, hd: 5 }); P('topiary', -27.5, 15.5, { r: 0.75, k: 1 }); P('topiary', 27.5, 12, { r: 0.75, k: 1 }); P('topiary', -27.5, -25, { r: 0.75, k: 2 }); P('bed', -20, -25.4, { hw: 5, hd: 1.1 });
+  P('statue', -9, -21, { r: 1.2, marble: true }); P('statue', 9, -21, { r: 1.2, marble: true }); P('shrine', -8.5, 15.5, { r: 0.8 }); P('winch', 6, 18.6, { r: 0.7 }); pair('urn', 6.4, -24, { r: 0.5 }); P('bench', -25, -8, { hw: 0.5, hd: 1.2, rot: Math.PI / 2 });
+  // The Great Hall
   for (const z of [-37, -45, -61, -69]) for (const x of [-9, 9]) P('pillar', x, z, { r: 1.1, tall: true });
-  P('table', -4.5, -41, { hw: 1, hd: 4 }); P('table', 4.5, -41, { hw: 1, hd: 4 }); P('table', -4.5, -66, { hw: 1, hd: 3.6 }); P('table', 4.5, -66, { hw: 1, hd: 3.6 });
-  P('shrine', 11.8, -34, { r: 0.8 }); P('hearth', 0, 0, { x: -13.2, z: -41, rot: Math.PI / 2, hw: 0.9, hd: 2.2 }); P('hearth', 0, 0, { x: 13.2, z: -66, rot: -Math.PI / 2, hw: 0.9, hd: 2.2 });
-  // chapel
-  for (const x of [27, 31.5, 36]) for (const z of [-46, -60]) P('pew', x, z, { hw: 0.55, hd: 4 });
-  P('altar', 46.5, -53, { hw: 1, hd: 2.2 }); for (const z of [-42, -64]) P('statue', 44, z, { r: 1.2, weep: true });
-  // ossuary
-  for (const z of [-40, -48, -58, -66]) for (const x of [-34, -45]) P('sarcophagus', x, z, { hw: 1.1, hd: 1.9 });
-  P('bones', -53.5, -53, { r: 1.2 }); P('bones', -29, -69, { r: 1.2 });
-  P('shrine', -29, -37.5, { r: 0.8 });
-  // cistern
-  P('column', -57, -8, { r: 0.8, tall: true }); P('column', -57, 4, { r: 0.8, tall: true }); P('column', -45, -8, { r: 0.8, tall: true }); P('column', -45, 4, { r: 0.8, tall: true });
-  // throne
+  P('table', -4.8, -41, { hw: 1, hd: 4, fine: true }); P('table', 4.8, -41, { hw: 1, hd: 4, fine: true }); P('table', -4.8, -66, { hw: 1, hd: 3.6, fine: true }); P('table', 4.8, -66, { hw: 1, hd: 3.6, fine: true });
+  P('shrine', 11.8, -34, { r: 0.8 }); P('hearth', -13.2, -41, { rot: Math.PI / 2, hw: 0.9, hd: 2.2 }); P('hearth', 13.2, -66, { rot: -Math.PI / 2, hw: 0.9, hd: 2.2 });
+  P('armchair', -10.8, -43.2, { r: 0.7, rot: -1.9 }); P('armchair', -10.8, -38.8, { r: 0.7, rot: -1.2 }); P('armchair', 10.8, -68.2, { r: 0.7, rot: 1.2 }); P('armchair', 10.8, -63.8, { r: 0.7, rot: 1.9 });
+  P('sideboard', -13.2, -66, { hw: 0.6, hd: 1.8, rot: Math.PI / 2 }); P('sideboard', 13.2, -42, { hw: 0.6, hd: 1.8, rot: -Math.PI / 2 }); pair('candelabra', 12.6, -57.6, { r: 0.35 }); pair('plant', 12.8, -48.6, { r: 0.5 }); pair('plant', 5, -74.8, { r: 0.5 }); P('plant', -12.6, -32.6, { r: 0.5 });
+  for (const z of [-41, -53, -66]) P('chandelier', 0, z, { h: 7.2 });
+  // The Music Room
+  for (const x of [27.5, 32, 36.5]) for (const z of [-46, -60]) P('chairs', x, z, { hw: 0.5, hd: 3 });
+  P('harpsichord', 46.5, -53, { hw: 1, hd: 1.7 }); P('harp', 45.4, -44, { r: 0.8 }); P('harp', 45.4, -62, { r: 0.8, rot: Math.PI }); P('sofa', 36, -39.4, { hw: 1.7, hd: 0.7 }); P('sofa', 36, -66.6, { hw: 1.7, hd: 0.7, rot: Math.PI });
+  for (const z of [-40, -66]) { P('candelabra', 48.4, z, { r: 0.35 }); P('candelabra', 23.6, z, { r: 0.35 }); P('plant', 28, z, { r: 0.5 }); } P('chandelier', 34, -53, { h: 8 });
+  // The King's Library
+  for (const z of [-40, -47, -59, -66]) for (const x of [-37, -44.6]) P('bookcase', x, z, { hw: 0.6, hd: 2.3, tall: true });
+  P('hearth', -55.2, -53, { rot: Math.PI / 2, hw: 0.9, hd: 2.2 }); P('armchair', -52.4, -50.8, { r: 0.7, rot: -1.2 }); P('armchair', -52.4, -55.2, { r: 0.7, rot: -1.9 }); P('desk', -31, -65, { hw: 1.5, hd: 0.8 }); P('desk', -31, -43, { hw: 1.5, hd: 0.8, rot: Math.PI }); P('shrine', -28.6, -37.2, { r: 0.8 });
+  P('candelabra', -28, -69.8, { r: 0.35 }); P('candelabra', -53.8, -70, { r: 0.35 }); P('plant', -54.4, -36, { r: 0.5 }); P('chandelier', -40.8, -53, { h: 4.6 }); P('sofa', -40.8, -70.8, { hw: 1.7, hd: 0.7, rot: Math.PI });
+  // The Wine Cellar
+  for (const z of [-8, 4]) for (const x of [-57, -45]) P('column', x, z, { r: 0.8, tall: true });
+  for (const z of [-5.4, -2.6, 0.2]) P('cask', -58.6, z, { hw: 1.1, hd: 1.2, rot: Math.PI / 2 }); P('winerack', -42.7, -2, { hw: 0.5, hd: 3, rot: -Math.PI / 2 }); P('barrel', -55, 6.8, { r: 0.6 }); P('barrel', -56.6, 6.6, { r: 0.6 }); P('crates', -43.8, 6.4, { r: 1 });
+  // The throne
   for (const z of [-97, -106, -115, -124]) for (const x of [-12.5, 12.5]) P('pillar', x, z, { r: 1.2, tall: true });
-  P('throne', 0, -126.5, { hw: 1.8, hd: 1.4 });
+  P('throne', 0, -126.5, { hw: 1.8, hd: 1.4 }); pair('candelabra', 4, -126, { r: 0.35 }); pair('candelabra', 6.5, -91.4, { r: 0.35 }); pair('plant', 16.4, -92, { r: 0.5 }); pair('sofa', 16.9, -110.5, { hw: 0.7, hd: 1.7 }); P('chandelier', 0, -104, { h: 9 }); P('chandelier', 0, -118, { h: 9 });
+  for (const p of PROPS) if (p.type === 'sofa' && Math.abs(p.x) > 16.8 && p.z < -90) p.rot = p.x < 0 ? Math.PI / 2 : -Math.PI / 2;
   return PROPS;
 })();
+/** Garden height: level terraces joined by flights of steps. Knots sit on the 2 m terrain grid. */
+const KNOTS = [[142, 0], [130, 4.5], [100, 4.5], [88, 9], [66, 9], [54, 14]];
+const terrace = z => { if (z >= 142) return 0; for (let i = 1; i < KNOTS.length; i++) { const [a, ha] = KNOTS[i - 1], [b, hb] = KNOTS[i]; if (z >= b) return ha + (hb - ha) * (a - z) / (a - b); } return 14; };
 const hollowmoor = {
-  id: 'hollowmoor', n: 'Hollowmoor Keep', min: 1, max: 15, road: 'Hollowmoor Road', art: ['skull', 'blood'],
-  d: 'The garrison swore to serve their king for ever. He held them to it. Climb the forest road to the landward gate.',
-  intro: 'Follow the road north to the castle. Watch for wolves.', goal: 'Find a way into Hollowmoor Keep',
-  win: { title: 'The Hollow King is dead', text: 'The bells of Hollowmoor ring once, with nobody pulling the ropes. Far off, on the seaward side of the castle, a single window is still lit.' },
+  id: 'hollowmoor', rev: 2, n: 'Hollowmoor Keep', min: 1, max: 15, road: 'The King\'s Gardens', art: ['leaf', 'blood'],
+  d: 'Every hedge is clipped and every lamp is lit, and nobody in the king\'s service has been allowed to leave in forty years. Walk up through the gardens to his house.',
+  intro: 'Follow the garden walk up to the castle. The staff have orders about visitors.', goal: 'Find a way into Hollowmoor Keep',
+  win: { title: 'The Hollow King is dead', text: 'Along the carpeted halls the servants put down their trays and look at the open doors. Far off, on the seaward side of the castle, a single window is still lit.' },
   mouths: ['keepdoor', 'drain1'], inside: ['courtyard', 'hall', 'crypt'], sideZones: ['cistern', 'drain1'],
   /** Solid castle mass between rooms, as the camera sees it. */
-  clear(x, y, z) { if (z < 24.2 && z > -31.2 && Math.abs(x) < 33.4) return y > 25.5 && z > -28; return !(z < 37 && z > 24 && x < -38 && x > -60); },
-  cut: (x, z) => (x > -53.5 && x < -44.5 && z < 36 && z > -36) || (x > -33 && x < 33 && z < 23 && z > -31) || (x > -62 && x < -40 && z < 10 && z > -14),
-  paths: [
-    { w: 6.5, pts: [[0, 166, 0], [4, 142, 0.5], [-6, 121, 2], [4, 100, 4.5], [14, 80, 8], [5, 63, 12], [0, 50, 14], [0, 46, 14]] },   // main road
-    { w: 5, pts: [[8, 98, 4.5], [24, 92, 5.5], [40, 88, 6]] },                                   // deserter camp
-    { w: 4.5, pts: [[4, 64, 12], [-18, 66, 9.5], [-36, 58, 6], [-49, 48, 2.6], [-49, 38, 2]] },  // hidden ravine trail
-  ],
-  clearings: [{ x: 0, z: 160, r: 11, y: 0 }, { x: 6, z: 100, r: 19, y: 4.5 }, { x: 42, z: 87, r: 14, y: 6 }, { x: -20, z: 65, r: 8, y: 9.5 }], areas: [['Deserters\' Camp', 42, 87, 16], ['Widow\'s Ravine', -36, 56, 26], ['Ashwick, abandoned', 6, 100, 21]],
+  clear(x, y, z) { if (z > 170.6) return false; if (z < 24.2 && z > -31.2 && Math.abs(x) < 33.4) return y > 25.5 && z > -28; return !(z < 37 && z > 24 && x < -38 && x > -60); },
+  cut: (x, z) => (Math.abs(x) < 4 && [[130, 142], [88, 100], [54, 66]].some(([a, b]) => z > a && z < b)) || (x > -53.5 && x < -44.5 && z < 36 && z > -36) || (x > -33 && x < 33 && z < 23 && z > -31) || (x > -62 && x < -40 && z < 10 && z > -14),
+  terrace,
+  /** Walkable garden: rectangles [x0, x1, z0, z1]. Clipped hedges grow along every outer edge. */
+  lawns: [[-18, 18, 142, 172], [-5, 5, 130, 142], [-30, 30, 100, 130], [-5, 5, 88, 100], [-30, 30, 66, 88], [30, 54, 66, 88], [-5, 5, 54, 66], [-14, 14, 46, 54]],
+  /** Gravel walks laid over the lawns. */
+  walks: [[-4, 4, 142, 172], [-15.5, 15.5, 151, 153.4], [-4, 4, 100, 130], [-9.5, 9.5, 105.5, 124.5], [-30, 30, 112.6, 117.4], [-4, 4, 66, 88], [-30, 54, 75, 79], [-4, 4, 46, 54], [-12, 12, 49.4, 51.6]],
+  paths: [{ w: 4.5, pts: [[-28, 77, 9], [-40, 75, 8.4], [-49, 63, 5.6], [-49, 48, 2.6], [-49, 38, 2]] }],   // the sunken walk to the servants' door
+  clearings: [], areas: [['The Garden Gates', -20, 20, 136, 176], ['The Grand Parterre', -32, 32, 94, 136], ['Gatewarden\'s Lodge', 31, 56, 64, 90], ['The Rose Terrace', -31, 31, 60, 94], ['The Forecourt', -16, 16, 44, 60], ['The Sunken Walk', -66, -31, 36, 84]],
   blocked: (x, z) => z < 47 && x > -36,
   terrain(x, z, c) {
-    let h = c.y + smooth(0, 13, c.d) * (3.5 + noise(x * 0.07, z * 0.07) * 9) + (noise(x * 0.35, z * 0.35) - 0.5) * 0.35;
-    h = lerp(h, 1.6 + noise(x * 0.2, z * 0.2) * 0.8, smooth(28, 32, z) * (1 - smooth(42, 47, z)) * smooth(-68, -58, x) * (1 - smooth(60, 72, x)));
+    let h = c.y + smooth(2, 26, c.d) * (1 + noise(x * 0.06, z * 0.06) * 6) + (noise(x * 0.35, z * 0.35) - 0.5) * 0.4 * smooth(1, 4, c.d);
+    h = lerp(h, lerp(1.6, -1, smooth(-43, -37, x)) + noise(x * 0.2, z * 0.2) * 0.8, smooth(28, 32, z) * (1 - smooth(40, 45, z)) * smooth(-68, -58, x) * (1 - smooth(60, 72, x)));
     const plateau = 1 - smooth(29, 34, z); h = lerp(h, 13.9, plateau);
     const edge = Math.max(smooth(66, 84, Math.abs(x)), smooth(-134, -148, z)); return lerp(h, z < 34 ? -12 : h + 8, z < 34 ? edge * plateau : edge * 0.6);
   },
   floors: [  
-    { id: 'bridge', zone: 'The Broken Span', open: true, x0: -4, x1: 4, z0: 24, z1: 48, y: 14 },
+    { id: 'bridge', zone: 'The Canal Bridge', open: true, x0: -4, x1: 4, z0: 24, z1: 48, y: 14 },
     { id: 'gate', zone: 'Hollowmoor Gate', open: true, x0: -4, x1: 4, z0: 20, z1: 24, y: 14 },
-    { id: 'courtyard', zone: 'The Lower Ward', open: true, x0: -30, x1: 30, z0: -28, z1: 20, y: 14 },
-    { id: 'steps', zone: 'The Lower Ward', open: true, x0: -5, x1: 5, z0: -28, z1: -23, ramp: 'z', y0: 15.2, y1: 14 },
+    { id: 'courtyard', zone: 'The Fountain Court', open: true, x0: -30, x1: 30, z0: -28, z1: 20, y: 14 },
+    { id: 'steps', zone: 'The Fountain Court', open: true, x0: -5, x1: 5, z0: -28, z1: -23, ramp: 'z', y0: 15.2, y1: 14 },
     { id: 'keepdoor', zone: 'The Great Hall', h: 5.4, x0: -3, x1: 3, z0: -31, z1: -28, y: 15.2 },
     { id: 'hall', zone: 'The Great Hall', h: 11, x0: -14, x1: 14, z0: -76, z1: -31, y: 15.2 },
-    { id: 'eastpass', zone: 'Chapel of Tears', h: 4.6, x0: 14, x1: 22, z0: -56, z1: -50, y: 15.2 },
-    { id: 'chapel', zone: 'Chapel of Tears', h: 13, x0: 22, x1: 50, z0: -68, z1: -38, y: 15.2 },
-    { id: 'weststair', zone: 'The Ossuary', h: 4.4, x0: -26, x1: -14, z0: -56, z1: -50, ramp: 'x', y0: 9, y1: 15.2 },
-    { id: 'crypt', zone: 'The Ossuary', h: 6.5, x0: -56, x1: -26, z0: -72, z1: -34, y: 9 },
-    { id: 'drain2', zone: 'The Old Drains', h: 4, x0: -52, x1: -46, z0: -34, z1: -12, ramp: 'z', y0: 9, y1: 5 },
-    { id: 'cistern', zone: 'The Sunken Cistern', h: 8, x0: -60, x1: -42, z0: -12, z1: 8, y: 5 },
-    { id: 'drain1', zone: 'The Old Drains', h: 4, x0: -52, x1: -46, z0: 8, z1: 37, ramp: 'z', y0: 5, y1: 2 },
+    { id: 'eastpass', zone: 'The Music Room', h: 4.6, x0: 14, x1: 22, z0: -56, z1: -50, y: 15.2 },
+    { id: 'chapel', zone: 'The Music Room', h: 13, x0: 22, x1: 50, z0: -68, z1: -38, y: 15.2 },
+    { id: 'weststair', zone: 'The King\'s Library', h: 4.4, x0: -26, x1: -14, z0: -56, z1: -50, ramp: 'x', y0: 9, y1: 15.2 },
+    { id: 'crypt', zone: 'The King\'s Library', h: 6.5, x0: -56, x1: -26, z0: -72, z1: -34, y: 9 },
+    { id: 'drain2', zone: 'The Servants\' Passage', h: 4, x0: -52, x1: -46, z0: -34, z1: -12, ramp: 'z', y0: 9, y1: 5 },
+    { id: 'cistern', zone: 'The Wine Cellar', h: 8, x0: -60, x1: -42, z0: -12, z1: 8, y: 5 },
+    { id: 'drain1', zone: 'The Servants\' Passage', h: 4, x0: -52, x1: -46, z0: 8, z1: 37, ramp: 'z', y0: 5, y1: 2 },
     { id: 'antechamber', zone: 'The King\'s Stair', h: 6, x0: -4, x1: 4, z0: -90, z1: -76, ramp: 'z', y0: 18, y1: 15.2 },
     { id: 'throne', zone: 'Throne of the Hollow King', h: 15, x0: -18, x1: 18, z0: -130, z1: -90, y: 18 },
   ],
   doors: { gate: { x0: -4, x1: 4, z0: 21.4, z1: 22.6 }, throne: { x0: -4, x1: 4, z0: -78.5, z1: -77.5 } },
-  gate: { door: 'gate', at: [0, 23], key: 'rusk', keyName: 'Hollowmoor gate key', use: 'Unlock the gate', try: 'Try the gate', shut: 'Locked. There must be a key, or another way in.', where: 'Rusk holds the gate key: camp east of Ashwick', open: 'The key turns. The portcullis grinds open.', winch: [6, 18.6] },
-  alt: { journal: [-1.8, 95.2], title: 'A rain-warped journal', text: ['Third night. Rusk took the gate key when he deserted. He sits at his camp east of the village with a dozen of ours, and swears he will never hand it over.', 'The masons left another way. A drain runs out under the west wall into the ravine. Take the narrow trail that leaves the upper road before the bridge. I heard something moving in the cistern, so I came back here.', 'I should not have come back here.'], hint: 'Or: the old drain in the ravine, west of the upper road' },
-  seal: { door: 'throne', at: [0, -76], goal: 'Break the throne room seals', needs: { brannoc: 'the Lower Ward', ysolde: 'the Chapel of Tears' }, text: 'The door is bound by grief and by fang.', open: 'Both seals are broken. The way to the throne stands open.' }, final: 'malreth', finalGoal: 'Slay Lord Malreth on his throne', optional: 'gristle', optionalText: 'Optional: the thing in the cistern',
-  shrines: ['Roadside', 'Ashwick', 'Broken Span', 'Lower Ward', 'Great Hall', 'Ossuary'],
+  gate: { door: 'gate', at: [0, 23], key: 'rusk', keyName: 'Hollowmoor gate key', use: 'Unlock the gate', try: 'Try the gate', shut: 'Locked. There must be a key, or another way in.', where: 'Rusk holds the gate key: his lodge is east of the Rose Terrace', open: 'The key turns. The portcullis grinds open.', winch: [6, 18.6] },
+  alt: { journal: [-21, 107.4], title: 'A gardener\'s daybook', text: ['Forty years of roses. Rusk keeps the gate key at his lodge, east of the upper terrace, and he sleeps with it in his fist. Nobody goes out. Nobody has asked to in a long while.', 'The kitchen lads still use the servants\' door. Take the sunken walk from the west side of the Rose Terrace, down to the canal. It comes up through the wine cellar into the library. Mind the cellarer.', 'Tomorrow: clip the east hedge. Again.'], hint: 'Or: the servants\' door, down the sunken walk west of the Rose Terrace' },
+  seal: { door: 'throne', at: [0, -76], goal: 'Break the throne room seals', needs: { brannoc: 'the Fountain Court', ysolde: 'the Music Room' }, text: 'Two household seals hold the door: a hound and a harp.', open: 'Both seals are broken. The way to the throne stands open.' }, final: 'malreth', finalGoal: 'Slay Lord Malreth on his throne', optional: 'gristle', optionalText: 'Optional: the cellarer, in the wine cellar',
+  shrines: ['Garden Gates', 'Grand Parterre', 'Forecourt', 'Fountain Court', 'Great Hall', 'Library'],
   torches: [  
     [-5.2, 24.6, 4.4], [5.2, 24.6, 4.4], [-29.6, -8, 3.6], [-29.6, 14, 3.6], [29.6, 4, 3.6], [-7, -27.6, 4.4], [7, -27.6, 4.4], [-18, -27.6, 3.6], [18, -27.6, 3.6], [16, 19.6, 3.6], [-16, 19.6, 3.6],
     [-13.6, -36, 3.6], [13.6, -45, 3.6], [-13.6, -61, 3.6], [-13.6, -72, 3.6], [13.6, -72, 3.6], [-7, -75.6, 3.6], [7, -75.6, 3.6], [18, -50.4, 3], [-20, -50.4, 3],
     [22.4, -44, 3.6], [22.4, -62, 3.6], [36, -38.4, 3.6], [36, -67.6, 3.6], [49.6, -46, 3.6], [49.6, -60, 3.6],
-    [-26.4, -44, 3, 1], [-26.4, -62, 3, 1], [-40, -34.4, 3, 1], [-40, -71.6, 3, 1], [-55.6, -44, 3, 1], [-55.6, -62, 3, 1],
-    [-46.4, 26, 2.4, 1], [-51.6, 14, 2.4, 1], [-42.4, -2, 3, 1], [-59.6, -2, 3, 1], [-46.4, -24, 2.4, 1], [-53.4, 37.6, 3, 1],
-    [-3.6, -83, 3, 2], [3.6, -87, 3, 2], [-17.6, -98, 4, 2], [17.6, -98, 4, 2], [-17.6, -112, 4, 2], [17.6, -112, 4, 2], [-8, -129.6, 4, 2], [8, -129.6, 4, 2],
+    [-26.4, -44, 3], [-26.4, -62, 3], [-40, -34.4, 3], [-40, -71.6, 3], [-55.6, -44, 3], [-55.6, -62, 3],
+    [-46.4, 26, 2.4], [-51.6, 14, 2.4], [-42.4, -2, 3], [-59.6, -2, 3], [-46.4, -24, 2.4], [-53.4, 37.6, 3],
+    [-3.6, -83, 3], [3.6, -87, 3], [-17.6, -98, 4], [17.6, -98, 4], [-17.6, -112, 4], [17.6, -112, 4], [-8, -129.6, 4], [8, -129.6, 4],
   ],
-  packs: [  
-    { at: [3, 131], mobs: ['wolf', 'wolf'] }, { at: [-5, 118], mobs: ['wolf', 'wolf', 'wolf'], patrol: [0, 126] },
-    { at: [12, 101], mobs: ['deserter', 'poacher'] }, { at: [1, 87], mobs: ['deserter', 'deserter', 'poacher'] },
-    { at: [29, 90], mobs: ['deserter', 'poacher', 'poacher'], way: 'gate' }, { boss: 'rusk', at: [43, 84], way: 'gate' },
-    { at: [15, 76], mobs: ['wolf', 'wolf', 'deserter'], patrol: [8, 66] },
-    { at: [-20, 64], mobs: ['spider', 'spider', 'spider'], way: 'alt' }, { at: [-38, 56.5], mobs: ['spider', 'spider'], way: 'alt' },
-    { at: [-49, 20], mobs: ['ghoul', 'slime', 'ghoul'], way: 'alt' }, { boss: 'gristle', at: [-51, -3], way: 'alt' }, { at: [-49, -25], mobs: ['ghoul', 'ghoul', 'slime'], way: 'alt' },
-    { at: [0, 30], mobs: ['guard', 'guard'], way: 'gate' },
-    { at: [-14, 9], mobs: ['guard', 'archer', 'guard'] }, { at: [-18, -14], mobs: ['guard', 'archer', 'archer'], patrol: [-3, -12] },
-    { boss: 'brannoc', at: [18, -9] },
-    { at: [0, -38], mobs: ['footman', 'footman', 'acolyte'] }, { at: [0, -53], mobs: ['footman', 'acolyte', 'knight'], patrol: [0, -47] }, { at: [0, -68], mobs: ['knight', 'acolyte', 'archer'] },
-    { at: [29, -53], mobs: ['mourner', 'mourner', 'acolyte'] }, { boss: 'ysolde', at: [43.5, -53] },
-    { at: [-32, -53], mobs: ['skeleton', 'skeleton', 'bonemage'] }, { at: [-49, -45], mobs: ['skeleton', 'skeleton', 'bonemage'] }, { at: [-49, -64], mobs: ['skeleton', 'bonemage', 'skeleton'] },
-    { at: [0, -96], mobs: ['knight', 'acolyte', 'knight'] }, { boss: 'malreth', at: [0, -119] },
+  packs: [
+    // the gardens: working clothes, garden tools and dogs
+    { at: [9, 147.5], mobs: ['gardener', 'gardener', 'terrier'] }, { at: [0, 126.5], mobs: ['watchman', 'gardener', 'herbalist'] },
+    { at: [-20, 115], mobs: ['gardener', 'groundskeeper', 'herbalist', 'terrier'] }, { at: [20, 115], mobs: ['handler', 'hound', 'hound'] }, { at: [0, 104], mobs: ['watchman', 'watchman', 'rosewright'] },
+    { at: [0, 81], mobs: ['watchman', 'herbalist', 'handler', 'hound'], patrol: [0, 71] },
+    { at: [30, 77], mobs: ['watchman', 'groundskeeper', 'hound'], way: 'gate' }, { boss: 'rusk', at: [44, 79], way: 'gate' },
+    { at: [-26, 77], mobs: ['gardener', 'groundskeeper', 'rosewright'], way: 'alt' }, { at: [-48.5, 60], mobs: ['gardener', 'gardener', 'terrier'], way: 'alt' },
+    { at: [0, 33], mobs: ['watchman', 'watchman', 'groundskeeper'], way: 'gate' },
+    // below stairs
+    { at: [-49, 20], mobs: ['potboy', 'potboy', 'housemaid'], way: 'alt' }, { boss: 'gristle', at: [-51, -2], way: 'alt' }, { at: [-49, -25], mobs: ['cellarman', 'potboy', 'housemaid'], way: 'alt' },
+    // the house: loose mail, single gauntlets, and formal robes
+    { at: [-14, 9], mobs: ['houseguard', 'watchman', 'archer'] }, { at: [-18, -14], mobs: ['handler', 'hound', 'hound', 'houseguard'], patrol: [-6, -13] }, { boss: 'brannoc', at: [18, -9] },
+    { at: [0, -38], mobs: ['footman', 'footman', 'magister'] }, { at: [0, -53], mobs: ['footman', 'sergeant', 'magister', 'archer'], patrol: [0, -47] }, { at: [0, -69], mobs: ['duellist', 'sergeant', 'chaplain'] },
+    { at: [29.5, -53], mobs: ['courtier', 'courtier', 'duellist'] }, { boss: 'ysolde', at: [42.5, -53] },
+    { at: [-32, -53], mobs: ['footman', 'librarian', 'librarian'] }, { at: [-49.5, -44], mobs: ['houseguard', 'librarian', 'archer'] }, { at: [-49.5, -63], mobs: ['duellist', 'librarian', 'chaplain', 'mastiff'] },
+    { at: [0, -97], mobs: ['sergeant', 'chaplain', 'magister', 'footman'] }, { boss: 'malreth', at: [0, -119] },
   ],
   props: hollowProps,
-  vista: [[-2, 21, 74], [-10, 24, 0]],
-  theme: { stone: {}, grass: 0x4f5e33, dry: 0x7a6f40, dirt: 0x806648, rock: 0x686058, sky: [[0.80, 0.47, 0.33], [0.36, 0.36, 0.50], [0.10, 0.15, 0.28]], glow: [1, 0.5, 0.18], cloud: [[0.30, 0.25, 0.33], [1, 0.62, 0.42]], sunAt: [-0.8, 0.16, -0.34], sun: 0xffb27a, sunK: 3.4, sunFrom: [-62, 46, 34], fog: 0x9a7568, fogFar: 210, hemi: 0xa8b4d8, ground: 0x6e5c48, trees: [0.68, 0.18, 1], treeN: 520, leaf: 0x8a5a26,
-    inner: [0x2e2118, 0xe4c8a8, 2.3], rooms: { crypt: [0x18261f, 0xa8c4b0, 2.1], cistern: [0x1c2a1a, 0xacc89a, 2], drain1: [0x18231c, 0xa4b8a4, 1.8], drain2: [0x18231c, 0xa4b8a4, 1.8], weststair: [0x221f18, 0xc4b8a0, 2], chapel: [0x1e2c40, 0xb4c8ec, 2.4], eastpass: [0x222a34, 0xb8c0d4, 2.1], antechamber: [0x25182a, 0xc8b0d4, 2.1], throne: [0x26182c, 0xc8b0dc, 2.4] } },
+  vista: [[-3, 27, 134], [-12, 14, 60]],
+  theme: { stone: { wall: [150, 141, 126], cobble: [136, 126, 110], slab: [146, 136, 122], roof: [70, 74, 92] }, paint: { paper: true }, grass: 0x5c8238, dry: 0x739043, dirt: 0xa08a64, rock: 0x767060, sky: [[0.90, 0.72, 0.54], [0.50, 0.62, 0.78], [0.22, 0.38, 0.62]], glow: [1, 0.55, 0.2], cloud: [[0.66, 0.62, 0.66], [1, 0.86, 0.68]], stars: 0, sunAt: [-0.8, 0.3, -0.34], sun: 0xffd2a0, sunK: 3.1, sunFrom: [-52, 56, 34], fog: 0xc4b298, fogFar: 240, hemi: 0xbccae6, ground: 0x6e6a48, trees: [0.24, 1, 1], treeN: 90, leaf: 0x55803a,
+    inner: [0x3a2a1e, 0xf0d8b8, 2.5], rooms: { crypt: [0x2a2a1e, 0xe4dcb8, 2.4], cistern: [0x241c16, 0xd8c0a0, 2.1], drain1: [0x241f1a, 0xd0c0a8, 2], drain2: [0x241f1a, 0xd0c0a8, 2], chapel: [0x28303e, 0xdcdcf0, 2.5], antechamber: [0x301c20, 0xe8c8c0, 2.3], throne: [0x301a22, 0xecc8c4, 2.5] } },
 };
 
 // ============================================================ The Queen's Reach

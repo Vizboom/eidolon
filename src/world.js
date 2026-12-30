@@ -32,6 +32,7 @@ export function corridor(x, z) {
     const d = Math.hypot(x - s.a[0] - dx * t, z - s.a[1] - dz * t);
     best = Math.min(best, d - s.w); road = Math.min(road, d - s.w * 0.45); add(d, lerp(s.a[2], s.b[2], t));
   }
+  for (const [x0, x1, z0, z1] of MAP.lawns || []) { const ox = Math.max(x0 - x, x - x1), oz = Math.max(z0 - z, z - z1), d = ox > 0 && oz > 0 ? Math.hypot(ox, oz) : Math.max(ox, oz); best = Math.min(best, d); add(Math.max(0, d), MAP.terrace(z)); }
   for (const c of MAP.clearings) { const d = Math.hypot(x - c.x, z - c.z); best = Math.min(best, d - c.r); add(Math.max(0, d - c.r * 0.6), c.y); }
   return { d: best, y: sum / wsum, road };
 }
@@ -47,7 +48,7 @@ export function groundY(x, z) {
 export function zoneAt(x, z) {
   const f = floorAt(x, z);
   if (f) return { id: f.id, name: f.zone, indoor: !f.open };
-  for (const a of MAP.areas) if (Math.hypot(x - a[1], z - a[2]) < a[3]) return { id: a[0], name: a[0] };
+  for (const a of MAP.areas) if (a.length === 5 ? x >= a[1] && x <= a[2] && z >= a[3] && z <= a[4] : Math.hypot(x - a[1], z - a[2]) < a[3]) return { id: a[0], name: a[0] };
   return { id: 'road', name: MAP.road };
 }
 
@@ -58,7 +59,7 @@ export function loadMap(m) {
   PROPS.push(...m.props.map(p => ({ rot: 0, ...p }))); for (const k in m.doors) DOORS[k] = { ...m.doors[k], open: false };
   PROPS.filter(p => p.type === 'shrine').forEach((p, i) => SHRINES.push({ id: i, x: p.x, z: p.z, name: m.shrines[i] }));
   for (const [x, z, h, c = 0] of m.torches || autoTorches()) TORCHES.push({ x, z, y: groundY(x, z) + h, c });
-  const lit = { campfire: 0.9, lantern: 2.7, hearth: 1, cauldron: 0.3 };
+  const lit = { campfire: 0.9, lantern: 2.7, hearth: 1, cauldron: 0.3, candelabra: 1.95 };
   for (const p of PROPS) if (p.type in lit) TORCHES.push({ x: p.x + (p.type === 'hearth' ? (p.side || (p.x < 0 ? 1 : -1)) : 0), z: p.z, y: groundY(p.x, p.z) + lit[p.type], c: 0, bare: true });
   for (const d of Object.values(DOORS)) d.y = groundY((d.x0 + d.x1) / 2, (d.z0 + d.z1) / 2);
   raster(); rebuildWalk();

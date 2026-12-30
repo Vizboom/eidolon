@@ -8,8 +8,10 @@ No dungeon starts at the front door. You begin on the road below the castle and 
 
 | Dungeon | Levels | Ways in | Bosses |
 |---|---|---|---|
-| Hollowmoor Keep | 1 to 15 | The gate key, or the old drain | Rusk, Gristle (optional), Brannoc, Ysolde, Malreth |
+| Hollowmoor Keep | 1 to 15 | The gate key, or the servants' door | Rusk, Gristle (optional), Brannoc, Ysolde, Malreth |
 | The Queen's Reach | 1 to 15 | The two beacons, or the smugglers' cave | Sallow (optional), Muldrec, Rend, Corvane, Isaude |
+
+**Hollowmoor Keep** starts in formal gardens: gravel walks, clipped hedges, fountains and statues on three terraces, watched by gardeners, watchmen, herbalists and their dogs. Past the Fountain Court it moves indoors to carpeted, furnished halls held by half-armoured household guards and formally dressed casters. Packs are three or four strong.
 
 Your hero keeps level, talents and gear between dungeons, and enemies match your level. One clear of each takes a hero from 1 to 15.
 
