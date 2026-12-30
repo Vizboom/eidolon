@@ -10,6 +10,7 @@ import { UI, createScreen, dungeonScreen, KEYS, $ } from './ui.js';
 import { initAudio, sfx, setSound, soundOn, musicStep } from './audio.js';
 import { clamp, dist, floorAt, groundY, los, terrainH, zoneAt, loadMap, MAP, DOORS, free, nearestFree } from './world.js';
 
+// Keys keep the game's first name so existing heroes still load.
 const KEY = 'hollowmoor.save.v4', OPT = 'hollowmoor.opt', store = { get: k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }, set: (k, v) => { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch { /* storage unavailable: play without saving */ } } };
 const coarse = matchMedia('(pointer: coarse)').matches, opt = { sound: true, shadows: true, invert: false, ...store.get(OPT) }; setSound(opt.sound);
 let renderer, scene, camera, world, sky, fx, sim = null, ui = null, preview = null, stage = null, vista = false, ring, time = 0, shakeV = 0, started = false;

@@ -1,4 +1,4 @@
-# Hollowmoor
+# Eidolon
 
 A single-player fantasy dungeon crawler for the browser, in the spirit of classic MMO instances. You lead a **party of three**: one tank, one healer, one damage dealer. Pick any seat; AI companions fill the other two.
 
