@@ -125,78 +125,78 @@ export const TIER_REQ = [0, 3, 6, 8, 10];
 
 export const CLASSES = {
   warrior: { n: 'Warrior', armor: 'plate', col: '#c79c6e', blurb: 'Steel and stubbornness. Hold the line, or break the enemy\'s.', specs: {
-    bulwark: { n: 'Bulwark', role: 'tank', res: 'rage', hp: 1.5, arm: 0.42, melee: true, ic: 'shield', blurb: 'Sword and shield. Keep every enemy looking at you.', bar: ['charge', 'shieldslam', 'thunderclap', 'revenge', 'shieldblock', 'taunt', 'pummel'],
+    bulwark: { n: 'Bulwark', role: 'tank', res: 'rage', hp: 1.5, arm: 0.42, melee: true, ic: 'shield', blurb: 'Sword and shield. Keep every enemy looking at you.', bar: ['shieldslam', 'thunderclap', 'taunt', 'charge', 'shieldblock', 'pummel', 'revenge'],
       rot: [['laststand', c => c.me < 0.35], ['shieldblock', c => c.me < 0.8 && c.n], ['shockwave', c => c.nMe >= 2], ['charge'], ['thunderclap', c => c.nMe >= 2 || !c.S.has(c.t, 'tclap')], ['shieldslam'], ['revenge'], ['thunderclap', c => c.nMe]],
       tree: T([0, 'b1', 'Toughness', 'heart', 3, '+4% health per rank.', { hp: 0.04 }], [0, 'b2', 'Heavy Plate', 'shield', 3, '+3% armour reduction per rank.', { armor: 0.03 }],
         [1, 'b3', 'Bracing Slam', 'shield', 2, 'Shield Slam cuts damage taken by 5% per rank for 5 sec.', { 'shieldslam.block': 1 }], [1, 'b4', 'Booming Voice', 'horn', 3, 'Thunderclap and Revenge deal 10% more damage per rank.', { 'thunderclap.dmg': 0.1, 'revenge.dmg': 0.1 }],
         [2, 'b5', 'Last Stand', 'heart', 1, 'Learn Last Stand.', 'laststand'], [2, 'b6', 'Menace', 'eye', 2, '+20% threat per rank.', { threat: 0.2 }],
         [3, 'b7', 'Unbroken', 'fist', 3, 'Shield Block cooldown reduced by 0.6 sec and healing you receive raised by 4% per rank.', { 'shieldblock.cd': -0.6, taken: 0.04 }], [4, 'b8', 'Shockwave', 'bolt', 1, 'Learn Shockwave.', 'shockwave']) },
-    warlord: { n: 'Warlord', role: 'dps', res: 'rage', hp: 1.15, arm: 0.3, melee: true, ic: 'axe', blurb: 'A two-handed weapon and no patience.', bar: ['charge', 'mortal', 'heroic', 'whirlwind', 'execute', 'pummel'],
+    warlord: { n: 'Warlord', role: 'dps', res: 'rage', hp: 1.15, arm: 0.3, melee: true, ic: 'axe', blurb: 'A two-handed weapon and no patience.', bar: ['mortal', 'heroic', 'charge', 'pummel', 'whirlwind', 'execute'],
       rot: [['recklessness', c => c.t.hp > c.u.power * 25], ['charge'], ['bladestorm', c => c.nMe >= 2 || c.t.boss], ['execute'], ['mortal'], ['whirlwind', c => c.nMe >= 2], ['heroic', c => c.res > 40]],
       tree: T([0, 'w1', 'Cruelty', 'skull', 3, '+2% critical chance per rank.', { crit: 0.02 }], [0, 'w2', 'Weapon Mastery', 'sword', 3, '+3% damage per rank.', { dmg: 0.03 }],
         [1, 'w3', 'Deep Wounds', 'drop', 2, 'Mortal Strike\'s bleed deals 25% more damage per rank.', { bleed: 0.25 }], [1, 'w4', 'Sweeping Strikes', 'swirl', 3, 'Whirlwind deals 10% more damage per rank.', { 'whirlwind.dmg': 0.1 }],
         [2, 'w5', 'Recklessness', 'flame', 1, 'Learn Recklessness.', 'recklessness'], [2, 'w6', 'Headsman', 'axe', 2, 'Execute deals 15% more damage per rank.', { 'execute.dmg': 0.15 }],
         [3, 'w7', 'Impale', 'fang', 3, 'Critical strikes deal 10% more damage per rank.', { critDmg: 0.1 }], [4, 'w8', 'Bladestorm', 'swirl', 1, 'Learn Bladestorm.', 'bladestorm']) } } },
   priest: { n: 'Priest', armor: 'cloth', col: '#e9e6df', blurb: 'Two faces of the same faith.', specs: {
-    mercy: { n: 'Mercy', role: 'heal', res: 'mana', hp: 1, arm: 0.1, ic: 'sun', blurb: 'Direct heals and shields. Nobody dies on your watch.', bar: ['mend', 'swiftprayer', 'renew', 'ward', 'circle', 'smite'],
+    mercy: { n: 'Mercy', role: 'heal', res: 'mana', hp: 1, arm: 0.1, ic: 'sun', blurb: 'Direct heals and shields. Nobody dies on your watch.', bar: ['mend', 'smite', 'renew', 'ward', 'swiftprayer', 'circle'],
       rot: [['guardian', c => c.tankPct < 0.4, 'tank'], ['hymn', c => c.hurt >= 2 && c.lowPct < 0.55], ['ward', c => c.lowPct < 0.75, 'low'], ['swiftprayer', c => c.lowPct < 0.45, 'low'], ['circle', c => c.hurt >= 2], ['renew', c => c.combat && !c.S.has(c.tank, 'renew'), 'tank'], ['renew', c => c.lowPct < 0.85 && !c.S.has(c.low, 'renew'), 'low'], ['mend', c => c.lowPct < 0.82, 'low'], ['smite', c => c.res > 60]],
       tree: T([0, 'm1', 'Devotion', 'hands', 3, '+3% healing per rank.', { heal: 0.03 }], [0, 'm2', 'Meditation', 'moon', 3, '+10% mana regeneration per rank.', { regen: 0.1 }],
         [1, 'm3', 'Stronger Wards', 'bubble', 2, 'Ward absorbs 12% more per rank.', { 'ward.dmg': 0.12 }], [1, 'm4', 'Lingering Light', 'leaf', 3, 'Renew heals 10% more per rank.', { 'renew.dmg': 0.1 }],
         [2, 'm5', 'Guardian Angel', 'wing', 1, 'Learn Guardian Angel.', 'guardian'], [2, 'm6', 'Quick Hands', 'wing', 2, 'Mend casts 0.15 sec faster per rank.', { 'mend.cast': -0.15 }],
         [3, 'm7', 'Wide Circle', 'sun', 3, 'Circle of Light heals 8% more per rank.', { 'circle.dmg': 0.08 }], [4, 'm8', 'Hymn of Dawn', 'sun', 1, 'Learn Hymn of Dawn.', 'hymn']) },
-    umbral: { n: 'Umbral', role: 'dps', res: 'mana', hp: 1, arm: 0.1, ic: 'eye', blurb: 'Shadow magic that gnaws at enemies over time.', bar: ['agony', 'mindblast', 'blight', 'mindrend', 'ward', 'silence'],
+    umbral: { n: 'Umbral', role: 'dps', res: 'mana', hp: 1, arm: 0.1, ic: 'eye', blurb: 'Shadow magic that gnaws at enemies over time.', bar: ['agony', 'mindrend', 'mindblast', 'silence', 'ward', 'blight'],
       rot: [['ascension', c => c.t.hp > c.u.power * 25], ['ward', c => c.me < 0.45, 'self'], ['voideruption', c => c.n >= 2 || c.t.boss], ['agony', c => !c.S.mine(c.t, 'agony', c.u) && c.t.hp > c.u.power * 4], ['blight', c => c.t.hp > c.u.power * 4], ['mindblast'], ['mindrend']],
       tree: T([0, 'u1', 'Darkness', 'moon', 3, '+4% shadow damage per rank.', { 'shadow.dmg': 0.04 }], [0, 'u2', 'Focused Mind', 'eye', 3, '+10% mana regeneration per rank.', { regen: 0.1 }],
         [1, 'u3', 'Lasting Pain', 'skull', 2, 'Word of Agony deals 15% more damage per rank.', { 'agony.dmg': 0.15 }], [1, 'u4', 'Twisted Thoughts', 'orb', 3, 'Mind Blast cooldown reduced by 0.5 sec per rank.', { 'mindblast.cd': -0.5 }],
         [2, 'u5', 'Dark Ascension', 'moon', 1, 'Learn Dark Ascension.', 'ascension'], [2, 'u6', 'Rending Grasp', 'eye', 2, 'Mind Rend deals 10% more damage per rank.', { 'mindrend.dmg': 0.1 }],
         [3, 'u7', 'Umbral Precision', 'target', 3, '+3% critical chance per rank.', { crit: 0.03 }], [4, 'u8', 'Void Eruption', 'swirl', 1, 'Learn Void Eruption.', 'voideruption']) } } },
   paladin: { n: 'Paladin', armor: 'plate', col: '#f0a0c4', blurb: 'Armoured faith: a wall, or the hand that mends it.', specs: {
-    radiance: { n: 'Radiance', role: 'heal', res: 'mana', hp: 1.1, arm: 0.3, ic: 'star', blurb: 'A plate-clad healer with strong single-target heals.', bar: ['holylight', 'flashlight', 'holyshock', 'lightofdawn', 'judgment', 'layhands', 'rebuke'],
+    radiance: { n: 'Radiance', role: 'heal', res: 'mana', hp: 1.1, arm: 0.3, ic: 'star', blurb: 'A plate-clad healer with strong single-target heals.', bar: ['holylight', 'judgment', 'flashlight', 'rebuke', 'holyshock', 'lightofdawn', 'layhands'],
       rot: [['layhands', c => c.lowPct < 0.15, 'low'], ['auramastery', c => c.hurt >= 2 && c.lowPct < 0.5], ['wrathwings', c => c.lowPct < 0.5], ['holyshock', c => c.lowPct < 0.7, 'low'], ['lightofdawn', c => c.hurt >= 2], ['flashlight', c => c.lowPct < 0.5, 'low'], ['holylight', c => c.lowPct < 0.85, 'low'], ['judgment', c => c.res > 50]],
       tree: T([0, 'r1', 'Holy Power', 'star', 3, '+3% healing per rank.', { heal: 0.03 }], [0, 'r2', 'Illumination', 'sun', 3, '+10% mana regeneration per rank.', { regen: 0.1 }],
         [1, 'r3', 'Sanctified Shock', 'bolt', 2, 'Holy Shock cooldown reduced by 0.6 sec per rank.', { 'holyshock.cd': -0.6 }], [1, 'r4', 'Devout Armour', 'shield', 3, 'Take 2% less damage per rank.', { dr: 0.02 }],
         [2, 'r5', 'Aura Mastery', 'bubble', 1, 'Learn Aura Mastery.', 'auramastery'], [2, 'r6', 'Swift Light', 'wing', 2, 'Holy Light casts 0.15 sec faster per rank.', { 'holylight.cast': -0.15 }],
         [3, 'r7', 'Breaking Dawn', 'sun', 3, 'Light of Dawn heals 8% more per rank.', { 'lightofdawn.dmg': 0.08 }], [4, 'r8', 'Avenging Wings', 'wing', 1, 'Learn Avenging Wings.', 'wrathwings']) },
-    aegis: { n: 'Aegis', role: 'tank', res: 'mana', hp: 1.45, arm: 0.42, melee: true, ic: 'shield', blurb: 'A holy shield. Strong against groups, and self-sufficient.', bar: ['avshield', 'righthammer', 'righteousshield', 'consecration', 'judgment', 'reckoning', 'rebuke', 'layhands'],
+    aegis: { n: 'Aegis', role: 'tank', res: 'mana', hp: 1.45, arm: 0.42, melee: true, ic: 'shield', blurb: 'A holy shield. Strong against groups, and self-sufficient.', bar: ['righthammer', 'reckoning', 'consecration', 'righteousshield', 'rebuke', 'avshield', 'judgment', 'layhands'],
       rot: [['layhands', c => c.me < 0.15, 'self'], ['ardent', c => c.me < 0.4], ['avshield'], ['consecration', c => c.nMe], ['finalverdict', c => c.nMe >= 2 || c.t.boss], ['righteousshield'], ['righthammer'], ['judgment']],
       tree: T([0, 'a1', 'Stoicism', 'heart', 3, '+4% health per rank.', { hp: 0.04 }], [0, 'a2', 'Blessed Armour', 'shield', 3, '+3% armour reduction per rank.', { armor: 0.03 }],
         [1, 'a3', 'Hallowed Ground', 'flame', 2, 'Consecration deals 20% more damage per rank.', { 'consecration.dmg': 0.2 }], [1, 'a4', 'Righteous Fury', 'hammer', 3, '+12% threat and +2% damage per rank.', { threat: 0.12, dmg: 0.02 }],
         [2, 'a5', 'Ardent Defender', 'heart', 1, 'Learn Ardent Defender.', 'ardent'], [2, 'a6', 'Ricochet', 'shield', 2, 'Avenger\'s Shield hits one more enemy per rank.', { avTargets: 1 }],
         [3, 'a7', 'Dawn Guard', 'shield', 3, 'Shield of Dawn cooldown reduced by 0.6 sec per rank.', { 'righteousshield.cd': -0.6 }], [4, 'a8', 'Wrath of the Dawn', 'hammer', 1, 'Learn Wrath of the Dawn.', 'finalverdict']) } } },
   mage: { n: 'Mage', armor: 'cloth', col: '#69ccf0', blurb: 'Paper-thin armour. Exceptional reach.', specs: {
-    frost: { n: 'Frost', role: 'dps', res: 'mana', hp: 0.95, arm: 0.08, ic: 'shard', blurb: 'Control the field, then shatter what you froze.', bar: ['frostbolt', 'icelance', 'blizzard', 'frostnova', 'counterspell', 'blink'],
+    frost: { n: 'Frost', role: 'dps', res: 'mana', hp: 0.95, arm: 0.08, ic: 'shard', blurb: 'Control the field, then shatter what you froze.', bar: ['frostbolt', 'icelance', 'frostnova', 'counterspell', 'blink', 'blizzard'],
       rot: [['icyveins', c => c.t.hp > c.u.power * 25], ['comet'], ['blizzard', c => c.n >= 3], ['icelance', c => c.S.has(c.u, 'fingers') || c.S.has(c.t, 'frozen')], ['frostbolt']],
       tree: T([0, 'f1', 'Piercing Cold', 'shard', 3, '+4% frost damage per rank.', { 'frost.dmg': 0.04 }], [0, 'f2', 'Ice Focus', 'moon', 3, '+10% mana regeneration per rank.', { regen: 0.1 }],
         [1, 'f3', 'Numbing Fingers', 'hands', 2, 'Frostbolt is 6% more likely to grant Fingers of Frost per rank.', { fof: 0.06 }], [1, 'f4', 'Deep Winter', 'storm', 3, 'Blizzard deals 10% more damage per rank.', { 'blizzard.dmg': 0.1 }],
         [2, 'f5', 'Icy Veins', 'drop', 1, 'Learn Icy Veins.', 'icyveins'], [2, 'f6', 'Splintering', 'arrow', 2, 'Ice Lance deals 10% more damage per rank.', { 'icelance.dmg': 0.1 }],
         [3, 'f7', 'Shatter', 'shard', 3, '+3% critical chance per rank.', { crit: 0.03 }], [4, 'f8', 'Glacial Comet', 'orb', 1, 'Learn Glacial Comet.', 'comet']) },
-    fire: { n: 'Fire', role: 'dps', res: 'mana', hp: 0.95, arm: 0.08, ic: 'flame', blurb: 'Fish for critical hits, then chain instant Pyroblasts.', bar: ['fireball', 'pyroblast', 'fireblast', 'flamestrike', 'counterspell', 'blink'],
+    fire: { n: 'Fire', role: 'dps', res: 'mana', hp: 0.95, arm: 0.08, ic: 'flame', blurb: 'Fish for critical hits, then chain instant Pyroblasts.', bar: ['fireball', 'fireblast', 'pyroblast', 'counterspell', 'blink', 'flamestrike'],
       rot: [['combustion', c => c.t.hp > c.u.power * 20], ['meteor', c => c.n >= 2 || c.t.boss], ['pyroblast', c => c.S.has(c.u, 'hotstreak')], ['fireblast', c => !c.S.has(c.u, 'hotstreak')], ['flamestrike', c => c.n >= 4], ['fireball']],
       tree: T([0, 'i1', 'Fire Power', 'flame', 3, '+4% fire damage per rank.', { 'fire.dmg': 0.04 }], [0, 'i2', 'Pyromaniac', 'eye', 3, '+2% critical chance per rank.', { crit: 0.02 }],
         [1, 'i3', 'Flame On', 'bolt', 2, 'Fire Blast cooldown reduced by 1 sec per rank.', { 'fireblast.cd': -1 }], [1, 'i4', 'Kindling', 'orb', 3, 'Pyroblast deals 7% more damage per rank.', { 'pyroblast.dmg': 0.07 }],
         [2, 'i5', 'Combustion', 'sun', 1, 'Learn Combustion.', 'combustion'], [2, 'i6', 'Scorched Earth', 'storm', 2, 'Flamestrike deals 12% more damage per rank.', { 'flamestrike.dmg': 0.12 }],
         [3, 'i7', 'Ignite', 'flame', 3, 'Critical strikes deal 8% more damage per rank.', { critDmg: 0.08 }], [4, 'i8', 'Meteor', 'orb', 1, 'Learn Meteor.', 'meteor']) } } },
   ranger: { n: 'Ranger', armor: 'leather', col: '#abd473', blurb: 'At home on the road long before the castle.', specs: {
-    packlord: { n: 'Packlord', role: 'dps', res: 'focus', hp: 1.05, arm: 0.2, pet: true, ic: 'paw', blurb: 'Fight beside a loyal wolf that does much of the work.', bar: ['steady', 'killcmd', 'barbed', 'multishot', 'mendpet', 'countershot', 'disengage'],
+    packlord: { n: 'Packlord', role: 'dps', res: 'focus', hp: 1.05, arm: 0.2, pet: true, ic: 'paw', blurb: 'Fight beside a loyal wolf that does much of the work.', bar: ['steady', 'killcmd', 'mendpet', 'countershot', 'barbed', 'disengage', 'multishot'],
       rot: [['mendpet', c => !c.u.pet?.alive || c.u.pet.hp < c.u.pet.max * 0.5], ['bestial', c => c.t.hp > c.u.power * 20], ['stampede', c => c.n >= 2 || c.t.boss], ['killcmd'], ['barbed'], ['multishot', c => c.n >= 3], ['steady']],
       tree: T([0, 'k1', 'Sharp Fangs', 'fang', 3, 'Your wolf and Kill Command deal 6% more damage per rank.', { petDmg: 0.06 }], [0, 'k2', 'Thick Hide', 'heart', 3, 'Your wolf has 12% more health per rank; you gain 2%.', { petHp: 0.12, hp: 0.02 }],
         [1, 'k3', 'Serrated Barbs', 'arrow', 2, 'Barbed Shot deals 15% more damage per rank.', { 'barbed.dmg': 0.15 }], [1, 'k4', 'Pack Tactics', 'paw', 3, '+8% focus regeneration per rank.', { regen: 0.08 }],
         [2, 'k5', 'Bestial Wrath', 'claw', 1, 'Learn Bestial Wrath.', 'bestial'], [2, 'k6', 'Spread Shot', 'arrows', 2, 'Multi-Shot deals 10% more damage per rank.', { 'multishot.dmg': 0.1 }],
         [3, 'k7', 'Go for the Throat', 'fang', 3, 'Kill Command cooldown reduced by 0.3 sec per rank.', { 'killcmd.cd': -0.3 }], [4, 'k8', 'Stampede', 'paw', 1, 'Learn Stampede.', 'stampede']) },
-    trapper: { n: 'Trapper', role: 'dps', res: 'focus', hp: 1.05, arm: 0.2, ic: 'target', blurb: 'Bow and traps: heavy single shots and ground that kills.', bar: ['steady', 'aimed', 'exptrap', 'multishot', 'frosttrap', 'countershot', 'disengage'],
+    trapper: { n: 'Trapper', role: 'dps', res: 'focus', hp: 1.05, arm: 0.2, ic: 'target', blurb: 'Bow and traps: heavy single shots and ground that kills.', bar: ['steady', 'aimed', 'exptrap', 'countershot', 'disengage', 'multishot', 'frosttrap'],
       rot: [['rapidfire'], ['volley', c => c.n >= 2 || c.t.boss], ['exptrap', c => c.n >= 2 || c.t.boss], ['multishot', c => c.n >= 3], ['aimed'], ['steady']],
       tree: T([0, 't1', 'Marksmanship', 'target', 3, '+2% critical chance per rank.', { crit: 0.02 }], [0, 't2', 'Trap Mastery', 'trap', 3, 'Trap damage over time raised by 12% per rank.', { 'exptrap.dmg': 0.12 }],
         [1, 't3', 'Careful Aim', 'target', 2, 'Aimed Shot deals 6% more damage per rank.', { 'aimed.dmg': 0.06 }], [1, 't4', 'Steady Breath', 'arrow', 3, 'Steady Shot casts 0.08 sec faster per rank.', { 'steady.cast': -0.08 }],
         [2, 't5', 'Rapid Fire', 'arrows', 1, 'Learn Rapid Fire.', 'rapidfire'], [2, 't6', 'Quick Tinker', 'trap', 2, 'Both traps recharge 1.5 sec faster per rank.', { 'exptrap.cd': -1.5, 'frosttrap.cd': -1.5 }],
         [3, 't7', 'Lethal Shots', 'skull', 3, 'Critical strikes deal 8% more damage per rank.', { critDmg: 0.08 }], [4, 't8', 'Rain of Arrows', 'storm', 1, 'Learn Rain of Arrows.', 'volley']) } } },
   druid: { n: 'Druid', armor: 'leather', col: '#ff7d0a', blurb: 'Roots and claws.', specs: {
-    grove: { n: 'Grovekeeper', role: 'heal', res: 'mana', hp: 1.05, arm: 0.2, ic: 'leaf', blurb: 'Heals over time, placed before the damage lands.', bar: ['regrowth', 'rejuv', 'swiftmend', 'wildgrowth', 'wrath', 'barkskin'],
+    grove: { n: 'Grovekeeper', role: 'heal', res: 'mana', hp: 1.05, arm: 0.2, ic: 'leaf', blurb: 'Heals over time, placed before the damage lands.', bar: ['regrowth', 'wrath', 'rejuv', 'barkskin', 'swiftmend', 'wildgrowth'],
       rot: [['ironbark', c => c.tankPct < 0.45, 'tank'], ['tranquility', c => c.hurt >= 2 && c.lowPct < 0.55], ['swiftmend', c => c.lowPct < 0.6, 'low'], ['rejuv', c => c.combat && !c.S.has(c.tank, 'rejuv'), 'tank'], ['wildgrowth', c => c.hurt >= 2], ['regrowth', c => c.lowPct < 0.65, 'low'], ['rejuv', c => c.lowPct < 0.88 && !c.S.has(c.low, 'rejuv'), 'low'], ['regrowth', c => c.lowPct < 0.8, 'low'], ['wrath', c => c.res > 60]],
       tree: T([0, 'g1', 'Gift of the Grove', 'leaf', 3, '+3% healing per rank.', { heal: 0.03 }], [0, 'g2', 'Dreamstate', 'moon', 3, '+10% mana regeneration per rank.', { regen: 0.1 }],
         [1, 'g3', 'Deep Roots', 'tree', 2, 'Rejuvenation heals 10% more per rank.', { 'rejuv.dmg': 0.1 }], [1, 'g4', 'Swift Bloom', 'heart', 3, 'Swiftmend cooldown reduced by 0.8 sec per rank.', { 'swiftmend.cd': -0.8 }],
         [2, 'g5', 'Ironbark', 'tree', 1, 'Learn Ironbark.', 'ironbark'], [2, 'g6', 'Nature\'s Haste', 'wing', 2, '+3% haste per rank.', { haste: 0.03 }],
         [3, 'g7', 'Overgrowth', 'tree', 3, 'Wild Growth heals 8% more per rank.', { 'wildgrowth.dmg': 0.08 }], [4, 'g8', 'Tranquility', 'storm', 1, 'Learn Tranquility.', 'tranquility']) },
-    wildfang: { n: 'Wildfang', role: 'dps', res: 'energy', hp: 1.12, arm: 0.26, melee: true, ic: 'claw', blurb: 'Fight in cat form. Build combo points, then bite.', bar: ['pounce', 'shred', 'rake', 'bite', 'swipe', 'skullbash', 'barkskin'],
+    wildfang: { n: 'Wildfang', role: 'dps', res: 'energy', hp: 1.12, arm: 0.26, melee: true, ic: 'claw', blurb: 'Fight in cat form. Build combo points, then bite.', bar: ['pounce', 'shred', 'bite', 'rake', 'skullbash', 'barkskin', 'swipe'],
       rot: [['barkskin', c => c.me < 0.45], ['pounce'], ['berserk', c => c.t.hp > c.u.power * 25], ['tigersfury', c => c.res < 35], ['rake', c => !c.S.mine(c.t, 'rake', c.u) && c.t.hp > c.u.power * 3], ['bite', c => c.u.cp >= 5 || (c.u.cp >= 3 && c.t.hp < c.u.power * 3)], ['swipe', c => c.nMe >= 3], ['shred']],
       tree: T([0, 'c1', 'Feral Instinct', 'paw', 3, '+2% critical chance per rank.', { crit: 0.02 }], [0, 'c2', 'Savage Fury', 'claw', 3, '+3% damage per rank.', { dmg: 0.03 }],
         [1, 'c3', 'Open Wounds', 'drop', 2, 'Rake\'s bleed deals 15% more damage per rank.', { bleed: 0.15 }], [1, 'c4', 'Endless Hunt', 'boot', 3, '+5% energy regeneration per rank.', { regen: 0.05 }],
@@ -204,8 +204,14 @@ export const CLASSES = {
         [3, 'c7', 'Killer Bite', 'fang', 3, 'Ferocious Bite deals 7% more damage per rank.', { 'bite.dmg': 0.07 }], [4, 'c8', 'Berserk', 'claw', 1, 'Learn Berserk.', 'berserk']) } } },
 };
 export const ROLE = { tank: 'Tank', heal: 'Healer', dps: 'Damage' };
-export const START_LEVEL = 10, MAX_LEVEL = 20, START_POINTS = 5;
-export const pointsAt = lvl => START_POINTS + lvl - START_LEVEL;
+/** MAX_LEVEL is the cap of the content built so far; the numbers below are paced for LEVEL_GOAL. */
+export const START_LEVEL = 1, MAX_LEVEL = 15, LEVEL_GOAL = 45;
+/** One talent point every second level: 7 at level 15, 22 at 45. */
+export const pointsAt = lvl => Math.floor(lvl / 2);
+/** Experience to leave a level. A clear of one dungeon is worth about seven levels early on. */
+export const xpNeed = lvl => 95 + 13 * lvl;
+/** `bar` in each spec is also the order abilities are learned in, at these levels. */
+export const LEARN_AT = [1, 1, 1, 3, 5, 7, 9, 11];
 
 export const treeSpent = (tree, talents) => tree.reduce((n, t) => n + (talents[t.id] || 0), 0);
 export function canLearn(cls, specId, node, talents, level) {

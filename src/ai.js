@@ -38,7 +38,7 @@ export function thinkAlly(S, u, dt) {
   let t = null; const tank = S.party.find(x => x.role === 'tank' && x.alive) || S.party.find(x => x.alive);
   if (u.role === 'tank') {
     const loose = foes.filter(f => f.target && f.target.role !== 'tank').sort((a, b) => dist(u, a) - dist(u, b));
-    const tn = u.cls === 'warrior' ? 'taunt' : 'reckoning'; if (loose[0] && !u.cds[tn]) S.cast(u, tn, loose.find(f => dist(u, f) < 22) || loose[0]);
+    const tn = u.cls === 'warrior' ? 'taunt' : 'reckoning'; if (loose[0] && u.abilities.includes(tn) && !u.cds[tn]) S.cast(u, tn, loose.find(f => dist(u, f) < 22) || loose[0]);
     t = u.target?.alive && u.target.engaged && u.target.side === 'foe' && !(loose.length && !loose.includes(u.target) && S.time > (u.swapT || 0)) ? u.target : null;
     if (!t) { t = loose[0] || foes.sort((a, b) => dist(u, a) - dist(u, b))[0]; u.swapT = S.time + 2; }
     if (!t && S.order?.type === 'pull' && S.order.t.alive) t = S.order.t;
@@ -119,13 +119,14 @@ function begin(S, e, a, t) {
   const blast = z => { S.fx(z.shape === 'cone' ? 'cone' : 'burst', z, { r: z.r, dir: z.dir, half: z.half, s: sch }); for (const p of live) for (const q of [p, p.pet]) if (q?.alive && S.inZone(z, q, 0)) { strike(q, q.owner ? a.c * 0.4 : a.c); if (a.root) S.aura(q, { id: 'net', n: 'Netted', ic: 'web', dur: a.root, src: e, debuff: true, root: true }); } if (a.pool) { z.dur = a.pool; z.every = 1; z.coef = 0.4; z.s = sch; z.next = 1; z.id = a.n; } };
   const mark = o => { const z = S.zone({ src: e, delay: a.cast, r: a.r, boom: blast, s: sch, ...o }); c.zones.push(z); return z; };
   const others = live.filter(p => p.role !== 'tank'), pick = () => (others.length ? others : live)[Math.floor(S.rand() * (others.length || live.length))];
-  c.fin = () => {};
+  const raidCol = { frost: 0xa0e0ff, fire: 0xff7030 }[sch] || 0x9040ff; c.fin = () => {};
   if (a.k === 'cone') { e.dir = ang(e, t); mark({ shape: 'cone', half: 0.75, dir: e.dir, x: e.x, z: e.z }); }
   else if (a.k === 'ring') mark({ x: e.x, z: e.z });
+  else if (a.k === 'moat') mark({ shape: 'moat', hole: a.hole, x: e.x, z: e.z });
   else if (a.k === 'circle') { const pool = [...live].sort(() => S.rand() - 0.5).slice(0, a.count || 1); for (const p of pool) mark({ x: p.x, z: p.z }); c.zones.forEach(z => (z.free = true)); }
   else if (a.k === 'buster') { c.face = t; c.fin = () => { if (t.alive && dist(e, t) < 7 + e.rad) { S.emit('swing', { u: e, t, big: true }); strike(t); S.shake(0.15); } }; }
   else if (a.k === 'bolt') { const p = S.rand() < 0.5 ? t : pick(); if (!los(e, p)) return false; c.face = p; c.fin = () => S.shots.push({ src: e, t: p, x: e.x, z: e.z, h: 1.5, c: e.def.caster || 0xa8d8ff, sp: 24, id: S.nextId++, ic: 'orb', go: () => strike(p) }); }
-  else if (a.k === 'raid') c.fin = () => { S.fx('nova', e, { r: 22, c: sch === 'frost' ? 0xa0e0ff : 0x9040ff }); S.shake(0.4); let n = 0; for (const p of live) if (p.alive && dist(p, e) < 45) { strike(p); n++; S.fx('tether', e, { to: p, c: sch === 'frost' ? 0xa0e0ff : 0x9040ff }); } if (a.drain) e.hp = Math.min(e.max, e.hp + e.max * a.drain * n); };
+  else if (a.k === 'raid') c.fin = () => { S.fx('nova', e, { r: 22, c: raidCol }); S.shake(0.4); let n = 0; for (const p of live) if (p.alive && dist(p, e) < 45) { strike(p); n++; S.fx('tether', e, { to: p, c: raidCol }); } if (a.drain) e.hp = Math.min(e.max, e.hp + e.max * a.drain * n); };
   else if (a.k === 'heal') { const f = S.foes.filter(f => f.alive && f.engaged && f.hp < f.max * 0.75 && dist(f, e) < 28).sort((x, y) => x.hp / x.max - y.hp / y.max)[0]; if (!f) return false; c.fin = () => { if (f.alive) { f.hp = Math.min(f.max, f.hp + a.c * e.power); S.fx('heal', f, { c: 0xa060ff }); } }; }
   else if (a.k === 'summon') c.fin = () => { for (let i = 0; i < a.count; i++) { const g = i * 6.28 / a.count + e.dir, q = nearestFree(e.x + Math.sin(g) * 5, e.z + Math.cos(g) * 5); if (!q) continue; const f = S.mkFoe(a.add, q.x, q.z, { owner2: e, pack: undefined }); f.home = { ...e.home }; f.dir = e.dir; S.fx('spark', f, { c: 0xa060ff }); S.engage(f, pick()); } };
   else if (a.k === 'charge') { const p = others.filter(q => los(e, q)).sort((x, y) => dist(y, e) - dist(x, e))[0] || t; e.dir = ang(e, p); mark({ x: p.x, z: p.z, r: a.r }); c.zones[0].free = true; const to = { x: p.x, z: p.z }; c.fin = () => { const q = nearestFree(to.x, to.z); if (q) e.dash = { ...q, sp: 34, t: 1.5 }; S.shake(0.3); }; }

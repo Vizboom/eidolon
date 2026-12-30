@@ -1,40 +1,51 @@
 // Entry point: input, camera, and the bridge from simulation to screen.
 import * as THREE from 'three';
-import { Sim } from './sim.js';
+import { Sim, heroOf } from './sim.js';
+import { MAPS } from './maps.js';
 import { A } from './classes.js';
 import { buildWorld, buildSky } from './scene.js';
-import { buildUnit, pose } from './models.js';
+import { bodyMat, buildUnit, pose } from './models.js';
 import { FX } from './fx.js';
-import { UI, createScreen, KEYS, $ } from './ui.js';
+import { UI, createScreen, dungeonScreen, KEYS, $ } from './ui.js';
 import { initAudio, sfx, setSound, soundOn, musicStep } from './audio.js';
-import { clamp, dist, floorAt, groundY, los, terrainH, zoneAt, OUTDOOR, DOORS, free, nearestFree } from './world.js';
+import { clamp, dist, floorAt, groundY, los, terrainH, zoneAt, loadMap, MAP, DOORS, free, nearestFree } from './world.js';
 
-const KEY = 'hollowmoor.save.v3', OPT = 'hollowmoor.opt', store = { get: k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }, set: (k, v) => { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch { /* storage unavailable: play without saving */ } } };
+const KEY = 'hollowmoor.save.v4', OPT = 'hollowmoor.opt', store = { get: k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }, set: (k, v) => { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch { /* storage unavailable: play without saving */ } } };
 const coarse = matchMedia('(pointer: coarse)').matches, opt = { sound: true, shadows: true, invert: false, ...store.get(OPT) }; setSound(opt.sound);
-let renderer, scene, camera, world, sky, fx, sim = null, ui = null, preview = null, ring, time = 0, shakeV = 0, started = false;
+let renderer, scene, camera, world, sky, fx, sim = null, ui = null, preview = null, stage = null, vista = false, ring, time = 0, shakeV = 0, started = false;
 const views = new Map(), cam = { yaw: Math.PI, pitch: 0.24, dist: 9, cur: 9, x: 0, y: 0, z: 0 }, keys = {}, mouse = { l: false, r: false, moved: 0 }, stick = { x: 0, z: 0 }; let autorun = false, jump = 0, jumpV = 0;
 
 function boot() {
   try { renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: !coarse, powerPreference: 'high-performance' }); } catch { $('loadmsg').textContent = 'This game needs WebGL, which this browser has turned off or does not support.'; return; }
   renderer.setPixelRatio(Math.min(devicePixelRatio, coarse ? 1.5 : 2)); renderer.shadowMap.enabled = opt.shadows; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.3;
-  scene = new THREE.Scene(); camera = new THREE.PerspectiveCamera(58, 1, 0.1, 700); world = buildWorld(scene, coarse); sky = buildSky(scene, coarse); fx = new FX(scene);
+  scene = new THREE.Scene(); camera = new THREE.PerspectiveCamera(58, 1, 0.1, 700); fx = new FX(scene);
   ring = new THREE.Mesh(new THREE.RingGeometry(0.82, 1, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xff5030, transparent: true, opacity: 0.85, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 })); ring.visible = false; scene.add(ring);
-  addEventListener('resize', resize); resize(); bindInput(); title(); requestAnimationFrame(() => { $('loading').style.opacity = 0; setTimeout(() => ($('loading').hidden = true), 650); }); requestAnimationFrame(frame);
+  addEventListener('resize', resize); showMap(goodSave(store.get(KEY))?.map || 'hollowmoor'); resize(); bindInput(); title(); requestAnimationFrame(() => { $('loading').style.opacity = 0; setTimeout(() => ($('loading').hidden = true), 650); }); requestAnimationFrame(frame);
+}
+/** Swap the scenery to another dungeon, freeing the old one. */
+function showMap(id) {
+  if (stage && MAP?.id === id) return; if (stage) { scene.remove(stage); stage.traverse(o => { if (o.isInstancedMesh) o.dispose(); o.geometry?.dispose(); if (o.shadow) o.dispose(); const m = o.material; if (m && m !== bodyMat) { m.map?.dispose(); m.dispose(); } }); }
+  loadMap(MAPS[id]); stage = new THREE.Group(); world = buildWorld(stage, coarse); sky = buildSky(stage, coarse, scene); scene.add(stage); resize();
 }
 function resize() { const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.fov = w < h ? 70 : 58; camera.updateProjectionMatrix(); const px = h * renderer.getPixelRatio() * 0.9; fx.mat.uniforms.h.value = world.flames.uniforms.h.value = px; }
 
 // --------------------------------------------------------------- game flow
-const goodSave = s => (s && s.v === 1 && s.cls && s.spec ? s : null);
+const goodSave = s => (s && s.v === 2 && MAPS[s.map] && s.cls && s.spec ? s : null), seed = () => (Math.random() * 1e9) | 0;
 function title() {
-  started = false; $('hud').hidden = true; clearViews(); sim = ui = null;
-  createScreen({ save: goodSave(store.get(KEY)), onPick(cls, spec) { if (preview) scene.remove(preview.root); preview = buildUnit({ side: 'party', cls, spec }); preview.root.position.set(1.2, groundY(1.2, 154), 154); preview.root.rotation.y = 0.35; scene.add(preview.root); preview.swing = 1; }, onStart: o => begin(new Sim({ ...o, seed: (Math.random() * 1e9) | 0 })), onContinue() { const s = goodSave(store.get(KEY)); try { begin(new Sim({ cls: s.cls, spec: s.spec, name: s.name, diff: s.diff, seed: (Math.random() * 1e9) | 0, save: s })); } catch (e) { console.error(e); store.set(KEY, null); title(); } } });
+  started = vista = false; $('hud').hidden = true; clearViews(); sim = ui = null; const s = goodSave(store.get(KEY));
+  createScreen({ save: s, onPick(cls, spec) { if (preview) scene.remove(preview.root); preview = buildUnit({ side: 'party', cls, spec }); preview.root.position.set(1.2, groundY(1.2, 154), 154); preview.root.rotation.y = 0.35; scene.add(preview.root); preview.swing = 1; }, onStart: h => choose({ ...h, level: 1, xp: 0, gear: {}, talents: {}, clears: {} }, 'hollowmoor'), onContinue() { if (s.won) return choose(heroOf(s)); try { showMap(s.map); begin(new Sim({ cls: s.cls, spec: s.spec, name: s.name, diff: s.diff, map: s.map, seed: seed(), save: s })); } catch (e) { console.error(e); title(); } } });
+}
+/** Dungeon choice. The hero comes along; the run in progress does not. */
+function choose(hero, first) {
+  started = false; $('hud').hidden = true; clearViews(); sim = ui = null; if (preview) scene.remove(preview.root); preview = null; vista = true;
+  dungeonScreen({ hero, first: first || Object.keys(MAPS).sort((a, b) => (hero.clears[a] || 0) - (hero.clears[b] || 0))[0], onShow: showMap, onBack: title, onGo: (map, diff) => { showMap(map); begin(new Sim({ ...hero, hero, diff, map, seed: seed() })); save(); } });
 }
 function clearViews() { for (const v of views.values()) scene.remove(v.root); views.clear(); for (const z of [...fx.zones.keys()]) fx.dropZone(z); for (const m of fx.shots.values()) scene.remove(m); fx.shots.clear(); }
 function begin(s) {
-  initAudio(); clearViews(); if (preview) scene.remove(preview.root); preview = null; $('create').hidden = true; sim = s; started = true; autorun = false; cam.yaw = Math.PI; cam.pitch = 0.2; cam.dist = 9; for (const k in keys) keys[k] = false; stick.x = stick.z = 0;
+  initAudio(); clearViews(); if (preview) scene.remove(preview.root); preview = null; vista = false; $('create').hidden = true; sim = s; started = true; autorun = false; cam.yaw = Math.PI; cam.pitch = 0.2; cam.dist = 9; for (const k in keys) keys[k] = false; stick.x = stick.z = 0;
   sim.resolveSoft = (u, a) => { let t = u.target; if (t?.side === 'party') t = t.target; return t?.side === 'foe' && t.alive ? t : null; }; sim.on(onEvent);
-  ui = new UI(sim, { press, interact, pull, restart() { store.set(KEY, null); ui.close(); title(); }, respec() { for (const [u, v] of views) if (u.side === 'party') { scene.remove(v.root); views.delete(u); } ui.party(); ui.bar(); }, settings: () => ({ ...opt }), setting(k) { opt[k] = !opt[k]; store.set(OPT, opt); if (k === 'sound') setSound(opt.sound); if (k === 'shadows') { renderer.shadowMap.enabled = opt.shadows; scene.traverse(o => { if (o.material) o.material.needsUpdate = true; }); } } });
-  if (!sim.kills) { setTimeout(() => ui?.toast('Follow the road north to the castle. Watch for wolves.', 'warn'), 2800); setTimeout(() => ui?.toast(coarse ? 'You have talent points to spend. Tap Talents.' : 'You have talent points to spend. Press N.', 'good'), 6500); }
+  ui = new UI(sim, { press, interact, pull, restart() { save(); ui.close(); title(); }, travel() { save(); const h = heroOf(sim.save()); ui.close(); choose(h); }, respec() { for (const [u, v] of views) if (u.side === 'party') { scene.remove(v.root); views.delete(u); } ui.party(); ui.bar(); }, settings: () => ({ ...opt }), setting(k) { opt[k] = !opt[k]; store.set(OPT, opt); if (k === 'sound') setSound(opt.sound); if (k === 'shadows') { renderer.shadowMap.enabled = opt.shadows; scene.traverse(o => { if (o.material) o.material.needsUpdate = true; }); } } });
+  if (!sim.kills) { setTimeout(() => ui?.toast(MAP.intro, 'warn'), 2800); if (sim.pointsLeft() > 0) setTimeout(() => ui?.toast(coarse ? 'You have talent points to spend. Tap Talents.' : 'You have talent points to spend. Press N.', 'good'), 6500); }
 }
 function press(id) { if (!sim || !sim.player.alive) return; const a = A[id], t = a.tgt === 'friend' && ui.hover ? ui.hover : sim.player.target, why = sim.press(id, t); if (why && why !== 'Not ready yet' && why !== 'Already casting') ui.toast(why, 'err'); }
 function interact() { sim?.interactAt()?.use(); }
@@ -80,12 +91,12 @@ function pick(x, y, attack) { let best = null, bs = 1e9; for (const [u, v] of vi
 function nextTarget() { const p = sim.player, l = sim.foes.filter(f => f.alive && !f.evade && dist(f, p) < 36 && los(p, f) && project(f, 0.5)).sort((a, b) => dist(a, p) - dist(b, p)); if (!l.length) return; const i = l.indexOf(p.target), now = performance.now(); if (i < 0 || now - (nextTarget.t || 0) > 2500) nextTarget.seen = new Set(); nextTarget.t = now; if (i >= 0) nextTarget.seen.add(p.target); p.target = l.find(f => !nextTarget.seen.has(f)) || (nextTarget.seen.clear(), l[0]); if (p.target.engaged) p.auto = true; }
 
 // ------------------------------------------------------------------ camera
-const tmp = new THREE.Vector3(), ROOF = { hall: 11, chapel: 13, crypt: 6.5, cistern: 8, throne: 15, eastpass: 4.6, weststair: 4.4, drain1: 4, drain2: 4, antechamber: 6, keepdoor: 5.4 };
+const tmp = new THREE.Vector3();
 function project(u, h) { const v = views.get(u); if (!v) return null; const p = v.root.position; tmp.set(p.x, p.y + v.height * h, p.z).project(camera); return tmp.z > 1 || tmp.z < -1 || Math.abs(tmp.x) > 1.15 || Math.abs(tmp.y) > 1.3 ? null : { x: (tmp.x * 0.5 + 0.5) * innerWidth, y: (0.5 - tmp.y * 0.5) * innerHeight }; }
 function camOk(x, y, z, indoor) {
   for (const d of Object.values(DOORS)) if (!d.open && x > d.x0 && x < d.x1 && z > d.z0 - 0.3 && z < d.z1 + 0.3) return false; const f = floorAt(x, z);
-  if (f && !OUTDOOR.has(f.id)) { const g = groundY(x, z); for (const [a, b] of [[0.3, 0], [-0.3, 0], [0, 0.3], [0, -0.3]]) if (!floorAt(x + a, z + b)) return false; return y > g + 0.25 && y < g + ROOF[f.id] - 0.3 && (indoor || f.id === 'keepdoor' || f.id === 'drain1'); }
-  if (indoor) return !!f || z > 37.4; if (f) return y > groundY(x, z) + 0.25 && !(f.id === 'gate' && y > 20); if (z < 24.2 && z > -31.2 && Math.abs(x) < 33.4) return y > 25.5 && z > -28; if (z < 37 && z > 24 && x < -38 && x > -60) return false; return y > terrainH(x, z) + 0.4;
+  if (f && !f.open) { const g = groundY(x, z); for (const [a, b] of [[0.3, 0], [-0.3, 0], [0, 0.3], [0, -0.3]]) if (!floorAt(x + a, z + b)) return false; return y > g + 0.25 && y < g + f.h - 0.3 && (indoor || MAP.mouths.includes(f.id)); }
+  if (indoor) return !!f || z > 37.4; if (f) return y > groundY(x, z) + 0.25 && !(f.id === 'gate' && y > 20); return MAP.clear(x, y, z) && y > terrainH(x, z) + 0.4;
 }
 function placeCamera(dt, v) {
   const p = v.root.position, zone = zoneAt(sim.player.x, sim.player.z), hy = p.y + (v.kind === 'quad' ? 1.45 : 1.75) - 0, k = cam.snap ? 1 : Math.min(1, dt * 16); cam.snap = false; cam.x += (p.x - cam.x) * k; cam.y += (hy - cam.y) * Math.min(1, dt * 11 + (k === 1 ? 1 : 0)); cam.z += (p.z - cam.z) * k;
@@ -105,7 +116,8 @@ function frame(now) {
   requestAnimationFrame(frame); const dt = Math.min(0.05, (now - (frame.t || now)) / 1000); frame.t = now; step(dt);
 }
 function step(dt) {
-  time += dt; world.doors.step(dt); world.flames.uniforms.t.value = time;
+  time += dt; world.step(dt, time, sim);
+  if (!sim && vista) { const [a, b] = MAP.vista, k = Math.sin(time * 0.12) * 3; camera.position.set(a[0] + k, a[1] + Math.sin(time * 0.17) * 0.6, a[2]); camera.lookAt(...b); sky.step(dt, time, { x: a[0], y: a[1] - 6, z: a[2] - 22 }, { id: 'road', indoor: false }, camera); fx.step(dt, time, { shots: [] }, () => null); renderer.render(scene, camera); return; }
   if (!sim) { if (preview) { pose(preview, dt, 0, false, true); preview.root.position.y = groundY(1.2, 154); } const w = innerWidth < 861, a = Math.sin(time * 0.16) * 0.12; camera.position.set(w ? 1.2 + a : 0.9 + a * 2, w ? 1.6 : 1.75, w ? 160.4 : 159.1); camera.lookAt(w ? 1.2 : 1.2, w ? -0.1 : 1.5, 154); sky.step(dt, time, { x: 1, y: 0, z: 154 }, { id: 'road', indoor: false }, camera); fx.step(dt, time, { shots: [] }, () => null); renderer.render(scene, camera); return; }
   control(dt); if (!ui.open || sim.combat) sim.step(dt); const p = sim.player;
   if (jumpV || jump > 0) { jump += jumpV * dt; jumpV -= 16 * dt; if (jump <= 0) { jump = 0; jumpV = 0; } }
@@ -115,9 +127,9 @@ function step(dt) {
     v.dir += Math.atan2(Math.sin(u.dir - v.dir), Math.cos(u.dir - v.dir)) * Math.min(1, dt * 13); v.root.rotation.y = v.dir; pose(v, dt, u.dash ? 9 : u.input?.back ? -u.moving : u.moving, !!u.cast, u.alive, u === p ? clamp(jump * 2, 0, 1) : 0); if (!u.alive && u.side === 'foe' && u.deadT > 18) q.y -= (u.deadT - 18) * 0.25;
   }
   const t = p.target; ring.visible = !!t && t.alive && !!views.get(t); if (ring.visible) { const v = views.get(t), s = (t.rad || 0.5) * 1.5 + 0.35; ring.position.set(v.root.position.x, groundY(t.x, t.z) + 0.12, v.root.position.z); ring.scale.set(s, 1, s); ring.material.color.set(t.side === 'foe' ? (t.engaged ? 0xff4020 : 0xffb040) : 0x60d060); }
-  const zone = placeCamera(dt, views.get(p)); sky.step(dt, time, views.get(p).root.position, zone, camera); for (const [i, s] of world.doors.seals.entries()) s.visible = !(i ? sim.bossDown.ysolde : sim.bossDown.brannoc);
+  const zone = placeCamera(dt, views.get(p)); sky.step(dt, time, views.get(p).root.position, zone, camera);
   fx.step(dt, time, sim, id => { for (const [u, v] of views) if (u.id === id) return v.root.position; return null; }); camera.updateMatrixWorld(); ui.step(dt, project); musicStep(sim.combat, sim.combat && sim.foes.some(f => f.boss && f.engaged), zone.indoor); renderer.render(scene, camera);
 }
 // Small handle for automated checks.
-window.__game = { get sim() { return sim; }, cam, step, begin, Sim, views, free, nearestFree, get info() { return renderer.info.render; } };
+window.__game = { get map() { return MAP; }, showMap, get sim() { return sim; }, cam, step, begin, Sim, views, free, nearestFree, get info() { return renderer.info.render; } };
 boot();

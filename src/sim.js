@@ -1,30 +1,38 @@
 // The game simulation: units, combat, auras, threat, zones, progression.
 // No rendering and no DOM, so tests can play the whole dungeon in Node.
-import { A, CLASSES, RES, START_LEVEL, MAX_LEVEL, autoTalents, pointsAt } from './classes.js';
-import { FOES, PACKS, lootFor } from './foes.js';
-import { DOORS, SHRINES, clamp, dist, groundY, los, moveBy, nearestFree, clearLine, rebuildWalk, rng, zoneAt } from './world.js';
+import { A, CLASSES, RES, START_LEVEL, MAX_LEVEL, LEARN_AT, autoTalents, pointsAt, xpNeed } from './classes.js';
+import { FOES, SLOT_W, itemHp, itemPower, lootFor } from './foes.js';
+import { MAPS, bracketOf } from './maps.js';
+import { DOORS, MAP, SHRINES, loadMap, clamp, dist, groundY, los, moveBy, nearestFree, clearLine, rebuildWalk, rng, zoneAt } from './world.js';
 import { thinkAlly, thinkFoe, thinkPet } from './ai.js';
 
 export const RUN = 7, GCD = 1.3;
 export const DIFF = {
   story: { n: 'Story', hp: 0.72, dmg: 0.6, d: 'For the walk and the view. Fights forgive mistakes.' },
   normal: { n: 'Normal', hp: 1, dmg: 1, d: 'The intended run. Interrupt, and step out of the marked ground.' },
-  heroic: { n: 'Heroic', hp: 1.3, dmg: 1.6, d: 'Ignore a mechanic and someone dies.' },
+  heroic: { n: 'Heroic', later: true, hp: 1.3, dmg: 1.6, d: 'Ignore a mechanic and someone dies.' },
 };
 const FOE_HP = 50, FOE_DMG = 58;
+/** Enemies go easy on heroes who have not learned their whole kit yet. */
+const ease = lvl => 0.7 + 0.3 * Math.min(1, (lvl - 1) / 10);
+const GEAR_W = Object.values(SLOT_W).reduce((a, b) => a + b, 0);
+/** The part of a save that belongs to the hero, not to one trip into a dungeon. */
+export const heroOf = s => ({ cls: s.cls, spec: s.spec, name: s.name, diff: s.diff, level: s.level, xp: s.xp, gear: s.gear, talents: s.talents, clears: s.clears || {} });
 const NAMES = { warrior: ['Hadric', 'Orla'], priest: ['Selene', 'Osric'], paladin: ['Aldous', 'Maren'], mage: ['Ilvane', 'Corvin'], ranger: ['Tamsin', 'Rook'], druid: ['Bryn', 'Fenn'] };
 const ang = (a, b) => Math.atan2(b.x - a.x, b.z - a.z);
 export const angDiff = (a, b) => { let d = (a - b) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; return d; };
 
 export class Sim {
-  constructor({ cls, spec, name = 'Hero', diff = 'normal', seed = 7, save = null }) {
+  /** `hero` starts a fresh run with an existing hero; `save` resumes a run in progress. */
+  constructor({ cls, spec, name = 'Hero', diff = 'normal', seed = 7, map = 'hollowmoor', hero = null, save = null }) {
+    if (MAP?.id !== map) loadMap(MAPS[map]); this.map = MAP; const own = save || hero;
     this.rand = rng(seed); this.time = 0; this.diff = diff; this.D = DIFF[diff]; this.units = []; this.party = []; this.foes = []; this.zones = []; this.shots = []; this.listeners = [];
     this.nextId = 1; this.combat = false; this.combatT = 0; this.flags = {}; this.bossDown = {}; this.packsDown = {}; this.loot = []; this.order = null; this.shrine = 0; this.deaths = 0; this.kills = 0; this.won = false; this.meter = {}; this.fightT = 0; this.auto = false;
     for (const d of Object.values(DOORS)) d.open = false;
-    this.level = save?.level ?? START_LEVEL; this.xp = save?.xp ?? 0;
+    this.level = own?.level ?? START_LEVEL; this.xp = own?.xp ?? 0; this.clears = { ...own?.clears };
     const p = this.player = this.mkAlly(cls, spec, name, true);
-    p.gear = save?.gear ?? {}; p.talents = save?.talents ?? {};
-    if (save) { this.flags = save.flags || {}; this.bossDown = save.bossDown || {}; this.packsDown = save.packsDown || {}; this.shrine = save.shrine || 0; this.time = save.time || 0; this.deaths = save.deaths || 0; this.kills = save.kills || 0; this.won = !!save.won; DOORS.gate.open = !!this.flags.gate; DOORS.throne.open = !!this.flags.throne; }
+    p.gear = { ...own?.gear }; p.talents = { ...own?.talents };
+    if (save) { this.flags = save.flags || {}; this.bossDown = save.bossDown || {}; this.packsDown = save.packsDown || {}; this.shrine = save.shrine || 0; this.time = save.time || 0; this.deaths = save.deaths || 0; this.kills = save.kills || 0; this.won = !!save.won; for (const id in DOORS) DOORS[id].open = !!this.flags[id]; }
     rebuildWalk();
     this.formParty(save?.party);
     this.spawnAll();
@@ -77,7 +85,7 @@ export class Sim {
     this.emit('teleport');
   }
   spawnAll() {
-    PACKS.forEach((p, i) => {
+    this.map.packs.forEach((p, i) => {
       if (p.boss ? this.bossDown[p.boss] : this.packsDown[i]) return;
       const list = p.boss ? [p.boss, ...(FOES[p.boss].with || [])] : p.mobs;
       list.forEach((id, k) => {
@@ -90,7 +98,8 @@ export class Sim {
     const def = FOES[id], u = this.unit({ side: 'foe', def, name: def.n, x, z, home: { x, z }, boss: !!def.boss, scale: def.scale || 1, dir: this.rand() * 0.8 - 0.4, threat: new Map(), ab: def.ab.map(a => ({ a, t: a.first ?? 0, used: false })), rad: 0.5 * (def.scale || 1), ...o });
     this.scaleFoe(u); u.hp = u.max; this.foes.push(u); return u;
   }
-  scaleFoe(u) { const f = 1 + 0.1 * (this.level - START_LEVEL), fr = u.hp / u.max; u.lvl = this.level + (u.boss ? 2 : 1); u.max = Math.round(u.def.hp * FOE_HP * f * this.D.hp * (u.boss ? 1.45 : 1)); u.power = u.def.dmg * FOE_DMG * f * this.D.dmg; u.hp = Math.round(u.max * fr); }
+  /** Enemies match the party's level, inside the dungeon's bracket. */
+  scaleFoe(u) { const l = clamp(this.level, this.map.min, this.map.max), f = (1 + 0.1 * (l - 1)) * ease(l), fr = u.hp / u.max; u.lvl = u.boss ? Math.min(l + 1, this.map.max) : l; u.max = Math.round(u.def.hp * FOE_HP * f * this.D.hp * (u.boss ? 1.45 : 1)); u.power = u.def.dmg * FOE_DMG * f * this.D.dmg; u.hp = Math.round(u.max * fr); }
 
   // --------------------------------------------------------------- stats
   /** Rebuild static modifiers from talents and gear. Call after either changes. */
@@ -100,14 +109,14 @@ export class Sim {
     const add = (o, k = 1) => { for (const x in o) m[x] = (m[x] || 0) + o[x] * k; };
     for (const sid in CLASSES[own.cls].specs) for (const n of CLASSES[own.cls].specs[sid].tree) if (n.mods && own.talents[n.id]) add(n.mods, own.talents[n.id]);
     let gp = 0, gh = 0; for (const s in own.gear) { const g = own.gear[s]; gp += g.power; gh += g.hp; add({ crit: g.crit, haste: g.haste }); }
-    if (!own.isPlayer) { const b = Object.keys(this.bossDown).length; gp += b * 5; gh += b * 70; }
+    if (!own.isPlayer) { const k = GEAR_W * 0.8 * Math.min(1, L / 7); gp = Math.round(itemPower(this.level) * k); gh = Math.round(itemHp(this.level) * k); }
     u.m = u.owner ? { dmg: own.m.petDmg || 0, hp: own.m.petHp || 0 } : m;
     u.power = 40 + 4 * L + gp;
     u.max = Math.round(((700 + 60 * L) * u.sp.hp + gh * (u.owner ? 0.7 : 1)) * (1 + (u.m.hp || 0))); u.hp = Math.min(u.max, Math.max(u.alive ? 1 : 0, Math.round(u.max * fr)));
     u.abilities = u.owner ? [] : this.abilitiesOf(u);
   }
   abilitiesOf(u) {
-    const out = [...u.sp.bar]; for (const sid in CLASSES[u.cls].specs) for (const n of CLASSES[u.cls].specs[sid].tree) if (n.ability && u.talents[n.id] && !out.includes(n.ability) && !(A[n.ability].needsPet && !u.sp.pet)) out.push(n.ability);
+    const out = u.sp.bar.filter((id, i) => this.level >= LEARN_AT[i]); for (const sid in CLASSES[u.cls].specs) for (const n of CLASSES[u.cls].specs[sid].tree) if (n.ability && u.talents[n.id] && !out.includes(n.ability) && !(A[n.ability].needsPet && !u.sp.pet)) out.push(n.ability);
     return out;
   }
   stats(u) {
@@ -179,25 +188,26 @@ export class Sim {
     if (t.side === 'party') { if (!t.owner) { this.say(`${t.name} has fallen.`, 'bad'); if (t.isPlayer) this.deaths++; const k = by?.def?.yell?.kill; if (k && this.time - (by.yellT || -99) > 12) { by.yellT = this.time; this.yell(by, k); } } return; }
     for (const p of this.party) if (p.target === t) p.lastTarget = t;
     this.kills++; for (const z of this.zones) if (z.src === t) z.dead = true;
-    if (t.def.xp) this.gainXp(t.def.xp);
+    if (t.def.xp) this.gainXp(t.def.xp * (1 + 0.1 * (t.lvl - 1)));
     if (t.boss) {
       const id = t.def.id; this.bossDown[id] = Math.round(this.time); if (t.def.yell?.die) this.yell(t, t.def.yell.die);
       for (const f of this.foes) if (f.def.add && f.alive && f.boss === false && f.owner2 === t) this.kill(f, by);
-      const items = lootFor(id, this.player.cls, CLASSES[this.player.cls].armor, this.player.role, this.rand); if (items.length) this.loot.push({ boss: t.name, items });
-      if (id === 'rusk') { this.flags.key = true; this.say('You take the Hollowmoor gate key.', 'good'); }
-      if (this.bossDown.brannoc && this.bossDown.ysolde && !DOORS.throne.open) { this.openDoor('throne'); this.say('Both seals are broken. The way to the throne stands open.', 'good'); }
+      const M = this.map, items = lootFor(id, this.player.cls, CLASSES[this.player.cls].armor, this.player.role, this.rand, t.lvl, bracketOf(M).quality); if (items.length) this.loot.push({ boss: t.name, items });
+      if (id === M.gate.key && !this.flags[M.gate.door]) { this.flags.key = true; this.say(`You take the ${M.gate.keyName}.`, 'good'); }
+      if (Object.keys(M.seal.needs).every(k => this.bossDown[k]) && !DOORS[M.seal.door].open) { this.openDoor(M.seal.door); this.say(M.seal.open, 'good'); }
       for (const u of this.party) { this.refresh(u); if (u.pet) this.refresh(u.pet); }
-      this.emit('boss', { id, t }); if (t.def.final) { this.won = true; this.wonAt = this.time; this.emit('won'); }
+      this.emit('boss', { id, t }); if (t.def.final) { this.won = true; this.clears[M.id] = (this.clears[M.id] || 0) + 1; this.wonAt = this.time; this.emit('won'); }
     } else if (t.pack !== undefined && !this.foes.some(f => f.pack === t.pack && f.alive)) this.packsDown[t.pack] = 1;
     this.emit('save');
   }
   yell(u, text) { this.emit('yell', { u, text }); }
   gainXp(v) {
     if (this.level >= MAX_LEVEL) return; this.xp += v; this.emit('xp', { v });
-    while (this.xp >= 100 && this.level < MAX_LEVEL) {
-      this.xp -= 100; this.level++;
+    while (this.level < MAX_LEVEL && this.xp >= xpNeed(this.level)) {
+      this.xp -= xpNeed(this.level); const had = pointsAt(this.level), knew = this.player.abilities; this.level++; if (this.level >= MAX_LEVEL) this.xp = 0;
       for (const u of this.party) { if (!u.isPlayer) u.talents = autoTalents(u.cls, u.spec, this.level, u.talents); this.refresh(u); if (u.pet) this.refresh(u.pet); if (u.alive) { u.hp = u.max; if (u.resType === 'mana') u.res = 100; } }
-      this.emit('level', { level: this.level });
+      for (const f of this.foes) if (f.alive && !f.engaged) this.scaleFoe(f);
+      this.emit('level', { level: this.level, point: pointsAt(this.level) > had, learned: this.player.abilities.filter(id => !knew.includes(id)) });
     }
   }
   openDoor(id) { DOORS[id].open = true; this.flags[id] = true; rebuildWalk(); this.emit('door', { id }); }
@@ -262,7 +272,7 @@ export class Sim {
   // ---------------------------------------------------------------- zones
   zone(o) { const z = { id2: this.nextId++, t: 0, delay: 0, dur: 0, every: 1, next: 0, shape: 'circle', dir: 0, ...o }; z.hostile = z.src.side === 'foe'; this.zones.push(z); this.emit('zone', { z }); return z; }
   inZone(z, u, pad = 0) {
-    const d = Math.hypot(u.x - z.x, u.z - z.z); if (d > z.r + pad) return false;
+    const d = Math.hypot(u.x - z.x, u.z - z.z); if (d > z.r + pad) return false; if (z.shape === 'moat') return d > z.hole - pad;
     return z.shape !== 'cone' || d < 1.2 || Math.abs(angDiff(z.dir, Math.atan2(u.x - z.x, u.z - z.z))) < z.half + pad / Math.max(2, d);
   }
   stepZones(dt) {
@@ -304,23 +314,26 @@ export class Sim {
   }
   interactAt() {
     const p = this.player; if (!p.alive) return null; const near = (x, z, r) => Math.hypot(p.x - x, p.z - z) < r;
-    if (!DOORS.gate.open && near(6, 18.6, 3.5)) return { label: 'Turn the winch', use: () => { this.openDoor('gate'); this.say('The portcullis grinds open.', 'good'); } };
-    if (!DOORS.gate.open && near(0, 23, 5.5)) return this.flags.key ? { label: 'Unlock the gate', use: () => { this.openDoor('gate'); this.say('The key turns. The portcullis grinds open.', 'good'); } } : { label: 'Try the gate', use: () => { this.flags.tried = true; this.say('Locked. There must be a key, or another way in.', 'warn'); this.emit('quest'); } };
-    if (!DOORS.throne.open && near(0, -76, 4)) return { label: 'Examine the seal', use: () => this.say(`The door is bound by grief and by fang. Seals broken: ${!!this.bossDown.brannoc + !!this.bossDown.ysolde} of 2.`, 'warn') };
-    if (near(-1.8, 95.2, 3)) return { label: 'Read the journal', use: () => { this.flags.journal = true; this.emit('journal'); this.emit('quest'); } };
+    const M = this.map, g = M.gate, shut = !DOORS[g.door].open, open = () => { this.openDoor(g.door); this.say(g.open, 'good'); };
+    if (shut && near(...g.winch, 3.5) && p.z < DOORS[g.door].z0) return { label: 'Turn the winch', use: open };
+    if (shut && near(...g.at, 5.5)) return this.canOpen ? { label: g.use, use: open } : { label: g.try, use: () => { this.flags.tried = true; this.say(g.shut, 'warn'); this.emit('quest'); } };
+    for (const [i, s] of (g.switches || []).entries()) if (!this.flags['sw' + i] && !this.combat && near(s.x, s.z, 3.5)) return { label: s.label, use: () => { this.flags['sw' + i] = true; this.fx('pillar', s, { r: 2, c: 0xffa040 }); const n = g.switches.length - this.lit; this.say(n ? `The beacon catches. ${n} still dark.` : 'Both beacons burn. The gate will answer now.', 'good'); this.emit('quest'); this.emit('save'); } };
+    if (!DOORS[M.seal.door].open && near(...M.seal.at, 4)) return { label: 'Examine the seal', use: () => { const n = Object.keys(M.seal.needs); this.say(`${M.seal.text} Broken: ${n.filter(k => this.bossDown[k]).length} of ${n.length}.`, 'warn'); } };
+    if (near(...M.alt.journal, 3)) return { label: 'Read the note', use: () => { this.flags.journal = true; this.emit('journal'); this.emit('quest'); } };
     return null;
   }
+  get lit() { return (this.map.gate.switches || []).filter((s, i) => this.flags['sw' + i]).length; }
+  get canOpen() { const g = this.map.gate; return g.key ? !!this.flags.key : this.lit === g.switches.length; }
   quest() {
-    const b = this.bossDown, p = this.player, out = []; const inside = p.z < 20 && !(p.x < -40 && p.z > -34);
-    if (this.won) return [['The Hollow King is dead', true]];
-    if (!this.flags.gate && !this.flags.inside) {
-      out.push(['Find a way into Hollowmoor Keep', false]); if (this.flags.tried || this.flags.key) out.push([this.flags.key ? 'Use the gate key at Hollowmoor Gate' : 'Rusk holds the gate key: camp east of Ashwick', false, 1]);
-      if (this.flags.journal) out.push(['Or: the old drain in the ravine, west of the upper road', false, 1]); return out;
+    const b = this.bossDown, out = [], M = this.map, g = M.gate; if (this.won) return [[M.win.title, true]];
+    if (!this.flags[g.door] && !this.flags.inside) {
+      out.push([M.goal, false]); if (this.canOpen) out.push([g.use, false, 1]); else if (this.flags.tried || this.lit) out.push([g.where + (g.switches ? ` (${this.lit} of ${g.switches.length})` : ''), false, 1]);
+      if (this.flags.journal) out.push([M.alt.hint, false, 1]); return out;
     }
-    if (!b.brannoc || !b.ysolde) out.push(['Break the throne room seals', false]);
-    out.push(['Kennelmaster Brannoc, the Lower Ward', !!b.brannoc, 1], ['Sister Ysolde, the Chapel of Tears', !!b.ysolde, 1]);
-    if (b.brannoc && b.ysolde) out.push(['Slay Lord Malreth on his throne', false]);
-    if (this.flags.seenDrain && !b.gristle) out.push(['Optional: the thing in the cistern', false, 1]);
+    const need = Object.entries(M.seal.needs), done = need.every(([id]) => b[id]);
+    if (!done) out.push([M.seal.goal, false]); for (const [id, where] of need) out.push([`${FOES[id].n}, ${where}`, !!b[id], 1]);
+    if (done) out.push([M.finalGoal, false]);
+    if (!b[M.optional] && (this.flags.seenSide || !M.sideZones.length)) out.push([M.optionalText, false, 1]);
     return out;
   }
 
@@ -385,13 +398,13 @@ export class Sim {
     else if (alive.length && alive.length < this.party.length) { this.restT = (this.restT || 0) + dt; if (this.restT > 3) for (const u of this.party) if (!u.alive) { const at = alive[0]; this.revive(u, 0.5); if (dist(u, at) > 25) { u.x = at.x; u.z = at.z; } } }
     if (!this.combat) for (const u of this.party) if (u.pet && !u.pet.alive && u.alive && u.pet.deadT > 5) { this.revive(u.pet, 0.6); u.pet.x = u.x; u.pet.z = u.z; }
     if (alive.length && p.alive) for (const s of SHRINES) if (s.id !== this.shrine && dist(s, p) < 6 && !this.combat) { this.shrine = s.id; this.say(`${s.name} shrine attuned. You will wake here if the party falls.`, 'good'); this.fx('beam', s, { c: 0x80d8ff }); this.emit('save'); }
-    const z = zoneAt(p.x, p.z); if (z.name !== this.zoneName) { this.zoneName = z.name; if (z.id === 'cistern' || z.id === 'drain1') this.flags.seenDrain = true; if (z.id === 'crypt' || z.id === 'courtyard' || z.id === 'hall') this.flags.inside = true; this.emit('area', { z }); this.emit('quest'); }
+    const z = zoneAt(p.x, p.z); if (z.name !== this.zoneName) { this.zoneName = z.name; if (this.map.sideZones.includes(z.id)) this.flags.seenSide = true; if (this.map.inside.includes(z.id)) this.flags.inside = true; this.emit('area', { z }); this.emit('quest'); }
     if (this.foes.some(f => !f.alive && f.deadT > 25)) for (const f of [...this.foes]) if (!f.alive && f.deadT > 25) this.remove(f);
   }
   learn(id) { this.player.talents[id] = (this.player.talents[id] || 0) + 1; this.refresh(this.player); if (this.player.pet) this.refresh(this.player.pet); this.emit('talents'); this.emit('save'); }
   respec(spec) { const p = this.player; p.talents = {}; const roleWas = p.role; if (spec !== p.spec) this.setSpec(p, spec); this.refresh(p); if (p.role !== roleWas) this.formParty(); this.place(p.x, p.z, p.dir); this.emit('talents'); this.emit('save'); }
   equip(it) { this.player.gear[it.slot] = it; this.refresh(this.player); if (this.player.pet) this.refresh(this.player.pet); this.emit('gear'); this.emit('save'); }
   pointsLeft() { return pointsAt(this.level) - Object.values(this.player.talents).reduce((a, b) => a + b, 0); }
-  save() { const p = this.player; return { v: 1, cls: p.cls, spec: p.spec, name: p.name, diff: this.diff, level: this.level, xp: this.xp, gear: p.gear, talents: p.talents, flags: this.flags, bossDown: this.bossDown, packsDown: this.packsDown, shrine: this.shrine, time: this.time, deaths: this.deaths, kills: this.kills, won: this.won, party: this.party.slice(1).map(u => [u.cls, u.spec, u.name]) }; }
+  save() { const p = this.player; return { v: 2, map: this.map.id, clears: this.clears, cls: p.cls, spec: p.spec, name: p.name, diff: this.diff, level: this.level, xp: this.xp, gear: p.gear, talents: p.talents, flags: this.flags, bossDown: this.bossDown, packsDown: this.packsDown, shrine: this.shrine, time: this.time, deaths: this.deaths, kills: this.kills, won: this.won, party: this.party.slice(1).map(u => [u.cls, u.spec, u.name]) }; }
 }
 export { ang, clearLine, groundY };

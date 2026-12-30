@@ -1,8 +1,26 @@
-# Hollowmoor Keep
+# Hollowmoor
 
-A single-player fantasy dungeon for the browser, in the spirit of classic MMO instances. You lead a **party of three**: one tank, one healer, one damage dealer. Pick any seat; AI companions fill the other two.
+A single-player fantasy dungeon crawler for the browser, in the spirit of classic MMO instances. You lead a **party of three**: one tank, one healer, one damage dealer. Pick any seat; AI companions fill the other two.
 
-The instance does not start at the front door. You begin on the road below the castle and have to walk up, look around and find a way in. There are two.
+No dungeon starts at the front door. You begin on the road below the castle and have to walk up, look around and find a way in. Each has two.
+
+## Dungeons
+
+| Dungeon | Levels | Ways in | Bosses |
+|---|---|---|---|
+| Hollowmoor Keep | 1 to 15 | The gate key, or the old drain | Rusk, Gristle (optional), Brannoc, Ysolde, Malreth |
+| The Queen's Reach | 1 to 15 | The two beacons, or the smugglers' cave | Sallow (optional), Muldrec, Rend, Corvane, Isaude |
+
+Your hero keeps level, talents and gear between dungeons, and enemies match your level. One clear of each takes a hero from 1 to 15.
+
+## Level road
+
+| Levels | Loot | State |
+|---|---|---|
+| 1 to 15 | Common | Playable |
+| 15 to 30 | Uncommon | Planned, two dungeons |
+| 30 to 45 | Uncommon, rarely Rare | Planned, two dungeons |
+| 45, all dungeons | Rare, rarely Epic; Heroic gives Rare and a better chance of Epic | Planned |
 
 ## Play
 
@@ -23,7 +41,7 @@ Then open http://localhost:8080. There is nothing to install or build (Node 18 o
 | Ranger | Leather | Packlord (pet damage) | Trapper (bow and trap damage) |
 | Druid | Leather | Grovekeeper (healer) | Wildfang (melee damage) |
 
-You start at level 10 with 5 talent points and gain levels as you clear the instance.
+You start at level 1 with three abilities and learn the rest by level 11. You get a talent point every second level.
 
 ## Controls
 
@@ -43,20 +61,21 @@ On touch screens there is a movement stick, drag to look, and tap to target.
 
 | File | What it holds |
 |---|---|
-| `src/world.js` | Map layout, heights, collision, pathfinding |
+| `src/maps.js` | The dungeons: layout, enemies, doors, quest text, level brackets |
+| `src/world.js` | Heights, collision, pathfinding for whichever dungeon is loaded |
 | `src/classes.js` | Abilities, talent trees, companion rotations |
-| `src/foes.js` | Enemies, boss mechanics, spawn points, loot |
+| `src/foes.js` | Enemies, boss mechanics, item quality, loot |
 | `src/sim.js` | Combat, threat, auras, levelling, saves |
 | `src/ai.js` | Companion, pet and enemy behaviour |
 | `src/scene.js`, `src/models.js`, `src/fx.js` | Rendering |
 | `src/ui.js`, `src/main.js`, `src/audio.js` | HUD, input, camera, sound |
 
-The simulation never touches the screen, so the tests can play the entire dungeon:
+The simulation never touches the screen, so the tests can play both dungeons with every tree:
 
 ```
 npm test
 ```
 
-`node test/sim.mjs mage fire heroic` runs one class, tree and difficulty. Balance knobs are `DIFF`, `FOE_HP` and `FOE_DMG` at the top of `src/sim.js`.
+`node test/sim.mjs mage fire heroic` runs one class, tree and difficulty. Balance knobs are `DIFF`, `FOE_HP`, `FOE_DMG` and `ease` at the top of `src/sim.js`; levelling pace is `xpNeed` and `LEARN_AT` in `src/classes.js`. Heroic is hidden from players until the level 45 endgame exists.
 
 Three.js is vendored in `vendor/` under its MIT licence.
