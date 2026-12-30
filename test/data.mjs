@@ -1,7 +1,8 @@
 // Static checks: every referenced ability exists, trees make sense, every map can be walked and finished.
 import assert from 'node:assert/strict';
 import { A, CLASSES, LEARN_AT, LEVEL_GOAL, MAX_LEVEL, TIER_REQ, autoTalents, pointsAt, treeSpent } from '../src/classes.js';
-import { FOES, QUALITY, SLOTS, lootFor, rollQuality } from '../src/foes.js';
+import { FOES } from '../src/foes.js';
+import { CHANCE, QUALITY, SLOTS, chanceFor, lookOf, lootFor, mendItem, rollItem, rollQuality } from '../src/gear.js';
 import { BRACKETS, MAPS, bracketOf, unlocked } from '../src/maps.js';
 import { DOORS, SHRINES, clearLine, findPath, free, loadMap, nearestFree, rebuildWalk } from '../src/world.js';
 import { Sim, heroOf } from '../src/sim.js';
@@ -35,7 +36,7 @@ for (const [id, M] of Object.entries(MAPS)) {
   assert(to(M.gate.winch), say('the winch can be undercrofted from inside'));
   DOORS[M.seal.door].open = true; rebuildWalk(); for (const p of M.packs) assert(to(p.at), say(`pack ${p.at} can be undercrofted`)); for (const s of SHRINES) assert(to([s.x, s.z]) && nearestFree(s.x, s.z + 1.5, 3), say(`shrine ${s.name}`));
   DOORS[M.gate.door].open = true; rebuildWalk(); assert(to(final), say('finishable'));
-  for (const b of bosses) for (const it of lootFor(b, 'mage', 'cloth', 'dps', Math.random, 9, bracketOf(M).quality)) { assert(SLOTS[it.slot]); assert(it.power > 0 && it.hp > 0); assert.equal(it.q, 'common', 'levels 1 to 15 drop common items'); assert(!it.crit && !it.haste); }
+  for (const b of bosses) for (let k = 0; k < 20; k++) for (const it of lootFor(FOES[b], { cls: 'mage', armor: 'cloth', role: 'dps', rand: Math.random, lvl: 9, table: bracketOf(M).quality })) { assert(SLOTS[it.slot]); assert(it.power > 0 && it.hp > 0); assert.equal(it.q, 'common', 'levels 1 to 15 drop common items'); assert(!it.crit && !it.haste); }
 }
 for (const b of BRACKETS) for (const q in b.quality) assert(QUALITY[q]); { let n = 0; for (let i = 0; i < 4000; i++) if (rollQuality(BRACKETS[2].quality, Math.random) === 'rare') n++; assert(n > 120 && n < 380, 'rares are rare'); }
 
@@ -52,4 +53,12 @@ const kept = JSON.parse(JSON.stringify(S.save())); assert.equal(kept.v, 2); asse
 const R = new Sim({ ...kept, seed: 1, save: kept }); assert.equal(R.level, S.level); assert.equal(R.player.talents.i1, 1); assert(DOORS.gate.open); assert.equal(R.pointsLeft(), S.pointsLeft());
 const N = new Sim({ ...heroOf(kept), map: 'hollowmoor', hero: heroOf(kept) }); assert.equal(N.level, S.level); assert(!DOORS.gate.open); assert.equal(N.map.id, 'hollowmoor'); assert(N.foes.every(f => Math.abs(f.lvl - N.level) <= 1));
 S.gainXp(1e6); assert.equal(S.level, MAX_LEVEL); assert(S.foes.every(f => f.lvl <= 15));
+{ // loot is a chance, never a promise, and no two pieces look alike
+  for (const k in CHANCE) for (const p of CHANCE[k]) assert(p > 0 && p < 1, 'nothing drops for certain');
+  assert(!chanceFor(FOES.sludgeling).length && !chanceFor(FOES.skeletonAdd).length, 'pieces of slimes and raised dead drop nothing');
+  const o = { cls: 'warrior', armor: 'plate', role: 'tank', rand: Math.random, lvl: 5 }; let none = 0; for (let i = 0; i < 2000; i++) { const l = lootFor(FOES.rusk, o); if (!l.length) none++; assert.equal(new Set(l.map(x => x.slot)).size, l.length); } assert(none > 400 && none < 720, `bosses can drop nothing (${none})`);
+  const { lookKey } = { lookKey: it => { const l = lookOf(it); return [it.slot, it.mat, l.form, l.orn, l.c1, l.c2, l.c3, l.a.toFixed(2), l.b.toFixed(2)].join(); } }, seen = new Set(); let n = 0;
+  for (const [cls, armor] of [['warrior', 'plate'], ['mage', 'cloth'], ['druid', 'leather']]) for (const slot in SLOTS) for (let i = 0; i < 700; i++) { const it = rollItem({ slot, cls, armor, role: 'dps', rand: Math.random, lvl: 8 }); assert(it.n && !/undefined|NaN/.test(it.n + it.kind), it.n); assert.deepEqual(lookOf(JSON.parse(JSON.stringify(it))), lookOf(it)); seen.add(lookKey(it)); n++; } assert.equal(seen.size, n, 'every piece looks different');
+  const old = { slot: 'head', q: 'common', lvl: 4, n: 'Mourner\'s Hood of Force', power: 3, hp: 11 }, a = mendItem(old, 'mage', 'cloth'); assert(a.n === old.n && a.power === 3 && a.seed === mendItem(old, 'mage', 'cloth').seed, 'old items keep their stats');
+}
 console.log('data ok');

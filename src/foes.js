@@ -38,9 +38,9 @@ export const FOES = {
   courtier: { n: 'Lady-in-Waiting', model: 'man', look: { robe: true, formal: true, cloth: 0x3a6a8a, trim: 0xe8dcc0, hair: 0x8a5428, helm: 'bun', weapon: 'cane', glow: 0xa8d8ff }, ranged: 18, caster: 0xa8d8ff, hp: 10, dmg: 0.7, xp: 11, ab: [{ n: 'Cold Regard', k: 'bolt', every: 7, first: 3, cast: 1.9, c: 1.6, kick: true, s: 'frost' }] },
   librarian: { n: 'Royal Librarian', model: 'man', look: { robe: true, formal: true, cloth: 0x2f4a3a, trim: 0xc8a860, hair: 0x9a948a, weapon: 'book', glow: 0x80b8ff }, ranged: 20, caster: 0x80b8ff, hp: 9, dmg: 0.7, xp: 11, ab: [{ n: 'Hush', k: 'bolt', every: 6, first: 2, cast: 1.9, c: 1.6, kick: true, s: 'frost' }, { n: 'Falling Shelves', k: 'circle', every: 13, first: 6, cast: 2, r: 3.8, c: 1.3, s: 'frost' }] },
   // The Undercroft: wardens, who stand alone and hit hard
-  fleshwarden: { n: 'Undercroft Warden', model: 'brute', scale: 1.25, look: { weapon: 'cleaver' }, hp: 42, dmg: 2.3, xp: 30, speed: 5, ab: [{ n: 'Haymaker', k: 'buster', every: 9, first: 5, cast: 1.6, c: 1.9 }, { n: 'Wide Chop', k: 'cone', every: 11, first: 2.5, cast: 2, r: 8.5, c: 1.5 }] },
-  hookwarden: { n: 'Hook Warden', model: 'brute', scale: 1.2, look: { weapon: 'hook', skin: 0x9a8478, skin2: 0x7c8a72, skin3: 0xa87068, cloth: 0x4a2a22 }, hp: 38, dmg: 2.1, xp: 30, speed: 5, ab: [{ n: 'Hook and Drag', k: 'charge', every: 12, first: 3, cast: 1.8, c: 1.1, r: 3.6 }, { n: 'Gut Hook', k: 'buster', every: 10, first: 7, cast: 1.5, c: 1.9 }] },
-  bloatwarden: { n: 'Bloated Warden', model: 'brute', scale: 1.3, look: { weapon: 'maul', bloat: true, skin: 0x8c9a5c, skin2: 0x74845a, skin3: 0xb0a070, cloth: 0x34301e }, hp: 46, dmg: 2.1, xp: 32, speed: 4.4, ab: [{ n: 'Belly Flop', k: 'ring', every: 12, first: 4, cast: 2.4, r: 7, c: 1.5 }, { n: 'Leaking Bile', k: 'circle', every: 10, first: 7, cast: 2, r: 3.4, c: 0.8, pool: 7, s: 'nature' }] },
+  fleshwarden: { n: 'Undercroft Warden', model: 'brute', scale: 1.25, look: { weapon: 'cleaver' }, hp: 42, dmg: 4.2, xp: 30, speed: 5, ab: [{ n: 'Haymaker', k: 'buster', every: 9, first: 5, cast: 1.6, c: 1.9 }, { n: 'Wide Chop', k: 'cone', every: 11, first: 2.5, cast: 2, r: 8.5, c: 1.5 }] },
+  hookwarden: { n: 'Hook Warden', model: 'brute', scale: 1.2, look: { weapon: 'hook', skin: 0x9a8478, skin2: 0x7c8a72, skin3: 0xa87068, cloth: 0x4a2a22 }, hp: 38, dmg: 3.9, xp: 30, speed: 5, ab: [{ n: 'Hook and Drag', k: 'charge', every: 12, first: 3, cast: 1.8, c: 1.1, r: 3.6 }, { n: 'Gut Hook', k: 'buster', every: 10, first: 7, cast: 1.5, c: 1.9 }] },
+  bloatwarden: { n: 'Bloated Warden', model: 'brute', scale: 1.3, look: { weapon: 'maul', bloat: true, skin: 0x8c9a5c, skin2: 0x74845a, skin3: 0xb0a070, cloth: 0x34301e }, hp: 46, dmg: 3.9, xp: 32, speed: 4.4, ab: [{ n: 'Belly Flop', k: 'ring', every: 12, first: 4, cast: 2.4, r: 7, c: 1.5 }, { n: 'Leaking Bile', k: 'circle', every: 10, first: 7, cast: 2, r: 3.4, c: 0.8, pool: 7, s: 'nature' }] },
   // The Undercroft: slimes. `split` names what a slime breaks into when it is killed
   sludge: { n: 'Sludge', model: 'ooze', scale: 0.95, col: [0x5f7a1e, 0xd8f070], hp: 7.5, dmg: 0.6, xp: 5, speed: 5.4, split: { to: 'sludgeling', n: 3 }, ab: [] },
   sludgeling: { n: 'Sludgeling', model: 'ooze', scale: 0.48, small: true, col: [0x7a9a26, 0xe4ff80], hp: 2.2, dmg: 0.2, xp: 1.4, speed: 6.4, ab: [] },
@@ -97,32 +97,3 @@ export const FOES = {
       { n: 'Raise the Dead', k: 'summon', once: true, at: 0.85, cast: 1.4, add: 'skeletonAdd', count: 3, yell: 'p85' }, { n: 'Raise the Unburied', k: 'summon', once: true, at: 0.6, cast: 2, add: 'unburiedAdd', count: 1, yell: 'p60' }, { n: 'Raise the Dead', k: 'summon', once: true, at: 0.35, cast: 1.4, add: 'skeletonAdd', count: 4, yell: 'p35' }, { n: 'Mantle of the Dead', k: 'buff', once: true, at: 0.25, cast: 1.2, mods: { dmg: 0.15, haste: 0.2 }, yell: 'p25' }] },
 };
 for (const id in FOES) { const f = FOES[id]; if (f.base) FOES[id] = { ...FOES[f.base], ...f }; FOES[id].id = id; }
-
-// ------------------------------------------------------------------- loot
-export const SLOTS = { weapon: 'Weapon', head: 'Head', chest: 'Chest', hands: 'Hands', legs: 'Legs', trinket: 'Trinket' };
-const W = { warrior: ['Greatsword', 'axe'], priest: ['Stave', 'star'], paladin: ['Warhammer', 'hammer'], mage: ['Staff', 'orb'], ranger: ['Longbow', 'arrow'], druid: ['Totem', 'tree'] };
-const PIECE = { cloth: { head: 'Hood', chest: 'Robes', hands: 'Wraps', legs: 'Leggings' }, leather: { head: 'Mask', chest: 'Jerkin', hands: 'Grips', legs: 'Breeches' }, plate: { head: 'Greathelm', chest: 'Breastplate', hands: 'Gauntlets', legs: 'Legplates' } };
-const DROPS = {
-  rusk: { slots: ['hands', 'legs'], name: 'Gatewarden\'s' }, gristle: { slots: ['trinket', 'legs'], name: 'Bile-Stained', trinket: 'Undissolved Signet' },
-  brannoc: { slots: ['chest', 'weapon'], name: 'Kennelmaster\'s' }, ysolde: { slots: ['head', 'trinket'], name: 'Mourner\'s', trinket: 'Vial of Cold Tears' }, malreth: { slots: ['weapon', 'chest', 'trinket'], name: 'Hollow King\'s', trinket: 'Shard of the Empty Crown' },
-  mudgett: { slots: ['hands', 'weapon'], name: 'Nightsoil' }, grole: { slots: ['chest', 'hands'], name: 'Charnel' }, curdle: { slots: ['legs', 'trinket'], name: 'Tallow-Slick', trinket: 'Something From the Vats' },
-  harrow: { slots: ['head', 'weapon'], name: 'Head Warden\'s' }, vael: { slots: ['weapon', 'legs', 'trinket'], name: 'Sexton\'s', trinket: 'Ledger of the Kept' },
-};
-/** Item quality: `k` scales stats, `extra` is how many of critical chance and haste it can carry. */
-export const QUALITY = { common: { n: 'Common', col: '#efe6d4', k: 1, extra: 0 }, uncommon: { n: 'Uncommon', col: '#6fd04a', k: 1.2, extra: 1 }, rare: { n: 'Rare', col: '#5a9cf0', k: 1.45, extra: 1 }, epic: { n: 'Epic', col: '#b67ae8', k: 1.75, extra: 2 } };
-/** Pick a quality from a table of weights such as { uncommon: 0.94, rare: 0.06 }. */
-export function rollQuality(table, rand) { let r = rand() * Object.values(table).reduce((a, b) => a + b, 0), last; for (const q in table) { last = q; if ((r -= table[q]) <= 0) break; } return last; }
-export const SLOT_W = { weapon: 2.2, head: 1, chest: 1.4, hands: 1, legs: 1, trinket: 1 };
-/** Stats of an average common item of weight 1. Companions' gear uses the same yardstick. */
-export const itemPower = lvl => 0.7 + 0.2 * lvl, itemHp = lvl => 5 + 2.4 * lvl;
-export function lootFor(boss, cls, armor, role, rand, lvl = 1, table = { common: 1 }) {
-  const d = DROPS[boss]; if (!d) return [];
-  return d.slots.map((slot, i) => {
-    const q = rollQuality(table, rand), Q = QUALITY[q], tough = role === 'tank' && i === 0 || rand() < 0.35, b = SLOT_W[slot] * Q.k;
-    const it = { slot, boss, q, lvl, ic: slot === 'weapon' ? W[cls][1] : { head: 'skull', chest: 'shield', hands: 'fist', legs: 'boot', trinket: 'star' }[slot], power: Math.max(1, Math.round(itemPower(lvl) * b * (tough ? 0.7 : 1.15))), hp: Math.round(itemHp(lvl) * b * (tough ? 1.6 : 0.8)), crit: 0, haste: 0 };
-    const pick = rand() < 0.5 ? ['crit', 'haste'] : ['haste', 'crit']; for (let k = 0; k < Q.extra; k++) it[pick[k]] = Math.round(12 * b) / 1000;
-    it.n = `${slot === 'trinket' ? d.trinket : `${d.name} ${slot === 'weapon' ? W[cls][0] : PIECE[armor][slot]}`} ${tough ? 'of Endurance' : 'of Force'}`;
-    it.kind = slot === 'weapon' ? W[cls][0] : slot === 'trinket' ? 'Trinket' : armor[0].toUpperCase() + armor.slice(1);
-    return it;
-  });
-}

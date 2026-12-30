@@ -46,7 +46,7 @@ function clearViews() { $('fade').classList.remove('on'); for (const v of views.
 function begin(s) {
   initAudio(); clearViews(); if (preview) scene.remove(preview.root); preview = null; vista = false; $('create').hidden = true; sim = s; started = true; autorun = false; cam.yaw = Math.PI; cam.pitch = 0.2; cam.dist = 9; for (const k in keys) keys[k] = false; stick.x = stick.z = 0;
   sim.resolveSoft = (u, a) => { let t = u.target; if (t?.side === 'party') t = t.target; return t?.side === 'foe' && t.alive ? t : null; }; sim.on(onEvent);
-  ui = new UI(sim, { press, interact, pull, restart() { save(); ui.close(); title(); }, travel() { save(); const h = heroOf(sim.save()); ui.close(); choose(h); }, respec() { for (const [u, v] of views) if (u.side === 'party') { scene.remove(v.root); views.delete(u); } ui.party(); ui.bar(); }, settings: () => ({ ...opt }), setting(k) { opt[k] = !opt[k]; store.set(OPT, opt); if (k === 'sound') setSound(opt.sound); if (k === 'shadows') { renderer.shadowMap.enabled = opt.shadows; scene.traverse(o => { if (o.material) o.material.needsUpdate = true; }); } } });
+  ui = new UI(sim, { press, interact, pull, restart() { save(); ui.close(); title(); }, travel() { save(); const h = heroOf(sim.save()); ui.close(); choose(h); }, respec() { redress(); ui.party(); ui.bar(); }, settings: () => ({ ...opt }), setting(k) { opt[k] = !opt[k]; store.set(OPT, opt); if (k === 'sound') setSound(opt.sound); if (k === 'shadows') { renderer.shadowMap.enabled = opt.shadows; scene.traverse(o => { if (o.material) o.material.needsUpdate = true; }); } } });
   if (!sim.kills) { setTimeout(() => ui?.toast(MAP.intro, 'warn'), 2800); if (sim.pointsLeft() > 0) setTimeout(() => ui?.toast(coarse ? 'You have talent points to spend. Tap Talents.' : 'You have talent points to spend. Press N.', 'good'), 6500); }
 }
 function press(id) { if (!sim || !sim.player.alive) return; const a = A[id], t = a.tgt === 'friend' && ui.hover ? ui.hover : sim.player.target, why = sim.press(id, t); if (why && why !== 'Not ready yet' && why !== 'Already casting') ui.toast(why, 'err'); }
@@ -63,11 +63,15 @@ function onEvent(e) {
     case 'caststart': if (e.foe) { if (e.u.boss && (e.a.k === 'raid' || e.a.k === 'ring' || e.a.k === 'cone')) sfx('warn', at(e.u)); } else sfx('cast', at(e.u, e.u === p ? 1 : 0.3)); break;
     case 'castdone': { const v = V(e.u); if (v) v.swing = 1; break; }
     case 'zone': fx.addZone(e.z); break; case 'zonegone': fx.dropZone(e.z); break; case 'shake': shakeV = Math.max(shakeV, e.v); break; case 'kick': sfx('kick', at(e.t)); break; case 'pull': sfx('roar'); break;
-    case 'death': sfx('die', at(e.t)); break; case 'level': sfx('level'); fx.play({ kind: 'beam', x: p.x, z: p.z, c: 0xffe08a }); fx.play({ kind: 'nova', x: p.x, z: p.z, r: 6, c: 0xffe08a }); break;
+    case 'death': sfx('die', at(e.t)); break; case 'level': redress(); sfx('level'); fx.play({ kind: 'beam', x: p.x, z: p.z, c: 0xffe08a }); fx.play({ kind: 'nova', x: p.x, z: p.z, r: 6, c: 0xffe08a }); break;
     case 'door': sfx('door'); break; case 'rumble': sfx('door'); break; case 'collapse': sfx('boom', 1); sfx('door'); fx.play({ kind: 'burst', x: e.x, z: e.z, r: 6, s: 'phys' }); break; case 'won': sfx('win'); break; case 'gone': { const v = V(e.u); if (v) { scene.remove(v.root); views.delete(e.u); } break; } case 'blink': case 'teleport': for (const [u, v] of views) if (e.type === 'teleport' ? u.side === 'party' : u === e.u) v.snap = true; if (e.type === 'teleport') { if (sim.fall) cam.pitch = 0.2; cam.yaw = p.dir; cam.snap = true; } break;
+    case 'gear': redress(); break; case 'loot': if (!e.t.boss) lootT = 1.4; break;
     case 'boss': setTimeout(() => ui?.nextLoot(), 1900); break; case 'save': save(); break;
   }
 }
+/** Rebuild the party's models after a change of clothes. */
+function redress() { for (const [u, v] of views) if (u.side === 'party') { scene.remove(v.root); v.root.traverse(o => o.geometry?.dispose()); views.delete(u); } }
+let lootT = 0;
 function save() { if (sim && started) store.set(KEY, sim.save()); }
 setInterval(save, 15000); addEventListener('pagehide', save);
 
@@ -122,7 +126,7 @@ function step(dt) {
   time += dt; world.step(dt, time, sim);
   if (!sim && vista) { const [a, b] = MAP.vista, k = Math.sin(time * 0.12) * 3; camera.position.set(a[0] + k, a[1] + Math.sin(time * 0.17) * 0.6, a[2]); camera.lookAt(...b); sky.step(dt, time, { x: a[0], y: a[1] - 6, z: a[2] - 22 }, { id: 'road', indoor: false }, camera); fx.step(dt, time, { shots: [] }, () => null); renderer.render(scene, camera); return; }
   if (!sim) { if (preview) { pose(preview, dt, 0, false, true); preview.root.position.y = groundY(1.2, 154); } const w = innerWidth < 861, a = Math.sin(time * 0.16) * 0.12; camera.position.set(w ? 1.2 + a : 0.9 + a * 2, w ? 1.6 : 1.75, w ? 160.4 : 159.1); camera.lookAt(w ? 1.2 : 1.2, w ? -0.1 : 1.5, 154); sky.step(dt, time, { x: 1, y: 0, z: 154 }, { id: 'road', indoor: false }, camera); fx.step(dt, time, { shots: [] }, () => null); renderer.render(scene, camera); return; }
-  control(dt); if (!ui.open || sim.combat) sim.step(dt); const p = sim.player;
+  control(dt); if (!ui.open || sim.combat) sim.step(dt); if (sim.loot.length && !sim.loot[0].boss && !sim.combat && !sim.fall && !ui.open && (lootT -= dt) <= 0) ui.nextLoot(); const p = sim.player;
   if (jumpV || jump > 0) { jump += jumpV * dt; jumpV -= 16 * dt; if (jump <= 0) { jump = 0; jumpV = 0; } }
   for (const u of sim.units) {
     const near = dist(u, p) < 72; let v = views.get(u); if (!v) { if (!near) continue; v = buildUnit(u); v.snap = true; views.set(u, v); scene.add(v.root); } v.root.visible = near; if (!near) { v.snap = true; continue; }

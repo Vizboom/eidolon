@@ -15,7 +15,7 @@ No dungeon starts at the front door. You begin on the road below the castle and 
 
 **The Undercroft** starts at the same garden gates and follows that path down to the drains under the castle. It holds two kinds of enemy: wardens, stitched together from several people, who stand alone and hit hard; and slimes, which break into smaller, weaker slimes when killed (`split` in `src/foes.js`). The last boss is the king's necromancer, who raises the dead as you fight him.
 
-Your hero keeps level, talents and gear between dungeons, and enemies match your level. One clear of each takes a hero from 1 to 15.
+Your hero keeps level, talents and gear between dungeons, and enemies match your level. Loot is never certain: a boss usually leaves something, a warden sometimes does, anyone else rarely. There is no fixed list of items. Each one is rolled from a seed that decides its shape, materials, colours, ornaments, name and stats, and your hero wears exactly what the picture shows. One clear of each takes a hero from 1 to 15.
 
 ## Level road
 
@@ -68,7 +68,10 @@ On touch screens there is a movement stick, drag to look, and tap to target.
 | `src/maps.js` | The dungeons: layout, enemies, doors, quest text, level brackets |
 | `src/world.js` | Heights, collision, pathfinding for whichever dungeon is loaded |
 | `src/classes.js` | Abilities, talent trees, companion rotations |
-| `src/foes.js` | Enemies, boss mechanics, item quality, loot |
+| `src/foes.js` | Enemies and boss mechanics |
+| `src/gear.js` | Loot chances (`CHANCE`), item rolls, names and looks |
+| `src/armory.js` | Models and pictures for worn gear |
+| `src/shapes.js` | Shared low-poly building blocks |
 | `src/sim.js` | Combat, threat, auras, levelling, saves |
 | `src/ai.js` | Companion, pet and enemy behaviour |
 | `src/scene.js`, `src/models.js`, `src/fx.js` | Rendering |

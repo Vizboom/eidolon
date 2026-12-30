@@ -10,12 +10,12 @@ import { DOORS, dist, findPath } from '../src/world.js';
 const DT = 1 / 20, V = process.env.VERBOSE;
 const worth = it => (it ? it.power * 8 + it.hp : 0);
 export function play({ cls, spec, map, hero = null, diff = 'normal', seed = 7, route = 'gate' }) {
-  const S = new Sim({ cls, spec, diff, seed, map, hero }), M = S.map; S.auto = true; const p = S.player, log = [], from = S.level; let wipes = 0, bad = '';
+  const S = new Sim({ cls, spec, diff, seed, map, hero }), M = S.map; S.auto = true; const p = S.player, log = [], from = S.level; let wipes = 0, bad = '', drops = 0;
   const learn = () => { p.talents = autoTalents(cls, spec, S.level, p.talents); S.refresh(p); }; learn();
-  S.on(e => { if (e.type === 'level') learn(); if (e.type === 'boss') { const l = S.loot.pop(); if (l) { const best = l.items.sort((a, b) => (worth(b) - worth(p.gear[b.slot])) - (worth(a) - worth(p.gear[a.slot])))[0]; if (worth(best) > worth(p.gear[best.slot])) S.equip(best); } } });
+  S.on(e => { if (e.type === 'level') learn(); if (e.type === 'loot') { drops += e.items.length; S.loot.length = 0; for (const it of e.items) if (worth(it) > worth(p.gear[it.slot])) S.equip(it); } });
   const run = (goal, done, max) => { let t = 0; while (!done() && t < max) { S.step(DT); t += DT; if (!isFinite(p.x + p.hp + p.res)) { bad = 'NaN'; return false; } if (S.wiped) { wipes++; S.releaseSpirit(); if (wipes > 6) return false; } if (!S.combat && p.alive && S.party.every(u => u.alive && u.hp > u.max * 0.8)) goal(); } return done(); };
   const walk = (x, z, r = 2.5) => run(() => moveTo(S, p, { x, z }, DT, r - 0.5), () => p.alive && !S.combat && Math.hypot(p.x - x, p.z - z) < r, 400);
-  const end = (ok, why) => ({ ok, why, log, wipes, from, level: S.level, time: Math.round(S.time / 60), hero: heroOf(JSON.parse(JSON.stringify(S.save()))) });
+  const end = (ok, why) => ({ ok, why, log, wipes, drops, from, level: S.level, time: Math.round(S.time / 60), hero: heroOf(JSON.parse(JSON.stringify(S.save()))) });
   const left = M.packs.map((k, i) => i).filter(i => !M.packs[i].way || M.packs[i].way === route); let gone = route !== 'gate';
   while (left.length) {
     // Head for the open packs in listed order; on the hidden route, whichever is nearest on foot.
@@ -45,7 +45,7 @@ for (const cls in CLASSES) for (const spec in CLASSES[cls].specs) {
   if (c && (c !== cls || (s && s !== spec))) continue;
   for (const routes of [['gate', 'alt'], ['alt', 'gate']]) {
     let hero = null;
-    for (const [i, map] of Object.keys(MAPS).entries()) { const route = routes[i]; if (!unlocked(map, hero?.clears)) { fail++; console.log(`FAIL ${map} is still locked`); break; } const r = play({ cls, spec, map, hero, diff, route }); hero = r.hero; if (!r.ok) fail++; console.log(`${r.ok ? 'ok  ' : 'FAIL'} ${cls}/${spec} ${diff} ${map}/${route} L${r.from}-${r.level} ${r.time}min wipes ${r.wipes} ${r.why || ''}\n     ${r.log.join(V ? '\n     ' : ' | ')}`); if (!r.ok) break; }
+    for (const [i, map] of Object.keys(MAPS).entries()) { const route = routes[i]; if (!unlocked(map, hero?.clears)) { fail++; console.log(`FAIL ${map} is still locked`); break; } const r = play({ cls, spec, map, hero, diff, route }); hero = r.hero; if (!r.ok) fail++; console.log(`${r.ok ? 'ok  ' : 'FAIL'} ${cls}/${spec} ${diff} ${map}/${route} L${r.from}-${r.level} ${r.time}min wipes ${r.wipes} drops ${r.drops} ${r.why || ''}\n     ${r.log.join(V ? '\n     ' : ' | ')}`); if (!r.ok) break; }
   }
 }
 process.exit(fail ? 1 : 0);

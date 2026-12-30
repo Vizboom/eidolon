@@ -1,18 +1,19 @@
 // The game simulation: units, combat, auras, threat, zones, progression.
 // No rendering and no DOM, so tests can play the whole dungeon in Node.
 import { A, CLASSES, RES, START_LEVEL, MAX_LEVEL, LEARN_AT, autoTalents, pointsAt, xpNeed } from './classes.js';
-import { FOES, SLOT_W, itemHp, itemPower, lootFor } from './foes.js';
+import { FOES } from './foes.js';
+import { SLOT_W, companionWear, itemHp, itemPower, lootFor, mendItem } from './gear.js';
 import { MAPS, bracketOf } from './maps.js';
 import { DOORS, MAP, PITS, SHRINES, loadMap, clamp, dist, groundY, los, moveBy, nearestFree, clearLine, rebuildWalk, rng, zoneAt } from './world.js';
 import { thinkAlly, thinkFoe, thinkPet } from './ai.js';
 
 export const RUN = 7, GCD = 1.3;
 export const DIFF = {
-  story: { n: 'Story', hp: 0.72, dmg: 0.6, d: 'For the walk and the view. Fights forgive mistakes.' },
+  story: { n: 'Story', hp: 0.72, dmg: 0.65, d: 'For the walk and the view. Fights forgive mistakes.' },
   normal: { n: 'Normal', hp: 1, dmg: 1, d: 'The intended run. Interrupt, and step out of the marked ground.' },
   heroic: { n: 'Heroic', later: true, hp: 1.3, dmg: 1.6, d: 'Ignore a mechanic and someone dies.' },
 };
-const FOE_HP = 50, FOE_DMG = 58;
+const FOE_HP = 50, FOE_DMG = 88;
 /** Enemies go easy on heroes who have not learned their whole kit yet. */
 const ease = lvl => 0.7 + 0.3 * Math.min(1, (lvl - 1) / 10);
 const GEAR_W = Object.values(SLOT_W).reduce((a, b) => a + b, 0);
@@ -31,7 +32,7 @@ export class Sim {
     for (const d of Object.values(DOORS)) d.open = false;
     this.level = own?.level ?? START_LEVEL; this.xp = own?.xp ?? 0; this.clears = { ...own?.clears };
     const p = this.player = this.mkAlly(cls, spec, name, true);
-    p.gear = { ...own?.gear }; p.talents = { ...own?.talents };
+    for (const k in own?.gear) p.gear[k] = mendItem(own.gear[k], cls, CLASSES[cls].armor); p.wear = p.gear; if (save?.loot) this.loot = save.loot; p.talents = { ...own?.talents };
     if (save) { this.flags = save.flags || {}; this.bossDown = save.bossDown || {}; this.packsDown = save.packsDown || {}; this.shrine = save.shrine || 0; this.time = save.time || 0; this.deaths = save.deaths || 0; this.kills = save.kills || 0; this.won = !!save.won; for (const id in DOORS) DOORS[id].open = !!this.flags[id]; }
     PITS.length = 0; if (this.flags.fell) PITS.push(this.map.fall.hole); rebuildWalk();
     this.formParty(save?.party);
@@ -109,7 +110,7 @@ export class Sim {
     const add = (o, k = 1) => { for (const x in o) m[x] = (m[x] || 0) + o[x] * k; };
     for (const sid in CLASSES[own.cls].specs) for (const n of CLASSES[own.cls].specs[sid].tree) if (n.mods && own.talents[n.id]) add(n.mods, own.talents[n.id]);
     let gp = 0, gh = 0; for (const s in own.gear) { const g = own.gear[s]; gp += g.power; gh += g.hp; add({ crit: g.crit, haste: g.haste }); }
-    if (!own.isPlayer) { const k = GEAR_W * 0.8 * Math.min(1, L / 7); gp = Math.round(itemPower(this.level) * k); gh = Math.round(itemHp(this.level) * k); }
+    if (!own.isPlayer) { if (u === own) u.wear = companionWear(u.cls, CLASSES[u.cls].armor, `${u.name}|${this.map.id}|${this.clears[this.map.id] || 0}`, this.level); const k = GEAR_W * 0.8 * Math.min(1, L / 7); gp = Math.round(itemPower(this.level) * k); gh = Math.round(itemHp(this.level) * k); }
     u.m = u.owner ? { dmg: own.m.petDmg || 0, hp: own.m.petHp || 0 } : m;
     u.power = 40 + 4 * L + gp;
     u.max = Math.round(((700 + 60 * L) * u.sp.hp + gh * (u.owner ? 0.7 : 1)) * (1 + (u.m.hp || 0))); u.hp = Math.min(u.max, Math.max(u.alive ? 1 : 0, Math.round(u.max * fr)));
@@ -198,17 +199,25 @@ export class Sim {
     for (const p of this.party) if (p.target === t) p.lastTarget = t;
     this.kills++; for (const z of this.zones) if (z.src === t) z.dead = true;
     if (t.def.split && !o.clean) this.split(t, by);
+    this.dropLoot(t);
     if (t.def.xp) this.gainXp(t.def.xp * (1 + 0.1 * (t.lvl - 1)));
     if (t.boss) {
       const id = t.def.id; this.bossDown[id] = Math.round(this.time); if (t.def.yell?.die) this.yell(t, t.def.yell.die);
       for (const f of this.foes) if (f.def.add && f.alive && f.boss === false && f.owner2 === t) this.kill(f, by, { clean: true });
-      const M = this.map, items = lootFor(id, this.player.cls, CLASSES[this.player.cls].armor, this.player.role, this.rand, t.lvl, bracketOf(M).quality); if (items.length) this.loot.push({ boss: t.name, items });
+      const M = this.map;
       if (id === M.gate.key && !this.flags[M.gate.door]) { this.flags.key = true; this.say(`You take the ${M.gate.keyName}.`, 'good'); }
       if (Object.keys(M.seal.needs).every(k => this.bossDown[k]) && !DOORS[M.seal.door].open) { this.openDoor(M.seal.door); this.say(M.seal.open, 'good'); }
       for (const u of this.party) { this.refresh(u); if (u.pet) this.refresh(u.pet); }
       this.emit('boss', { id, t }); if (t.def.final) { this.won = true; this.clears[M.id] = (this.clears[M.id] || 0) + 1; this.wonAt = this.time; this.emit('won'); }
     } else if (t.pack !== undefined && !this.foes.some(f => f.pack === t.pack && f.alive)) this.packsDown[t.pack] = 1;
     this.emit('save');
+  }
+  /** Drops are never certain. Anything found waits in `loot` until the player has decided about it. */
+  dropLoot(t) {
+    const p = this.player, items = lootFor(t.def, { cls: p.cls, armor: CLASSES[p.cls].armor, role: p.role, rand: this.rand, lvl: t.lvl, table: bracketOf(this.map).quality });
+    if (t.boss && !items.length) this.say(`${t.name} carried nothing worth taking.`, 'info');
+    if (!items.length) return; const last = this.loot.at(-1);
+    if (!t.boss && last && !last.boss) last.items.push(...items); else this.loot.push({ boss: t.boss, from: t.name, items }); this.emit('loot', { t, items });
   }
   yell(u, text) { this.emit('yell', { u, text }); }
   gainXp(v) {
@@ -441,6 +450,6 @@ export class Sim {
   respec(spec) { const p = this.player; p.talents = {}; const roleWas = p.role; if (spec !== p.spec) this.setSpec(p, spec); this.refresh(p); if (p.role !== roleWas) this.formParty(); this.place(p.x, p.z, p.dir); this.emit('talents'); this.emit('save'); }
   equip(it) { this.player.gear[it.slot] = it; this.refresh(this.player); if (this.player.pet) this.refresh(this.player.pet); this.emit('gear'); this.emit('save'); }
   pointsLeft() { return pointsAt(this.level) - Object.values(this.player.talents).reduce((a, b) => a + b, 0); }
-  save() { const p = this.player; return { v: 2, map: this.map.id, rev: this.map.rev || 1, clears: this.clears, cls: p.cls, spec: p.spec, name: p.name, diff: this.diff, level: this.level, xp: this.xp, gear: p.gear, talents: p.talents, flags: this.flags, bossDown: this.bossDown, packsDown: this.packsDown, shrine: this.shrine, time: this.time, deaths: this.deaths, kills: this.kills, won: this.won, party: this.party.slice(1).map(u => [u.cls, u.spec, u.name]) }; }
+  save() { const p = this.player; return { v: 2, map: this.map.id, rev: this.map.rev || 1, clears: this.clears, cls: p.cls, spec: p.spec, name: p.name, diff: this.diff, level: this.level, xp: this.xp, gear: p.gear, talents: p.talents, flags: this.flags, bossDown: this.bossDown, packsDown: this.packsDown, shrine: this.shrine, time: this.time, deaths: this.deaths, kills: this.kills, won: this.won, loot: this.loot, party: this.party.slice(1).map(u => [u.cls, u.spec, u.name]) }; }
 }
 export { ang, clearLine, groundY };
