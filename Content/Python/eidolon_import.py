@@ -100,11 +100,21 @@ def run():
     surface.set_editor_property('compression_settings', packing.TC_MASKS)
     for texture in (normal, surface):
         unreal.EditorAssetLibrary.save_loaded_asset(texture)
-    bring('Warrior.fbx', fbx(True))
+    # Unreal puts the skeleton in a file of its own, and saving the mesh does not save it.
+    skeleton = bring('Warrior.fbx', fbx(True)).get_editor_property('skeleton')
+    if not skeleton:
+        raise RuntimeError('Unreal imported the warrior without a skeleton')
+    unreal.EditorAssetLibrary.save_loaded_asset(skeleton, False)
     bring('IronSword.fbx', fbx(False))
     material('M_Warrior', skin(colour, normal, surface))
     material('M_Iron', plain((.23, .235, .245), 1.0, .48))
     material('M_Leather', plain((.055, .033, .021), 0.0, .8))
+
+    folder = os.path.join(os.path.dirname(ART), 'Content', 'Eidolon', 'Warrior')
+    lost = [name for name in ('Warrior', 'Warrior_Skeleton', 'IronSword', 'WarriorColour', 'WarriorNormal', 'WarriorSurface', 'M_Warrior', 'M_Iron', 'M_Leather')
+            if not os.path.exists(os.path.join(folder, name + '.uasset'))]
+    if lost:
+        raise RuntimeError('These were imported but not saved: ' + ', '.join(lost))
 
 
 try:

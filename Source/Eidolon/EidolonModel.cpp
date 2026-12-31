@@ -31,6 +31,11 @@ UEidolonModel* UEidolonModel::Dress(AActor* Wearer, USceneComponent* Body, UScen
 	const FString Folder = FString(TEXT("/Game/Eidolon")) / Name;
 	USkeletalMesh* Mesh = FindAsset<USkeletalMesh>(Folder, Name);
 	if (!Mesh) return nullptr;
+	if (!Mesh->GetSkeleton()) // Unreal stops dead if it is asked to show one of these
+	{
+		UE_LOG(LogTemp, Error, TEXT("Eidolon: %s was imported without its skeleton. Run the updater again."), *Name);
+		return nullptr;
+	}
 
 	UEidolonModel* Model = NewObject<UEidolonModel>(Wearer);
 	Model->SetSkeletalMesh(Mesh);
@@ -75,12 +80,14 @@ bool UEidolonModel::Measure()
 	}
 	TArray<FVector> At;
 	BindTurn.Reset();
+	BindScale.Reset();
 	for (int32 i = 0; i < Eidolon::BoneCount; ++i)
 	{
 		const int32 Index = Bones.FindBoneIndex(FName(Eidolon::BoneNames[i]));
 		if (Index == INDEX_NONE) return false;
 		At.Add(Whole[Index].GetLocation());
 		BindTurn.Add(Whole[Index].GetRotation());
+		BindScale.Add(Whole[Index].GetScale3D());
 	}
 	// Work out the axes and scale from the skeleton itself, so it does not matter how the importer turned it.
 	const Eidolon::Vec* Bind = Eidolon::WarriorRig.At;
@@ -103,7 +110,7 @@ void UEidolonModel::Pose(const Eidolon::BodyPose& Now, bool bBothHands)
 		const Eidolon::Quat& Q = Rig.Turn[i];
 		const FVector Axis = (Left * Q.X + Up * Q.Y + Ahead * Q.Z) * Mirror;
 		const FQuat Turn(Axis.X, Axis.Y, Axis.Z, Q.W);
-		SetBoneTransformByName(FName(Eidolon::BoneNames[i]), FTransform(Turn * BindTurn[i], Origin + ToModel(Rig.At[i])), EBoneSpaces::ComponentSpace);
+		SetBoneTransformByName(FName(Eidolon::BoneNames[i]), FTransform(Turn * BindTurn[i], Origin + ToModel(Rig.At[i]), BindScale[i]), EBoneSpaces::ComponentSpace);
 	}
 	RefreshBoneTransforms(nullptr);
 

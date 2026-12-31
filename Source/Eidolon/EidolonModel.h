@@ -28,4 +28,5 @@ private:
 	FVector Left = FVector::ZeroVector, Up = FVector::ZeroVector, Ahead = FVector::ZeroVector, Origin = FVector::ZeroVector;
 	float Unit = 100.f, Mirror = 1.f;
 	TArray<FQuat> BindTurn;
+	TArray<FVector> BindScale;
 };
