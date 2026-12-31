@@ -263,7 +263,7 @@ def clouds(made):
 
 
 def water(made):
-    """Dark, glossy, with two sets of ripples crossing."""
+    """Glossy, coloured as the mesh is painted, with two sets of ripples crossing."""
     prop = unreal.MaterialProperty
     ripples = []
     for tiling, speed_x, speed_y in ((3.0, .012, .02), (5.0, -.018, .007)):
@@ -273,7 +273,8 @@ def water(made):
         wire(flow, ripple, 'UVs')
         ripples.append((ripple, 'RGB'))
     output(mix(made, rgb(made, 0, 0, 1), join(made, 'Add', *ripples), value(made, .18)), prop.MP_NORMAL)
-    output(rgb(made, .012, .045, .05), prop.MP_BASE_COLOR)
+    paint = node(made, 'VertexColor')  # its root was stored
+    output(join(made, 'Multiply', paint, paint), prop.MP_BASE_COLOR)
     output(value(made, .04), prop.MP_ROUGHNESS)
 
 
@@ -309,7 +310,7 @@ def castle_look(slot, colour=None, normal=None, surface=None, wind=False):
             made.set_editor_property('two_sided', True)
         if slot == 'Leaf':
             made.set_editor_property('used_with_instanced_static_meshes', True)
-        if slot in ('Timber', 'Stuff'):
+        if slot in ('Timber', 'Stuff', 'Rock'):
             made.set_editor_property('used_with_instanced_static_meshes', True)
         if wind:
             made.set_editor_property('used_with_instanced_static_meshes', True)
@@ -380,13 +381,13 @@ def castle():
             unreal.EditorAssetLibrary.save_loaded_asset(texture)
         looks[slot] = colour, normal, surface
     for slot, (colour, normal, surface) in looks.items():
-        material('M_' + slot, castle_look(slot, colour, normal, surface), 2 if slot in ('Slab', 'Filth', 'Muck') else 1)
+        material('M_' + slot, castle_look(slot, colour, normal, surface), 2 if slot in ('Slab', 'Filth', 'Muck', 'Rock') else 1)
         if slot in ('Leaf', 'Stuff'):  # the same again for plants, which move
             material('M_' + slot + 'Wind', castle_look(slot, colour, normal, surface, True))
             wanted.append('M_' + slot + 'Wind')
         wanted += [slot + 'Colour', slot + 'Normal', slot + 'Surface', 'M_' + slot]
     for slot in ('Glow', 'Water'):
-        material('M_' + slot, castle_look(slot), 2)
+        material('M_' + slot, castle_look(slot), 3)
         wanted.append('M_' + slot)
     for piece in [one for one in files if one.endswith('.fbx')]:
         bring(piece, fbx(False, True))

@@ -1,4 +1,4 @@
-// Builds both dungeons from the browser game's layout, with finer shapes and more stonework, and writes their geometry for castle.py.
+// Builds both dungeons from the browser game's layout, with the models in Art/Tools/models standing in for its simple shapes, and writes their geometry for castle.py.
 // node Art/Tools/castle.mjs <folder to write to>      Needs Playwright and Chromium.
 import { createRequire } from 'module';
 import fs from 'fs';
@@ -91,43 +91,83 @@ const more = `
         for (let i = 0; i < 28; i++) { const a = s * (4.8 + i); if (Math.abs(a) > 32) break; B('slab', a - 0.2, 22.2, 24, a + 0.2, 22.9, 24.5, k); } B('slab', Math.min(s * 4.4, s * 33.4), 22.85, 23.9, Math.max(s * 4.4, s * 33.4), 23.12, 24.62, k);
         for (const a of [12, 16.5, 21, 25.5]) { B('slab', s * a - 0.45, 15.8, 23.98, s * a + 0.45, 18, 24.12, k); P(box, 0x0c0b0a, [s * a, 16.9, 24.1], [0.16, 1.7, 0.1]); P(box, 0x0c0b0a, [s * a, 17.1, 24.1], [0.55, 0.16, 0.1]); }
         for (let z = -34; z > -78; z -= 7) { if (z === -55) continue; B('wall', Math.min(s * 17, x), 12, z - 0.8, Math.max(s * 17, x), 27, z + 0.8, k); B('slab', Math.min(s * 17, s * 18), 27, z - 0.8, Math.max(s * 17, s * 18), 29.4, z + 0.8, k); B('slab', Math.min(s * 17, s * 17.5), 32.4, z - 3.6, Math.max(s * 17, s * 17.5), 33, z + 3.4, k); }
-        for (const a of [-27.5, -22, -16.2, -11, -5, 5, 11, 16.2, 22, 27.5]) if (Math.sign(a) === s) { B('wall', a - 0.6, 14, -28.02, a + 0.6, 25, -27.2, k); B('slab', a - 0.7, 25, -28.02, a + 0.7, 25.35, -27.05, k); } }
+        }
       B('slab', -33, 19.6, -28.02, -5, 19.9, -27.75, k); B('slab', 5, 19.6, -28.02, 33, 19.9, -27.75, k); B('slab', -33.3, 26.7, -28.05, 33.3, 27.05, -27.5, k);
-      // the gate and the hall door: an arch over each, with a keystone and a shield
-      for (const [z, w, top, s] of [[24, 4, 20.5, 1], [-28, 3, 20.7, 1]]) { const N = 18, r = w + 0.05; for (let i = 0; i < N; i++) { const g = Math.PI * (i + 0.5) / N, x = Math.cos(g) * (r + 0.42), y = top - 1.7 + Math.sin(g) * 2.2; P(box, i % 2 ? 0xb8ae9c : 0xa29a8a, [x, y, z + 0.16], [0.85, 0.72, 0.62], [0, 0, g]); } for (const q of [-1, 1]) for (let i = 0; i < 7; i++) P(box, i % 2 ? 0xb8ae9c : 0xa29a8a, [q * (r + 0.42), top - 6.2 + i * 0.68, z + 0.14], [i % 2 ? 0.95 : 0.75, 0.64, 0.58]); P(box, 0xc8bea8, [0, top + 0.6, z + 0.3], [0.7, 1, 0.7]); P(gem, 0xb08a3c, [0, top + 0.6, z + 0.68], [0.5, 0.7, 0.2]); }
       { // the portcullis, drawn up
         for (let x = -3.6; x <= 3.7; x += 0.6) { P(box, 0x3c3a3c, [x, 21.2, 22], [0.13, 3.4, 0.13]); P(cone, 0x3c3a3c, [x, 19.35, 22], [0.17, 0.4, 0.17], [Math.PI, 0, 0]); } for (let y = 19.8; y < 22.8; y += 0.8) P(box, 0x3c3a3c, [0, y, 22], [7.8, 0.12, 0.1]); }
     }
-    // a flame on everything that burns
-    for (const t of TORCHES) { E(taper, 0xffb040, [t.x, t.y + 0.16, t.z], [0.15, 0.3, 0.15]); E(cone, 0xffe090, [t.x, t.y + 0.4, t.z], [0.11, 0.3, 0.11]); }
   }
   // ---- props`;
+
+/** Puts the models of Art/Tools/models where the browser game has its own simple shapes. */
+function remodel(swap, between) {
+  swap("import { bake, SHAPES, bodyMat } from './models.js';", "import { bake, SHAPES, bodyMat } from './models.js';\nimport * as KIT from '/src/castle/kit.js';\nimport * as ARCH from '/src/castle/arch.js';\nimport * as PL from '/src/castle/plants.js';\nimport { dress } from '/src/castle/props.js';");
+  between('  const crenel = ', '  const gable =', '  const crenel = ARCH.crenel, tower = ARCH.tower;\n');
+  // Hollowmoor's front, pictures, windows and hangings
+  between('  E(cyl, 0xffa040, [0, 31.5, -27.9]', '  const O = { hall:', '  ARCH.hallFront(); ARCH.outerGate();\n');
+  between('  for (const [x, z, y] of [[-13.8', "  wallZ('wall', -60, -38, 35.6", '  [[-13.8, -49, 19.4], [-13.8, -57.5, 19.4], [-13.8, -72.5, 19.4], [13.8, -47.5, 19.4], [13.8, -58.5, 19.4], [-17.8, -101, 22.5], [17.8, -101, 22.5], [-17.8, -116, 22.5], [17.8, -116, 22.5], [22.2, -46, 19.6], [22.2, -60, 19.6]].forEach(([x, z, y], i) => { const k = x < 0 || x === 22.2 ? 1 : -1; ARCH.portrait(x - k * 0.13, z, y, k, i); });\n');
+  between('  // tall windows\n', '  for (const [x, z, y, w] of', '  for (const z of [-44, -53, -62]) ARCH.hallWindow(49.98, 23.1, z, -1, 1.7, 6.2, 0xffd89c, false);\n  for (const x of [-13.98, 13.98]) for (const z of [-37, -45, -61, -69]) ARCH.hallWindow(x, 22, z, x < 0 ? 1 : -1, 1.1, 3.2, 0xffd090, true);\n  for (const x of [-17.98, 17.98]) for (const z of [-105, -120]) ARCH.hallWindow(x, 26, z, x < 0 ? 1 : -1, 1.6, 5.2, 0xffc080, true);\n');
+  between('  for (const [x, z, y, w] of', '  } else {', '  for (const [x, z, y, w] of [[-13.98, -53, 23, 0], [13.98, -53, 23, 0], [-9, -31.02, 22, 1], [9, -31.02, 22, 1], [-11, -90.02, 27, 1], [11, -90.02, 27, 1]]) ARCH.wallBanner(x, z, y, w, w ? -1 : x < 0 ? 1 : -1);\n\n');
+  swap('P(ball, i % 2 ? 0x5a564a : 0x6a6458, [x, y + 0.1, z], [1.6, 0.8, 1.6], [i, s, 0]);', 'ARCH.lip(x, y + 0.1, z, i, s);');
+  swap('grating(50.86, -110, v.y);', 'ARCH.grating(50.86, v.y, -110);');
+  // the Undercroft's vaults and outer wall
+  swap("B('grime', Math.min(x, x + s * 0.7), f.y, z - 0.7, Math.max(x, x + s * 0.7), f.y + f.h, z + 0.7, [0.8, 0.78, 0.72]);", 'ARCH.pilaster(x, f.y, z, f.h, s * Math.PI / 2);');
+  between('P(cyl, 0x4a3a2c, [x, y, z + 0.3]', '\n    // ceiling ribs', 'ARCH.outfall(x, y, z, f.y); } }');
+  swap("B('wood', x - 0.3, f.y + f.h - 0.6, f.z0, x + 0.3, f.y + f.h, f.z1, [0.5, 0.46, 0.42]);", 'ARCH.beam(x, f.y + f.h, f.z0, f.z1);');
+  swap("for (const x of [a - 0.7, b]) B('slab', x, -14, 37, x + 0.7, h, 38, [0.8, 0.78, 0.7]); B('slab', a - 1.1, h, 37, b + 1.1, h + 0.9, 38.1, [0.8, 0.78, 0.7]);", 'const y0 = a === -4 ? -6 : -7.5; ARCH.portal(ARCH.wallAt((a + b) / 2, y0, 37.4), (b - a) / 2, h - y0);');
+  between('{ P(cyl, 0x4a3a2c, [x, 1.5, 37.8]', '\n    for (const x of [-36, -26', 'ARCH.outfall(x, 1.5, 37.4, -4, 1.9);');
+  swap("{ E(box, 0xffa040, [x, 17.6, 37.04], [0.9, 2.6, 0.1]); P(box, 0x4a443e, [x, 16.1, 37.1], [1.4, 0.3, 0.4]); }", 'ARCH.windowAt(x, 16.3, 37.02, 0, 0.9, 2.6, 0xffa040);');
+  // hedges
+  swap("B('hedge', x, T(z) - 1, Math.min(z, z + s), x + 1, T(z) + H, Math.max(z, z + s));", "{ B('hedge', x, T(z) - 1, Math.min(z, z + s), x + 1, T(z) + H, Math.max(z, z + s)); ARCH.hedgeTop(x, T(z) - 1, Math.min(z, z + s), x + 1, T(z) + H, Math.max(z, z + s)); }");
+  swap("B('hedge', Math.min(x, x + s), Math.min(T(z), T(z + 1)) - 1, z, Math.max(x, x + s), T(z + 0.5) + H, z + 1);", "{ B('hedge', Math.min(x, x + s), Math.min(T(z), T(z + 1)) - 1, z, Math.max(x, x + s), T(z + 0.5) + H, z + 1); ARCH.hedgeTop(Math.min(x, x + s), Math.min(T(z), T(z + 1)) - 1, z, Math.max(x, x + s), T(z + 0.5) + H, z + 1); }");
+  swap('P(orb, 0x47682f, [x, T(z) + 2.5, z], 1.25);', 'ARCH.finialBush(x, T(z) + 2.5, z);');
+  // standing things, torches, and what is planted
+  swap('    switch (p.type) {', "    if (!dress(p, y, { under: MAP.id === 'undercroft', wet: !!floorAt(p.x, p.z) })) switch (p.type) {");
+  between('  for (const t of TORCHES) if (!t.bare) {', '\n\n  for (const k in mats)', "  for (const t of TORCHES) if (!t.bare) { const f = floorAt(t.x, t.z); let dx = 0, dz = 0; if (f) { const [d, a, b] = [[t.x - f.x0, -1, 0], [f.x1 - t.x, 1, 0], [t.z - f.z0, 0, -1], [f.z1 - t.z, 0, 1]].sort((p, q) => p[0] - q[0])[0]; if (d < 1.3) { dx = a * d; dz = b * d; } } ARCH.torch(t, dx, dz); }");
+  swap('  terrain(scene, low); const doors', "  for (const [k, b] of KIT.buckets) { const g = new THREE.BufferGeometry(); for (const [n, a, w] of [['position', b.pos, 3], ['normal', b.nor, 3], ['uv', b.uv, 2], ['color', b.col, 3]]) g.setAttribute(n, new THREE.Float32BufferAttribute(a, w)); const m = new THREE.Mesh(g, bodyMat); m.userData.k = k; scene.add(m); } KIT.buckets.clear();\n  terrain(scene, low); const doors");
+  between('  const shade = k =>', '  const put = (geo', '  const R = rng(42), pine = PL.pine(), dead = PL.dead(), oak = PL.oak(th.leaf), rockG = PL.stones(), tuft = PL.tuft();\n');
+  between('.map(([a, b]) => bake([[gem', '; for (let i = 0; i < (low ? 700', '.map(([a, b]) => PL.flowers(a, b))');
+}
 
 const page = `<!doctype html><script type="importmap">{"imports":{"three":"/vendor/three.module.js"}}</script><script type="module">
 import * as THREE from 'three'; import * as W from '/src/world.js'; import { MAPS } from '/src/maps.js'; import { buildWorld } from '/src/scene.js'; import { bake, SHAPES } from '/src/shapes.js';
 const list = Array.isArray(MAPS) ? MAPS : Object.values(MAPS);
+let parts = [];
 window.go = id => {
-  W.loadMap(list.find(m => m.id === id)); const scene = new THREE.Scene(); window.INST = []; window.TERRAIN = null; buildWorld(scene, false); scene.updateMatrixWorld(true); const parts = [];
+  W.loadMap(list.find(m => m.id === id)); const scene = new THREE.Scene(); buildWorld(scene, false); scene.updateMatrixWorld(true); parts = [];
   scene.traverse(m => { if (m.isPoints || !m.isMesh || m.material.transparent || m.userData.door) return; let g = m.geometry; if (g.index) g = g.toNonIndexed(); if (!g.attributes.position.count) return; if (!m.isInstancedMesh) { g = g.clone(); g.applyMatrix4(m.matrixWorld); }
-    const A = n => g.attributes[n] ? Array.from(g.attributes[n].array, v => Math.round(v * 1e4) / 1e4) : null, o = { name: m.userData.k || (m.material.isMeshBasicMaterial ? 'glow' : g.attributes.kind ? 'props' : 'ground'), pos: A('position'), nor: A('normal'), col: A('color'), uv: A('uv'), kind: A('kind') };
-    if (m.isInstancedMesh) { o.name = 'plant'; o.inst = Array.from(m.instanceMatrix.array, v => Math.round(v * 1e4) / 1e4); } parts.push(o); });
-  return { parts, torches: W.TORCHES.map(t => [t.x, t.y, t.z, t.bare ? 1 : 0]), props: W.PROPS.filter(p => ['shrine', 'chandelier', 'vat', 'cauldron'].includes(p.type)).map(p => [p.type, p.x, W.groundY(p.x, p.z), p.z, p.h || 0]) };
-}; window.ready = true;
+    const A = n => g.attributes[n] ? Float32Array.from(g.attributes[n].array) : null, o = { name: m.userData.k || (m.material.isMeshBasicMaterial ? 'glow' : g.attributes.kind ? 'props' : 'ground'), pos: A('position'), nor: A('normal'), col: A('color'), uv: A('uv'), kind: A('kind') };
+    if (m.isInstancedMesh) { o.name = 'plant'; o.inst = Float32Array.from(m.instanceMatrix.array); } parts.push(o); });
+  return { parts: parts.map(q => ({ name: q.name, tris: q.pos.length / 9, inst: q.inst ? q.inst.length / 16 : 0 })), torches: W.TORCHES.map(t => [t.x, t.y, t.z, t.bare ? 1 : 0]), props: W.PROPS.filter(p => ['shrine', 'chandelier', 'vat', 'cauldron'].includes(p.type)).map(p => [p.type, p.x, W.groundY(p.x, p.z), p.z, p.h || 0]) };
+};
+window.data = (i, key) => { const a = parts[i][key]; if (!a) return ''; const u = new Uint8Array(a.buffer); let t = ''; for (let k = 0; k < u.length; k += 32768) t += String.fromCharCode.apply(null, u.subarray(k, k + 32768)); return btoa(t); };
+window.ready = true;
 </script>`;
 
 const b = await chromium.launch(), p = await b.newPage(); p.on('pageerror', e => { console.error(String(e)); process.exitCode = 1; });
+const models = path.join(path.dirname(fileURLToPath(import.meta.url)), 'models');
 await p.route('**/*', r => {
   const u = new URL(r.request().url()).pathname; if (u === '/') return r.fulfill({ contentType: 'text/html', body: page });
+  if (u.startsWith('/src/castle/')) return r.fulfill({ contentType: 'text/javascript', body: fs.readFileSync(path.join(models, path.basename(u)), 'utf8') });
   let t; try { t = fs.readFileSync(path.join(root, u), 'utf8'); } catch { return r.fulfill({ status: 404, body: '' }); }
   if (u.endsWith('/shapes.js')) t = shapes;
   if (u.endsWith('/scene.js')) {
     const swap = (a, c) => { if (t.split(a).length !== 2) throw new Error('scene.js has changed near: ' + a); t = t.replace(a, () => c); };
+    /** Replaces everything from the first mark up to the second. */
+    const between = (a, b, c) => { const i = t.indexOf(a), j = t.indexOf(b, i + a.length); if (i < 0 || j < 0 || t.indexOf(a, i + 1) >= 0) throw new Error('scene.js has changed near: ' + a); t = t.slice(0, i) + c + t.slice(j); };
     // The browser game walks through walls, so its outer wall can cross the side passages. Here they need openings.
     swap("wallX('wall', -17, -15.5, -79, -28, 12, 33)", "wallX('wall', -17, -15.5, -79, -28, 12, 33, [[-56, -50, 19.9]])"); swap("wallX('wall', 15.5, 17, -79, -28, 12, 33)", "wallX('wall', 15.5, 17, -79, -28, 12, 33, [[-56, -50, 19.9]])");
     swap('  // ---- props\n', more + '\n'); swap('b.mesh = m;', 'b.mesh = m; m.userData.k = k;'); swap('scene.add(gate, throne);', 'gate.userData.door = slab.userData.door = true; seals.forEach(m => (m.userData.door = true)); scene.add(gate, throne);');
+    remodel(swap, between);
   }
   return r.fulfill({ contentType: 'text/javascript', body: t });
 });
 await p.goto('http://castle.test/'); await p.waitForFunction('window.ready');
-for (const id of ['hollowmoor', 'undercroft']) { const d = await p.evaluate(i => JSON.stringify(window.go(i)), id); fs.writeFileSync(path.join(out, id + '.json'), d); const o = JSON.parse(d); console.log(id, (d.length / 1e6).toFixed(1) + ' MB', o.torches.length, 'torches', o.parts.map(q => `${q.name}:${q.pos.length / 9 | 0}${q.inst ? 'x' + q.inst.length / 16 : ''}`).join(' ')); }
+for (const id of ['hollowmoor', 'undercroft']) {
+  const d = await p.evaluate(i => window.go(i), id), bin = fs.openSync(path.join(out, id + '.bin'), 'w'); let at = 0, total = 0;
+  for (let i = 0; i < d.parts.length; i++) for (const key of ['pos', 'nor', 'col', 'uv', 'kind', 'inst']) { const u = Buffer.from(await p.evaluate(([i, k]) => window.data(i, k), [i, key]), 'base64'); if (!u.length) continue; fs.writeSync(bin, u); d.parts[i][key] = [at, u.length / 4]; at += u.length / 4; }
+  fs.closeSync(bin); fs.writeFileSync(path.join(out, id + '.json'), JSON.stringify(d));
+  for (const q of d.parts) total += q.tris * (q.inst[1] ? 1 : 1);
+  console.log(id, total | 0, 'triangles', d.torches.length, 'torches', d.parts.map(q => `${q.name}:${q.tris | 0}${q.inst ? 'x' + q.inst[1] / 16 : ''}`).join(' '));
+}
 await b.close();

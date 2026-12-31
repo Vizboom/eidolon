@@ -91,6 +91,7 @@ Damage lands when the weapon does. A key pressed up to 0.4 s early is remembered
 | `Source/Eidolon/EidolonAtmosphere.*` | Colour grade, flames, smoke, dust, mist, blood and the target outline |
 | `Source/Eidolon/EidolonCastle.*` | The gardens, the castle and the undercroft: puts the pieces, plants and lights in place |
 | `Art/Castle`, `Art/Tools/castle.mjs`, `Art/Tools/castle.py` | The castle's pieces and surfaces, and the tools that make them from the browser game's layout |
+| `Art/Tools/models` | Every prop, tree and piece of stonework in the two dungeons, modelled in code to the look of `Art/Designs/castle-look.jpg` |
 | `Art/Designs` | Design pictures for the enemies and the castle that are still to be modelled; the game does not read them |
 | `Art/Tools/painted.py` | Turns paintings of stone, slate, wood, cloth and grass into the castle's repeating surfaces, in the same style as the heroes |
 | `Source/Eidolon/EidolonHall.*`, `EidolonHUD.*` | The plain room used if the castle has not been imported, and the on-screen bars |

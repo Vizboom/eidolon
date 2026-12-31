@@ -173,23 +173,27 @@ def to_unreal(p): return np.stack([-p[..., 2], p[..., 0], p[..., 1]], -1) * 100
 
 def load(name):
     d = json.load(open(os.path.join(SRC, name + '.json'))); tris, plants = {}, {}
+    raw = np.memmap(os.path.join(SRC, name + '.bin'), 'f4', 'r')
     for q in d['parts']:
-        P, N, U = np.array(q['pos'], 'f4').reshape(-1, 3, 3), np.array(q['nor'], 'f4').reshape(-1, 3, 3), np.array(q['uv'], 'f4').reshape(-1, 3, 2); C = np.array(q['col'], 'f4').reshape(-1, 3, 3)
+        of = lambda key, *shape: np.array(raw[q[key][0]:q[key][0] + q[key][1]]).reshape(shape) if q.get(key) else None
+        P, N, U, C = of('pos', -1, 3, 3), of('nor', -1, 3, 3), of('uv', -1, 3, 2), of('col', -1, 3, 3)
         wrong = (np.cross(P[:, 1] - P[:, 0], P[:, 2] - P[:, 0]) * N.mean(1)).sum(1) < 0  # wound the wrong way, so Unreal would show only its back
         for a in (P, N, U, C): a[wrong] = a[wrong][:, ::-1]
-        k = np.array(q['kind']).reshape(-1, 3)[:, 0].astype(int) if q['kind'] else None
+        k = of('kind', -1, 3)
         def split():
             for i, one in enumerate(KINDS):
-                m = k == i
+                m = k[:, 0].astype(int) == i
                 if m.any(): yield one, (P[m], N[m], U[m], C[m])
         if q['name'] == 'plant':
-            key = (len(P), round(float(np.abs(P).sum()), 1), round(float(C.sum()), 1)); plants.setdefault(key, [dict(split()), []])[1].append(np.array(q['inst']).reshape(-1, 4, 4)); continue
+            key = (len(P), round(float(np.abs(P).sum()), 1), round(float(C.sum()), 1)); plants.setdefault(key, [dict(split()), []])[1].append(of('inst', -1, 4, 4)); continue
         if q['name'] == 'props':
             for one, a in split(): tris.setdefault(('Props', one), []).append(a)
             continue
-        slot = SAME.get(q['name'], q['name']).capitalize()
+        # The models say for themselves whether they stand with the walls (w_) or with the props (p_).
+        part, _, own = q['name'].partition('_') if q['name'][1:2] == '_' else ('', '', q['name'])
+        slot = SAME.get(own, own).capitalize()
         if slot == 'Ground': U = P[..., [0, 2]] / 3.
-        tris.setdefault(('Props' if slot == 'Glow' else 'Walls', slot), []).append((P, N, U, C))
+        tris.setdefault(({'p': 'Props', 'w': 'Walls'}.get(part, 'Props' if slot == 'Glow' else 'Walls'), slot), []).append((P, N, U, C))
     return {k: [np.concatenate([a[i] for a in v]) for i in range(4)] for k, v in tris.items()}, plants, d
 
 
@@ -211,6 +215,8 @@ def build():
         flat = P.reshape(-1, 3); near, inv = np.unique(np.round(flat, 4), axis=0, return_inverse=True); inv = inv.ravel()
         F = inv.reshape(-1, 3); ok = (F[:, 0] != F[:, 1]) & (F[:, 1] != F[:, 2]) & (F[:, 0] != F[:, 2]); F, N, U, C, which = F[ok], N[ok], U[ok], C[ok], which[ok]
         V = np.stack([near[:, 0], -near[:, 2], near[:, 1]], 1); n = len(F)  # Blender's axes: z up, y away
+        # Rounded off to about what Unreal keeps anyway, which also lets the files pack far smaller.
+        V = np.round(V * 500) / 500; N = np.round(N * 127) / 127; U = np.round(U * 1024) / 1024; C = np.round(C * 512) / 512
         me = bpy.data.meshes.new(name); me.vertices.add(len(V)); me.vertices.foreach_set('co', V.astype('f4').ravel()); me.loops.add(n * 3); me.loops.foreach_set('vertex_index', F.ravel().astype('i4')); me.polygons.add(n); me.polygons.foreach_set('loop_start', np.arange(0, n * 3, 3, dtype='i4')); me.polygons.foreach_set('loop_total', np.full(n, 3, 'i4'))
         for s in slots: me.materials.append(bpy.data.materials.get(s) or bpy.data.materials.new(s))
         me.polygons.foreach_set('material_index', which.astype('i4')); me.update(calc_edges=True)
@@ -225,7 +231,7 @@ def build():
 
     keep, plants, d = load('hollowmoor'); under, _, e = load('undercroft')
     # canal water
-    keep[('Walls', 'Water')] = quads([(-38, 1.15, 49), (78, 1.15, 49), (78, 1.15, 25), (-38, 1.15, 25)])
+    canal = quads([(-38, 1.15, 49), (78, 1.15, 49), (78, 1.15, 25), (-38, 1.15, 25)]); canal[3] = canal[3] * np.array((.012, .045, .05), 'f4'); keep[('Walls', 'Water')] = canal
     regions = [('Garden', lambda z: z > 47), ('Court', lambda z: (z <= 47) & (z > -31)), ('House', lambda z: (z <= -31) & (z > -90)), ('Throne', lambda z: z <= -90)]
     for part in ('Walls', 'Props'):
         for name, where in regions:
