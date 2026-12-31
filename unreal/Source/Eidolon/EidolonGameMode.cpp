@@ -1,6 +1,7 @@
 #include "EidolonGameMode.h"
 
 #include "Components/CapsuleComponent.h"
+#include "EidolonEffects.h"
 #include "EidolonHall.h"
 #include "EidolonHero.h"
 #include "EidolonHUD.h"
@@ -11,6 +12,8 @@ namespace
 {
 	const FVector HeroStart(-1200.f, 0.f, 100.f), WardenStart(500.f, 0.f, 140.f);
 	const float HeroYaw = 0.f, WardenYaw = 180.f;
+	const int32 AbilityCount = static_cast<int32>(Eidolon::EAbility::Count);
+	const FLinearColor Ember(1.f, 0.55f, 0.15f), Blood(0.8f, 0.05f, 0.03f), Gold(1.f, 0.8f, 0.2f);
 }
 
 AEidolonGameMode::AEidolonGameMode()
@@ -31,8 +34,13 @@ APawn* AEidolonGameMode::SpawnDefaultPawnFor_Implementation(AController* NewPlay
 		World->SpawnActor<AEidolonHall>(FVector::ZeroVector, FRotator::ZeroRotator, Always);
 		Warden = World->SpawnActor<AEidolonWarden>(WardenStart, FRotator(0.f, WardenYaw, 0.f), Always);
 	}
-	Always.Instigator = GetInstigator();
+	if (!Effects)
+	{
+		Effects = World->SpawnActor<AEidolonEffects>(FVector::ZeroVector, FRotator::ZeroRotator, Always);
+		Effects->Watch(Warden);
+	}
 	Hero = World->SpawnActor<AEidolonHero>(HeroStart, FRotator(0.f, HeroYaw, 0.f), Always);
+	Effects->Watch(Hero);
 	StartBattle();
 	return Hero;
 }
@@ -42,6 +50,7 @@ void AEidolonGameMode::StartBattle()
 	Battle.Random.State = static_cast<unsigned>(FMath::Rand()) + 1u;
 	Battle.Reset(HeroStart.X / 100.f, HeroStart.Y / 100.f, FMath::DegreesToRadians(HeroYaw));
 	Battle.AddWarden(WardenStart.X / 100.f, WardenStart.Y / 100.f, FMath::DegreesToRadians(WardenYaw));
+	for (int32 i = 0; i < AbilityCount; ++i) { PressAge[i] = ReadyAge[i] = 99.f; bCooling[i] = bWasTempting[i] = false; }
 	Battle.OnEvent = [this](const Eidolon::Event& Event) { Happened(Event); };
 }
 
@@ -65,7 +74,8 @@ AEidolonFighter* AEidolonGameMode::BodyOf(int32 Index) const
 void AEidolonGameMode::UseAbility(int32 Slot)
 {
 	if (!Hero || Battle.Units.empty()) return;
-	if (const char* Why = Battle.Use(static_cast<Eidolon::EAbility>(Slot))) { Notice = ANSI_TO_TCHAR(Why); NoticeLeft = 1.2f; }
+	PressAge[Slot] = 0.f;
+	if (const char* Why = Battle.Press(static_cast<Eidolon::EAbility>(Slot))) { Notice = ANSI_TO_TCHAR(Why); NoticeLeft = 1.2f; }
 }
 
 void AEidolonGameMode::Tick(float DeltaSeconds)
@@ -94,44 +104,139 @@ void AEidolonGameMode::Tick(float DeltaSeconds)
 	Warden->bFighting = Foe.bEngaged;
 	Warden->ShowWarning(Foe.Cast && Foe.Cast->bCone, FMath::RadiansToDegrees(Foe.CastDir), Foe.Cast ? Foe.Cast->Range : 0.f, Foe.Cast ? Foe.CastT / Foe.Cast->Cast : 0.f);
 
+	WatchCooldowns(Dt);
 	NoticeLeft -= DeltaSeconds;
 	for (FEidolonFloater& F : Floaters) F.Age += DeltaSeconds;
 	Floaters.RemoveAll([](const FEidolonFloater& F) { return F.Age > 1.1f; });
 }
 
+bool AEidolonGameMode::IsUsable(int32 Slot) const
+{
+	const Eidolon::AbilityDef& A = Eidolon::GetAbility(static_cast<Eidolon::EAbility>(Slot));
+	const Eidolon::Fighter &Me = Battle.Units[0], &Foe = Battle.Units[1];
+	return Me.bAlive && Me.Cooldown[Slot] <= 0.f && Me.Rage >= A.Cost && (A.Below <= 0.f || (Foe.bAlive && Foe.Health / Foe.Stats.Health <= A.Below));
+}
+
+bool AEidolonGameMode::IsTempting(int32 Slot) const
+{
+	if (!IsUsable(Slot)) return false;
+	const Eidolon::Fighter& Foe = Battle.Units[1];
+	switch (static_cast<Eidolon::EAbility>(Slot))
+	{
+	case Eidolon::EAbility::Heroic: return Foe.ExposedT > 0.f;
+	case Eidolon::EAbility::Execute: return true;
+	case Eidolon::EAbility::Pummel: return Foe.Cast && !Foe.Cast->bCone;
+	default: return false;
+	}
+}
+
+void AEidolonGameMode::WatchCooldowns(float Dt)
+{
+	for (int32 i = 0; i < AbilityCount; ++i)
+	{
+		PressAge[i] += Dt;
+		ReadyAge[i] += Dt;
+		const bool bNow = Battle.Units[0].Cooldown[i] > 0.f, bTempting = IsTempting(i);
+		if (bCooling[i] && !bNow)
+		{
+			ReadyAge[i] = 0.f;
+			if (Eidolon::GetAbility(static_cast<Eidolon::EAbility>(i)).Cooldown > 5.f) Effects->Play(Eidolon::ESound::Ready, 0.5f);
+		}
+		if (bTempting && !bWasTempting[i]) { ReadyAge[i] = 0.f; Effects->Play(Eidolon::ESound::Combo, 0.6f); }
+		bCooling[i] = bNow;
+		bWasTempting[i] = bTempting;
+	}
+}
+
+void AEidolonGameMode::Float(const AEidolonFighter* Over, const FString& Text, const FLinearColor& Colour, float Size, float Height)
+{
+	FEidolonFloater F;
+	F.Where = Over->GetActorLocation() + FVector(FMath::FRandRange(-35.f, 35.f), FMath::FRandRange(-35.f, 35.f), Height);
+	F.Text = Text; F.Colour = Colour; F.Age = 0.f; F.Size = Size;
+	Floaters.Add(F);
+}
+
 void AEidolonGameMode::Happened(const Eidolon::Event& Event)
 {
 	AEidolonFighter *From = BodyOf(Event.Source), *To = BodyOf(Event.Target);
-	if (!From) return;
+	if (!From || !Effects) return;
+	const FVector Floor = From->GetActorLocation() - FVector(0.f, 0.f, From->GetCapsuleComponent()->GetScaledCapsuleHalfHeight() - 6.f);
 	switch (Event.Type)
 	{
-	case Eidolon::EEvent::Swing: From->Anim.Strike(); break;
-	case Eidolon::EEvent::Ability:
-		From->Anim.StrikeAbility(Eidolon::GetAbility(Event.Ability).Id);
-		if (!Eidolon::GetAbility(Event.Ability).bAround) From->WantYaw = FMath::RadiansToDegrees(Battle.Units[0].Dir);
+	case Eidolon::EEvent::Swing:
+		From->SwingImpact = From == Warden ? 0.45f : 0.f;
+		From->Anim.Strike();
 		break;
-	case Eidolon::EEvent::CastStart: From->Anim.WindUp(Event.Cast->bCone ? "haul" : "slam", Event.Cast->Cast); break;
-	case Eidolon::EEvent::CastDone: From->Anim.Strike(); break;
+	case Eidolon::EEvent::Ability:
+	{
+		const Eidolon::AbilityDef& A = Eidolon::GetAbility(Event.Ability);
+		From->SwingImpact = A.Impact;
+		if (Event.Ability == Eidolon::EAbility::Charge) { From->Anim.WindUp("overhead", 0.4f); Effects->Play(Eidolon::ESound::Rush, 0.8f); }
+		else From->Anim.StrikeAbility(A.Id, A.Wind);
+		if (!A.bAround) From->WantYaw = FMath::RadiansToDegrees(Battle.Units[0].Dir);
+		break;
+	}
+	case Eidolon::EEvent::CastStart:
+		From->SwingImpact = 0.9f;
+		From->Anim.WindUp(Event.Cast->bCone ? "haul" : "slam", Event.Cast->Cast);
+		Effects->Play(Eidolon::ESound::Warn, 0.6f);
+		break;
+	case Eidolon::EEvent::CastDone:
+		From->Anim.Strike();
+		Effects->Shockwave(Floor + From->GetActorForwardVector() * 150.f, 320.f, FLinearColor(0.7f, 0.6f, 0.45f));
+		break;
 	case Eidolon::EEvent::CastStop: From->Anim.CancelWindUp(); break;
+	case Eidolon::EEvent::Interrupt:
+		if (To) { Float(To, TEXT("INTERRUPTED"), FLinearColor(0.4f, 0.85f, 1.f), 2.f, 190.f); Effects->Play(Eidolon::ESound::Combo, 1.f); }
+		break;
 	case Eidolon::EEvent::Dash: From->DashTo(FVector(Event.X, Event.Y, 0.f) * 100.f); break;
 	case Eidolon::EEvent::Death:
-		if (To) { To->bFallen = true; To->GetCapsuleComponent()->SetCollisionResponseToChannel(ECC_Pawn, ECR_Ignore); } // lies on the floor, but can be walked over
-		break;
-	case Eidolon::EEvent::Hit:
-	{
 		if (!To) break;
-		const bool bHeavy = From == Warden || Event.Amount > Battle.Units[0].Stats.Power;
-		const FVector Way = To->GetActorLocation() - From->GetActorLocation();
-		// The core measures angles to the left, Unreal to the right.
-		const float Relative = -FMath::DegreesToRadians(FMath::FindDeltaAngleDegrees(To->GetActorRotation().Yaw, Way.Rotation().Yaw));
-		To->Anim.Flinch(Relative, (bHeavy ? 3.4f : 1.9f) * (Event.bCrit ? 1.5f : 1.f) / FMath::Square(FMath::Max(1.f, To->Anim.Scale)));
-		const float Stop = (bHeavy ? 0.075f : 0.04f) + (Event.bCrit ? 0.035f : 0.f);
-		From->Anim.Bite(Stop);
-		To->Anim.Freeze(Stop * 0.7f);
-		if (Hero) Hero->Shake((bHeavy ? 0.16f : 0.07f) + (Event.bCrit ? 0.08f : 0.f));
-		const FLinearColor Colour = To == Hero ? FLinearColor(1.f, 0.25f, 0.2f) : Event.bCrit ? FLinearColor(1.f, 0.8f, 0.2f) : FLinearColor::White;
-		Floaters.Add({To->GetActorLocation() + FVector(FMath::FRandRange(-30.f, 30.f), FMath::FRandRange(-30.f, 30.f), 130.f), FString::Printf(TEXT("%d%s"), FMath::RoundToInt(Event.Amount), Event.bCrit ? TEXT("!") : TEXT("")), Colour, 0.f});
+		To->bFallen = true;
+		To->GetCapsuleComponent()->SetCollisionResponseToChannel(ECC_Pawn, ECR_Ignore); // lies on the floor, but can be walked over
+		if (To == Warden)
+		{
+			Effects->Play(Eidolon::ESound::Slain);
+			Effects->Shockwave(To->GetActorLocation() - FVector(0.f, 0.f, To->GetCapsuleComponent()->GetScaledCapsuleHalfHeight() - 6.f), 600.f, Gold);
+			Effects->Burst(To->GetActorLocation(), FVector::UpVector, 1.f, Gold);
+		}
 		break;
+	case Eidolon::EEvent::Hit: if (To) Landed(Event, From, To); break;
 	}
+}
+
+void AEidolonGameMode::Landed(const Eidolon::Event& Event, AEidolonFighter* From, AEidolonFighter* To)
+{
+	// Basic swings stay modest so that abilities stand out against them.
+	const bool bAbility = Event.Ability != Eidolon::EAbility::Count;
+	const float Impact = FMath::Min(1.f, (bAbility ? Eidolon::GetAbility(Event.Ability).Impact : Event.Cast ? 0.9f : From == Warden ? 0.4f : 0.15f) + (Event.bCrit ? 0.2f : 0.f));
+	const FString Number = FString::Printf(TEXT("%d%s"), FMath::RoundToInt(Event.Amount), Event.bCrit ? TEXT("!") : TEXT(""));
+	if (Event.bBleed) { Float(To, Number, Blood, 1.f); return; }
+
+	const FVector Way = To->GetActorLocation() - From->GetActorLocation();
+	// The core measures angles to the left, Unreal to the right.
+	const float Relative = -FMath::DegreesToRadians(FMath::FindDeltaAngleDegrees(To->GetActorRotation().Yaw, Way.Rotation().Yaw));
+	To->Anim.Flinch(Relative, (1.4f + Impact * 4.6f) / FMath::Max(1.f, To->Anim.Scale));
+	const float Stop = 0.025f + Impact * Impact * 0.12f;
+	From->Anim.Bite(Stop);
+	To->Anim.Freeze(Stop);
+	if (Impact > 0.3f && !To->bFallen) To->Push(Way, Impact * (To == Warden ? 520.f : 420.f));
+	if (Impact > 0.4f) Hero->Shake(Impact * 0.2f);
+
+	const FVector Edge = To->GetActorLocation() - Way.GetSafeNormal2D() * To->GetCapsuleComponent()->GetScaledCapsuleRadius() * 0.7f + FVector(0.f, 0.f, 25.f);
+	Effects->Burst(Edge, Way, Impact, To == Hero ? Blood : Event.bCrit ? Gold : Ember);
+	if (Impact > 0.7f)
+	{
+		const AEidolonFighter* Centre = Event.Ability == Eidolon::EAbility::Whirlwind ? From : To;
+		Effects->Shockwave(Centre->GetActorLocation() - FVector(0.f, 0.f, Centre->GetCapsuleComponent()->GetScaledCapsuleHalfHeight() - 6.f), Event.Ability == Eidolon::EAbility::Whirlwind ? 600.f : 200.f + Impact * 180.f, Ember);
 	}
+	Eidolon::ESound Sound = Eidolon::ESound::Hit;
+	if (To == Hero) Sound = Eidolon::ESound::Hurt;
+	else if (Event.Ability == Eidolon::EAbility::Pummel) Sound = Eidolon::ESound::Kick;
+	else if (Event.Ability == Eidolon::EAbility::Execute) Sound = Eidolon::ESound::Finisher;
+	else if (bAbility) Sound = Eidolon::ESound::Crunch;
+	Effects->Play(Sound, 0.5f + 0.5f * Impact);
+
+	const FLinearColor Colour = To == Hero ? FLinearColor(1.f, 0.25f, 0.2f) : Event.bCrit ? Gold : bAbility ? FLinearColor(1.f, 0.9f, 0.65f) : FLinearColor(0.85f, 0.85f, 0.85f);
+	Float(To, Number, Colour, 1.1f + Impact * 1.7f);
 }

@@ -113,6 +113,11 @@ void AEidolonFighter::DashTo(const FVector& Where)
 	DashLeft = 1.2f;
 }
 
+void AEidolonFighter::Push(const FVector& Way, float Speed)
+{
+	GetCharacterMovement()->AddImpulse(Way.GetSafeNormal2D() * Speed, true);
+}
+
 void AEidolonFighter::ResetBody(const FVector& Where, float Yaw)
 {
 	const float Size = Anim.Scale;
@@ -121,6 +126,7 @@ void AEidolonFighter::ResetBody(const FVector& Where, float Yaw)
 	Anim.Style = Style; Anim.Scale = Size; Anim.Random.State = static_cast<unsigned>(FMath::Rand()) + 1u;
 	DashLeft = YawSpeed = Fall = 0.f;
 	bFallen = bFighting = false;
+	SwingImpact = 0.f;
 	WantYaw = Yaw;
 	LastVelocity = Lean = FVector::ZeroVector;
 	GetCharacterMovement()->StopMovementImmediately();
@@ -139,7 +145,12 @@ void AEidolonFighter::Tick(float DeltaSeconds)
 		const FVector Here = GetActorLocation(), Goal(DashGoal.X, DashGoal.Y, Here.Z);
 		FHitResult Blocked;
 		SetActorLocation(FMath::VInterpConstantTo(Here, Goal, Dt, 3000.f), true, &Blocked);
-		if (Blocked.bBlockingHit || FVector::Dist2D(GetActorLocation(), Goal) < 5.f) { DashLeft = 0.f; GetCharacterMovement()->StopMovementImmediately(); }
+		if (Blocked.bBlockingHit || FVector::Dist2D(GetActorLocation(), Goal) < 5.f) DashLeft = 0.f;
+		if (DashLeft <= 0.f)
+		{
+			GetCharacterMovement()->StopMovementImmediately();
+			if (Anim.IsHolding()) Anim.Strike(); // the blow carried through the charge comes down on arrival
+		}
 	}
 
 	// The body turns on a damped spring, so it swings round rather than snapping.

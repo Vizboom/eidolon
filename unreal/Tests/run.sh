@@ -4,5 +4,5 @@ set -e
 cd "$(dirname "$0")"
 OUT="$(mktemp -d)"
 trap 'rm -rf "$OUT"' EXIT
-"${CXX:-clang++}" -std=c++14 -O1 -Wall -Wextra -Wshadow -Werror CoreTest.cpp ../Source/Eidolon/Core/EidolonCore.cpp -o "$OUT/coretest"
+"${CXX:-clang++}" -std=c++14 -O1 -Wall -Wextra -Wshadow -Werror CoreTest.cpp ../Source/Eidolon/Core/EidolonCore.cpp ../Source/Eidolon/Core/EidolonSound.cpp -o "$OUT/coretest"
 "$OUT/coretest"

@@ -36,13 +36,18 @@ void AEidolonHUD::DrawHUD()
 	for (int32 i = 0; i < Count; ++i)
 	{
 		const Eidolon::AbilityDef& A = Eidolon::GetAbility(static_cast<Eidolon::EAbility>(i));
-		const float Size = 110.f, X = Mid + (i - Count / 2.f) * (Size + 6.f), Y = H - 98.f, Left = FMath::Max(Me.Cooldown[i], A.bOffGlobal ? 0.f : Me.Gcd);
-		const bool bWounded = A.Below <= 0.f || (Foe.bAlive && Foe.Health / Foe.Stats.Health <= A.Below);
-		const bool bReady = Left <= 0.f && Me.Rage >= A.Cost && bWounded;
-		DrawRect(bReady ? FLinearColor(0.16f, 0.07f, 0.03f, 0.9f) : FLinearColor(0.03f, 0.03f, 0.03f, 0.85f), X, Y, Size, 56.f);
+		const bool bReady = Game->IsUsable(i), bTempting = Game->IsTempting(i);
+		const float Left = Me.Cooldown[i], Pop = FMath::Max(0.f, 1.f - Game->PressAge[i] / 0.14f), Flash = FMath::Max(0.f, 1.f - Game->ReadyAge[i] / 0.45f);
+		const float Step = 116.f, Grow = Flash * 8.f - Pop * 7.f, X = Mid + (i - Count / 2.f) * Step - Grow / 2.f, Y = H - 98.f - Grow / 2.f, Wide = 110.f + Grow, High = 56.f + Grow;
+		// A steady glow for a move worth making, and a flash when something comes back.
+		if (bTempting) DrawRect(FLinearColor(1.f, 0.55f, 0.08f, 0.55f + 0.35f * FMath::Sin(GetWorld()->GetTimeSeconds() * 9.f)), X - 4.f, Y - 4.f, Wide + 8.f, High + 8.f);
+		else if (Flash > 0.f || Me.Queued == static_cast<Eidolon::EAbility>(i)) DrawRect(FLinearColor(1.f, 0.9f, 0.6f, FMath::Max(Flash, 0.6f)), X - 3.f, Y - 3.f, Wide + 6.f, High + 6.f);
+		DrawRect(bReady ? FLinearColor(0.2f, 0.08f, 0.03f, 0.95f) : FLinearColor(0.035f, 0.035f, 0.035f, 0.95f), X, Y, Wide, High);
+		if (Left > 0.f) DrawRect(FLinearColor(0.16f, 0.09f, 0.04f, 0.95f), X, Y + High * Left / A.Cooldown, Wide, High * (1.f - Left / A.Cooldown)); // fills from the bottom as it returns
+		if (Flash > 0.f) DrawRect(FLinearColor(1.f, 0.9f, 0.6f, Flash * 0.7f), X, Y, Wide, High);
 		const FLinearColor Ink = bReady ? FLinearColor(1.f, 0.85f, 0.55f) : FLinearColor(0.5f, 0.5f, 0.5f);
-		Centred(FString::Printf(TEXT("%d"), i + 1), X + Size / 2.f, Y + 14.f, Ink);
-		Centred(Left > 0.f && Me.Cooldown[i] > 0.f ? FString::Printf(TEXT("%.1f"), Me.Cooldown[i]) : FString(ANSI_TO_TCHAR(A.Name)), X + Size / 2.f, Y + 38.f, Ink);
+		Centred(FString::Printf(TEXT("%d"), i + 1), X + Wide / 2.f, Y + 14.f, Ink);
+		Centred(Left > 0.f ? FString::Printf(TEXT("%.1f"), Left) : FString(ANSI_TO_TCHAR(A.Name)), X + Wide / 2.f, Y + 38.f, Ink, Left > 0.f ? 1.3f : 1.f);
 	}
 
 	if (Foe.bEngaged || Me.Target == 1 || !Foe.bAlive)
@@ -52,8 +57,10 @@ void AEidolonHUD::DrawHUD()
 	}
 	for (const FEidolonFloater& F : Game->Floaters)
 	{
-		const FVector At = Project(F.Where + FVector(0.f, 0.f, F.Age * 90.f));
-		if (At.Z > 0.f) Centred(F.Text, At.X, At.Y, FLinearColor(F.Colour.R, F.Colour.G, F.Colour.B, 1.f - FMath::Square(F.Age / 1.1f)), 1.5f);
+		// Numbers land big and settle, then drift away.
+		const float Settle = 1.f + 0.9f * FMath::Square(FMath::Max(0.f, 1.f - F.Age / 0.16f));
+		const FVector At = Project(F.Where + FVector(0.f, 0.f, FMath::Max(0.f, F.Age - 0.12f) * 100.f));
+		if (At.Z > 0.f) Centred(F.Text, At.X, At.Y, FLinearColor(F.Colour.R, F.Colour.G, F.Colour.B, 1.f - FMath::Square(F.Age / 1.1f)), F.Size * Settle);
 	}
 	if (Game->NoticeLeft > 0.f) Centred(Game->Notice, Mid, H * 0.3f, FLinearColor(1.f, 0.4f, 0.3f), 1.3f);
 	if (!Me.bAlive || !Foe.bAlive) Centred(Me.bAlive ? TEXT("The warden falls. Press R to fight again.") : TEXT("You have died. Press R to try again."), Mid, H * 0.4f, FLinearColor(1.f, 0.85f, 0.5f), 2.f);

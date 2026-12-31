@@ -1,7 +1,10 @@
 // Checks the C++ port against motion recorded from the browser game, then plays whole fights.
 #include "../Source/Eidolon/Core/EidolonCore.h"
+#include "../Source/Eidolon/Core/EidolonSound.h"
 
+#include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <cstdio>
 #include <cstring>
 #include <map>
@@ -52,6 +55,36 @@ static void Swings()
 	Animator A; Motion M; A.WindUp("overhead", 2); for (int i = 0; i < 200; ++i) A.Step(0.01f, M); Expect(A.IsHolding() && A.IsSwinging(), "holds a wind-up"); A.Strike(); A.Step(0.03f, M); Expect(A.Phase() == 1, "releases straight into the strike");
 }
 
+static void Abilities()
+{
+	for (int i = 0; i < static_cast<int>(EAbility::Count); ++i) // damage, sound and sparks come from the rules, the sword from the animator: they must agree
+	{
+		const EAbility Id = static_cast<EAbility>(i); if (Id == EAbility::Charge) continue;
+		Animator A; Motion M; A.StrikeAbility(GetAbility(Id).Id, GetAbility(Id).Wind); float T = 0; while (A.Phase() != 2 && T < 2) { A.Step(0.002f, M); T += 0.002f; }
+		Expect(std::fabs(T - AbilityContact(EStyle::Two, Id)) < 0.01f, GetAbility(Id).Name);
+	}
+	Battle B; B.FoeDamageScale = 0; B.Reset(0, 0, 0); B.AddWarden(2.4f, 0, 3.14f); Fighter &P = B.Units[0], &W = B.Units[1]; std::vector<float> Hits; std::vector<float> At; int Stops = 0;
+	B.OnEvent = [&](const Event& E) { if (E.Type == EEvent::Hit && E.Source == 0 && E.Ability != EAbility::Count) { Hits.push_back(E.Amount / (E.bCrit ? 1.6f : 1.f)); At.push_back(B.Time); } if (E.Type == EEvent::Interrupt) ++Stops; };
+	const auto Run = [&](float S) { for (int i = 0; i < static_cast<int>(S * 100); ++i) B.Step(0.01f); };
+	P.Rage = 100; Expect(!B.Use(EAbility::Heroic) && Hits.empty(), "nothing lands on the key press"); Run(0.5f); Expect(Hits.size() == 1, "it lands with the sword");
+	Run(3); P.Rage = 100; B.Use(EAbility::Mortal); Run(1.f); const float Ready = B.Time + P.Gcd; Expect(P.Gcd > 0 && !B.Press(EAbility::Heroic) && P.Queued == EAbility::Heroic, "an early press is kept"); Run(1.f);
+	Expect(Hits.size() == 3 && std::fabs(At[2] - Ready - AbilityContact(EStyle::Two, EAbility::Heroic)) < 0.04f, "and used the moment it can be"); Expect(Hits.size() == 3 && Hits[2] > Hits[0] * 1.3f, "Mortal Strike opens the way for Heroic Strike");
+	bool bKicked = false; for (int i = 0; i < 4000 && !bKicked; ++i) { B.Step(0.01f); if (W.Cast && !W.Cast->bCone && !P.Cooldown[static_cast<int>(EAbility::Pummel)]) { bKicked = !B.Use(EAbility::Pummel); Run(0.3f); } } Expect(bKicked && Stops == 1 && !W.Cast, "Pummel stops a Haymaker");
+}
+
+static void Sounds()
+{
+	const auto Energy = [](const std::vector<short>& S) { double E = 0; for (short V : S) E += static_cast<double>(V) * V; return E; };
+	Rng R; double Light = 0, Heavy = 0, Last = 0;
+	for (int i = 0; i < static_cast<int>(ESound::Count); ++i)
+	{
+		const std::vector<short> S = MakeSound(static_cast<ESound>(i), R); int Peak = 0, Tail = 0; for (size_t k = 0; k < S.size(); ++k) { Peak = std::max(Peak, std::abs(static_cast<int>(S[k]))); if (k + 200 > S.size()) Tail = std::max(Tail, std::abs(static_cast<int>(S[k]))); }
+		Expect(Peak > 900 && Peak < 32000, "sound is audible and does not clip"); Expect(Tail < 500, "sound ends without a click"); Expect(S.size() < 2 * SoundRate, "sound is short");
+		if (i == static_cast<int>(ESound::Hit)) Light = Energy(S); if (i == static_cast<int>(ESound::Crunch)) Heavy = Energy(S); if (i == static_cast<int>(ESound::Finisher)) Last = Energy(S);
+	}
+	Expect(Heavy > Light * 2 && Last > Heavy * 1.3, "bigger hits sound bigger");
+}
+
 /** A simple player: closes in, uses what is ready, and steps out of the cone if bDodge. */
 static bool Fight(unsigned Seed, bool bDodge, float& Seconds, float& HealthLeft)
 {
@@ -75,7 +108,7 @@ static bool Fight(unsigned Seed, bool bDodge, float& Seconds, float& HealthLeft)
 
 int main()
 {
-	Parity(); Swings();
+	Parity(); Swings(); Abilities(); Sounds();
 	{ // damage lands at contact, not when the arm starts moving
 		Battle B; B.Reset(0, 0, 0); B.AddWarden(2, 0, 3.14f); float Swing = -1, Hit = -1; B.OnEvent = [&](const Event& E) { if (E.Source == 0 && E.Type == EEvent::Swing && Swing < 0) Swing = B.Time; if (E.Source == 0 && E.Type == EEvent::Hit && Hit < 0) Hit = B.Time; };
 		B.Units[0].Target = 1; B.Units[0].bAuto = true; for (int i = 0; i < 200; ++i) B.Step(0.01f); Expect(Swing >= 0 && std::fabs(Hit - Swing - ContactTime(EStyle::Two)) < 0.02f, "damage lands on contact");

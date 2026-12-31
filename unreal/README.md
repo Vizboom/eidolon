@@ -1,6 +1,6 @@
 # Eidolon in Unreal 4.27
 
-A first slice of the move to Unreal: one warrior, one Undercroft warden and one hall. Bodies and room are plain stand-in shapes, there is no sound yet, and the party of three is still to come.
+A first slice of the move to Unreal: one warrior, one Undercroft warden and one hall. Bodies and room are plain stand-in shapes, there is no music yet, and the party of three is still to come.
 
 **Status:** builds and opens in Unreal 4.27 on Windows. The combat rules and swing motion have automated tests; the Unreal layer is checked by playing it.
 
@@ -31,14 +31,14 @@ WASD move, hold the right mouse button to turn the camera, wheel zoom, Space jum
 
 | Key | Ability | |
 | --- | --- | --- |
-| 1 | Mortal Strike | Builds rage and causes a bleed |
-| 2 | Heroic Strike | Spends 25 rage |
-| 3 | Charge | From 6 to 24 m; stuns |
-| 4 | Pummel | Quick kick |
-| 5 | Whirlwind | Spends 25 rage; hits everything near |
-| 6 | Execute | Below 25% health only |
+| 1 | Mortal Strike | 8 s. Builds 20 rage, bleeds, and makes the next Heroic Strike within 6 s hit 50% harder |
+| 2 | Heroic Strike | 3 s. Spends 30 rage |
+| 3 | Charge | 15 s. From 6 to 24 m; stuns, and stops any attack being wound up |
+| 4 | Pummel | 14 s. Quick kick that stops a Haymaker |
+| 5 | Whirlwind | 9 s. Spends 30 rage; hits everything near |
+| 6 | Execute | 6 s. Spends 20 rage; huge, below 25% health only |
 
-Step out of the red cone before Wide Chop lands.
+Damage lands when the weapon does. A key pressed up to 0.4 s early is remembered. A glowing ability is one worth using now. Step out of the red cone before Wide Chop lands.
 
 ## Layout
 
@@ -50,8 +50,9 @@ Step out of the red cone before Wide Chop lands.
 | `Source/Eidolon/EidolonArt.*` | Plays a character pack's clips on Eidolon's combat timing |
 | `Source/Eidolon/EidolonHero.*` | The player's hero, camera and controls |
 | `Source/Eidolon/EidolonGameMode.*` | Runs the battle and turns its events into swings, flinches and numbers |
+| `Source/Eidolon/EidolonEffects.*` | Weapon trails, sparks, shockwaves and sound; sounds are made in `Core/EidolonSound.*` |
 | `Source/Eidolon/EidolonHall.*`, `EidolonHUD.*` | The room and the on-screen bars |
 | `Tests/run.sh` | Tests the core without Unreal: motion against a recording of the browser game, then 400 whole fights |
 | `Tools/export.mjs` | Copies the numbers again after a change to the browser game: `node unreal/Tools/export.mjs` |
 
-You fight alone here, so the hero has three times the health and the warden does 32% damage. Both settings are at the top of `Battle` in `Core/EidolonCore.h`.
+You fight alone here, so the hero has three times the health and the warden does 42% damage. Both settings are at the top of `Battle` in `Core/EidolonCore.h`.

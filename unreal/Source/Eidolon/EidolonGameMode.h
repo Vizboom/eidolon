@@ -5,12 +5,13 @@
 #include "Core/EidolonCore.h"
 #include "EidolonGameMode.generated.h"
 
+class AEidolonEffects;
 class AEidolonFighter;
 class AEidolonHero;
 class AEidolonWarden;
 
 /** A number that floats up from a fighter. */
-struct FEidolonFloater { FVector Where; FString Text; FLinearColor Colour; float Age; };
+struct FEidolonFloater { FVector Where; FString Text; FLinearColor Colour; float Age, Size; };
 
 /** Builds the hall, runs the battle, and passes what happens to the bodies on screen. */
 UCLASS()
@@ -30,12 +31,22 @@ public:
 	TArray<FEidolonFloater> Floaters;
 	FString Notice;
 	float NoticeLeft = 0.f;
+	/** Seconds since each ability was pressed and since it came off cooldown, for the ability bar. */
+	float PressAge[static_cast<int32>(Eidolon::EAbility::Count)], ReadyAge[static_cast<int32>(Eidolon::EAbility::Count)];
+	/** Whether pressing it now would work, or be a smart move because of a combo. */
+	bool IsUsable(int32 Slot) const;
+	bool IsTempting(int32 Slot) const;
 
 private:
 	void StartBattle();
+	void WatchCooldowns(float Dt);
+	void Landed(const Eidolon::Event& Event, AEidolonFighter* From, AEidolonFighter* To);
+	void Float(const AEidolonFighter* Over, const FString& Text, const FLinearColor& Colour, float Size, float Height = 130.f);
 	void Happened(const Eidolon::Event& Event);
 	AEidolonFighter* BodyOf(int32 Index) const;
 
 	UPROPERTY() AEidolonHero* Hero;
 	UPROPERTY() AEidolonWarden* Warden;
+	UPROPERTY() AEidolonEffects* Effects;
+	bool bCooling[static_cast<int32>(Eidolon::EAbility::Count)], bWasTempting[static_cast<int32>(Eidolon::EAbility::Count)];
 };

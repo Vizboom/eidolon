@@ -55,8 +55,8 @@ namespace Eidolon
 
 		/** Start a blow. Leave Name empty to let the last one flow into the next. bQuick is for abilities that land at once. */
 		void Strike(const std::string& Name = "", bool bQuick = false, float Haste = 1.f);
-		/** Strike with the move that belongs to an ability, or any move if it has none. */
-		void StrikeAbility(const std::string& Ability);
+		/** Strike with the move that belongs to an ability, or any move if it has none. Wind is how much of the full wind-up to take. */
+		void StrikeAbility(const std::string& Ability, float Wind = 0.3f);
 		/** Hold a blow at the top of its wind-up until the next Strike. */
 		void WindUp(const std::string& Name, float CastTime);
 		void CancelWindUp();
@@ -94,8 +94,11 @@ namespace Eidolon
 	};
 
 	enum class EAbility { Mortal, Heroic, Charge, Pummel, Whirlwind, Execute, Count };
-	struct AbilityDef { const char* Id; const char* Name; float Coef, Range, MinRange, Cooldown, Cost, Gain, Below; bool bOffGlobal, bAround; };
+	struct AbilityDef { const char* Id; const char* Name; float Coef, Range, MinRange, Cooldown, Cost, Gain, Below; bool bOffGlobal, bAround; float Wind, Impact; };
+	/** Wind is the share of a full wind-up it takes; Impact, 0 to 1, is how hard it should look, sound and feel. */
 	const AbilityDef& GetAbility(EAbility Id);
+	/** Delay between using an ability and the weapon arriving. */
+	float AbilityContact(EStyle Style, EAbility Id);
 
 	struct Fighter
 	{
@@ -110,6 +113,12 @@ namespace Eidolon
 		// A basic attack on its way to landing.
 		float BlowT = -1;
 		int BlowTarget = -1;
+		// An ability on its way to landing, and one pressed a moment too early.
+		EAbility Pending = EAbility::Count, Queued = EAbility::Count;
+		float PendingT = 0, QueuedT = 0;
+		int PendingTarget = -1;
+		/** Left open by Mortal Strike: the next Heroic Strike hits harder. */
+		float ExposedT = 0;
 		// Bleed from Mortal Strike.
 		float BleedT = 0, BleedTick = 0;
 		// Enemy casting.
@@ -119,8 +128,8 @@ namespace Eidolon
 		float WantX = 0, WantY = 0;
 	};
 
-	enum class EEvent { Swing, Ability, Hit, CastStart, CastDone, CastStop, Dash, Death };
-	struct Event { EEvent Type; int Source, Target; float Amount; bool bCrit; EAbility Ability; const FoeAbility* Cast; float X, Y; };
+	enum class EEvent { Swing, Ability, Hit, CastStart, CastDone, CastStop, Interrupt, Dash, Death };
+	struct Event { EEvent Type; int Source, Target; float Amount; bool bCrit; EAbility Ability; const FoeAbility* Cast; float X, Y; bool bBleed; };
 
 	/** One hero against any number of wardens. */
 	class Battle
@@ -130,7 +139,7 @@ namespace Eidolon
 		std::function<void(const Event&)> OnEvent;
 		Rng Random;
 		/** The hero has no healer or tank in this slice, so enemies are eased and the hero is hardier. 1 and 1 are the real numbers. */
-		float FoeDamageScale = 0.32f, HeroHealthScale = 3.f;
+		float FoeDamageScale = 0.42f, HeroHealthScale = 3.f;
 		float Time = 0;
 
 		void Reset(float X, float Y, float Dir);
@@ -138,13 +147,17 @@ namespace Eidolon
 		void Step(float Dt);
 		/** Uses an ability. Returns nullptr if it worked, otherwise why not. */
 		const char* Use(EAbility Id);
+		/** Like Use, but a press up to QueueWindow early is remembered and used the moment it can be. */
+		const char* Press(EAbility Id);
+		static constexpr float QueueWindow = 0.4f, ExposedBonus = 1.5f;
 		bool InCombat() const;
 		int NearestFoe(const Fighter& From, float Range) const;
 		static bool InCone(const Fighter& Caster, const FoeAbility& Ability, float X, float Y);
 
 	private:
-		void Emit(EEvent Type, int Source, int Target, float Amount = 0, bool bCrit = false, EAbility Ability = EAbility::Count, const FoeAbility* Cast = nullptr, float X = 0, float Y = 0);
-		void Damage(int Source, int Target, float Coef, bool bCanCrit);
+		void Emit(EEvent Type, int Source, int Target, float Amount = 0, bool bCrit = false, EAbility Ability = EAbility::Count, const FoeAbility* Cast = nullptr, float X = 0, float Y = 0, bool bBleed = false);
+		void Damage(int Source, int Target, float Coef, bool bCanCrit, EAbility Ability = EAbility::Count, const FoeAbility* Cast = nullptr, bool bBleed = false);
+		void Land();
 		void Engage(int Foe);
 		void AutoAttack(int Index, float Dt);
 		void Think(int Index, float Dt);

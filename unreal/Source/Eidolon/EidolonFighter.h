@@ -25,6 +25,11 @@ public:
 	float WantYaw = 0.f;
 	bool bFighting = false;
 	bool bFallen = false;
+	/** How weighty the current blow is, 0 to 1. Drives its trail and sound. */
+	float SwingImpact = 0.f;
+	bool IsWearingArt() const { return Art != nullptr; }
+	/** Shove the body along Way, in centimetres a second. */
+	void Push(const FVector& Way, float Speed);
 	/** Where the weapon was built, for effects. */
 	USceneComponent* GetHand() const { return Hand; }
 
