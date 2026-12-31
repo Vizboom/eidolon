@@ -160,7 +160,7 @@ namespace Eidolon
 		if (Solo > 0.f)
 		{
 			const float K = P.ArmSwing * (1.f - 0.6f * P.Wary);
-			const Vec At = Out.At[BArmR] + Chest * Stance(Vec(-0.13f, -0.5f, 0.12f + 0.16f * K), Vec(-0.12f, -0.1f, 0.24f + 0.04f * K));
+			const Vec At = Out.At[BArmR] + Chest * Stance(Vec(-0.13f, -0.5f, 0.12f + 0.16f * K), Vec(-0.2f, -0.1f, 0.37f + 0.04f * K));
 			Held = Held + (At - Held) * Solo;
 		}
 		if (Drawn > 0.f)
