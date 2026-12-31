@@ -46,7 +46,7 @@ namespace
 	FString NamesOf(const TArray<UAnimSequence*>& Clips)
 	{
 		FString Text;
-		for (const UAnimSequence* C : Clips) Text += C ? FString::Printf(TEXT("%s (%.2fs)  "), *C->GetName(), C->GetPlayLength()) : FString(TEXT("none  "));
+		for (UAnimSequence* C : Clips) Text += C ? FString::Printf(TEXT("%s (%.2fs)  "), *C->GetName(), C->GetPlayLength()) : FString(TEXT("none  "));
 		return Text;
 	}
 }
@@ -131,7 +131,7 @@ void UEidolonArt::Drive(float Dt, const Eidolon::Animator& Anim, const Eidolon::
 		if (!States[Want]) Want = States[Ahead] ? Ahead : Idle;
 	}
 	IdleTime += Dt;
-	const UAnimSequence* Running = States[Want == Idle || Want == Air ? Ahead : Want];
+	UAnimSequence* Running = States[Want == Idle || Want == Air ? Ahead : Want];
 	if (Running) Stride = FMath::Frac(Stride + Dt * FMath::Clamp(Move.Speed / StrideSpeed, 0.3f, 1.8f) / FMath::Max(0.1f, Running->GetPlayLength()));
 
 	Layers.Reset();

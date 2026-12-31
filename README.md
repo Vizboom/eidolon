@@ -25,7 +25,7 @@ Close Unreal, open PowerShell and run:
 irm https://raw.githubusercontent.com/Vizboom/eidolon/main/update.ps1 | iex
 ```
 
-It finds the copy of the project you played last in your Documents folder, fetches the newest code, builds it and opens it. Your `Content` folder is left alone, but changes made in Project Settings or to the source files are replaced. If the project is inside an extra folder such as `Eidolon\unreal`, it is moved up to `Documents\Unreal Projects\Eidolon`, and anything that was in the way goes into `Before tidy-up` there.
+It finds the copy of the project you played last in your Documents folder, fetches the newest code, builds it and opens it. Your `Content` folder is left alone, but changes made in Project Settings or to the source files are replaced. If the project is inside an extra folder such as `Eidolon\unreal`, it is moved up to the `Eidolon` folder, and anything that was in the way goes into `Before tidy-up` there.
 
 ## Detailed characters
 

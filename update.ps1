@@ -71,7 +71,9 @@ function Update-Eidolon {
 	})
 	if ($copies.Count -eq 0) { & $say 'Eidolon.uproject was not found in your Documents folder. Nothing was changed.' 'Red'; return }
 	$folder = $copies[0].DirectoryName
-	$top = "$HOME\Documents\Unreal Projects\Eidolon"
+	# The outermost folder called Eidolon is where the project belongs.
+	$top = $folder
+	for ($up = Get-Item $folder; $up -and $up.FullName -ne (Get-Item "$HOME\Documents").FullName; $up = $up.Parent) { if ($up.Name -eq 'Eidolon') { $top = $up.FullName } }
 	try { $folder = Move-EidolonUp $folder $top }
 	catch {
 		& $say "Could not finish moving the project: $($_.Exception.Message)" 'Red'
