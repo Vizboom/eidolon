@@ -321,11 +321,15 @@ AEidolonWarden::AEidolonWarden(const FObjectInitializer& ObjectInitializer) : Su
 	GetCharacterMovement()->MaxWalkSpeed = Eidolon::WardenStats.Speed * 100.f;
 	GetCharacterMovement()->MaxAcceleration = 1500.f;
 	Anim.Style = Eidolon::EStyle::Brute;
-	ArtKey = TEXT("Warden");
+	ModelName = TEXT("Warden");
+	WeaponName = TEXT("Cleaver");
+	WeaponReach = 120.f;
+	ArtKey = TEXT("Warden"); // only if his own model is missing
 	ArtHeight = 290.f;
 	const FVector Wrist(-0.05f, -1.2f, 0.08f);
 	Skeleton(0.84f, 0.34f, FVector(0.78f, 1.88f, 0.05f), FVector(0.08f, 2.02f, 0.42f), Wrist, 1.25f);
 
+	// Plain shapes, for when his model has not been imported.
 	const uint32 Skin = 0xa8a080, Pale = 0xb89c84, Dark = 0x7c7a62, Iron = 0x3c3a3a, Bone = 0xd8ceb0;
 	Shape(Torso, Ball, FVector(0.f, 0.32f, 0.12f), FVector(1.35f, 1.15f, 1.15f), Skin);
 	Shape(Torso, Ball, FVector(0.f, 0.86f, 0.05f), FVector(1.5f, 0.85f, 0.95f), Pale);

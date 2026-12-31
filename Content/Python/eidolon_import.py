@@ -7,7 +7,8 @@ import unreal
 ART = os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir()), 'Art')
 RESULT = os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir()), 'Saved', 'EidolonImport.txt')
 HEROES = {'Warrior': ('IronSword',), 'Paladin': ('IronHammer', 'WoodShield'),
-          'Priest': ('PlainStaff',), 'Mage': ('CrookedStaff',), 'Druid': ('GnarledStaff',), 'Ranger': ('WoodArrow', 'Longbow', 'BowString')}  # what each one carries
+          'Priest': ('PlainStaff',), 'Mage': ('CrookedStaff',), 'Druid': ('GnarledStaff',), 'Ranger': ('WoodArrow', 'Longbow', 'BowString'),
+          'Warden': ('Cleaver',)}  # what each one carries
 INTO = HERO = ''
 
 
@@ -99,8 +100,8 @@ def plain(colour, metal, rough):
     return build
 
 
-def dress(name, carried):
-    hero(name)
+def pictures(name):
+    """The three textures of a character, or of a weapon painted like one."""
     packing = unreal.TextureCompressionSettings
     colour = bring(name + 'Colour.jpg')
     normal = bring(name + 'Normal.png')
@@ -112,6 +113,13 @@ def dress(name, carried):
     surface.set_editor_property('compression_settings', packing.TC_MASKS)
     for texture in (normal, surface):
         unreal.EditorAssetLibrary.save_loaded_asset(texture)
+    return colour, normal, surface
+
+
+def dress(name, carried):
+    hero(name)
+    looks = pictures(name)
+    painted = [one for one in carried if os.path.exists(os.path.join(ART, name, one + 'Colour.jpg'))]
     # Unreal puts the skeleton in a file of its own, and saving the mesh does not save it.
     skeleton = bring(name + '.fbx', fbx(True)).get_editor_property('skeleton')
     if not skeleton:
@@ -119,13 +127,16 @@ def dress(name, carried):
     unreal.EditorAssetLibrary.save_loaded_asset(skeleton, False)
     for thing in carried:
         bring(thing + '.fbx', fbx(False))
-    material('M_' + name, skin(colour, normal, surface))
+    material('M_' + name, skin(*looks))
+    for thing in painted:
+        material('M_' + thing, skin(*pictures(thing)))
     material('M_Iron', plain((.23, .235, .245), 1.0, .48))
     material('M_Leather', plain((.055, .033, .021), 0.0, .8))
     material('M_Wood', plain((.16, .085, .042), 0.0, .7))
 
     folder = os.path.join(os.path.dirname(ART), 'Content', 'Eidolon', name)
     wanted = [name, name + '_Skeleton', name + 'Colour', name + 'Normal', name + 'Surface', 'M_' + name, 'M_Iron', 'M_Leather', 'M_Wood'] + list(carried)
+    wanted += [part for one in painted for part in (one + 'Colour', one + 'Normal', one + 'Surface', 'M_' + one)]
     lost = [one for one in wanted if not os.path.exists(os.path.join(folder, one + '.uasset'))]
     if lost:
         raise RuntimeError('These were imported but not saved: ' + ', '.join(lost))

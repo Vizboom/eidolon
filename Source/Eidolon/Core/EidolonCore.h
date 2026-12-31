@@ -78,6 +78,10 @@ namespace Eidolon
 		float Draw;
 		/** 1 while a blow should travel flat at the height of the waist. */
 		float Level;
+		/** 1 for a hulking fighter with a great weapon in one hand. Fist is 1 while the blow comes from his empty left hand. */
+		float Brute, Fist;
+		/** How long his legs are beside a hero's. Feet and hips are in a hero's metres, for the rig to stretch. */
+		float Legs;
 	};
 
 	/** Plays blows on a biped. Same clock and curves as src/motion.js. */
@@ -145,9 +149,9 @@ namespace Eidolon
 		int Ahead = 0;
 		bool bSprang = false; // jumped, rather than stepping off an edge
 		bool bAloft = false;
-		float Shove = 0, Hail = 0, Open = 0, Sight = 0;
+		float Shove = 0, Hail = 0, Open = 0, Sight = 0, Fist = 0;
 		int WristSwing = 0;
-		bool bPlaced = false, bPacing = false, bCarry = false;
+		bool bPlaced = false, bPlacedArms = false, bPacing = false, bCarry = false;
 	};
 
 	/** The player's bar comes first, then what the paladin uses by himself. Count also stands for a basic attack. */

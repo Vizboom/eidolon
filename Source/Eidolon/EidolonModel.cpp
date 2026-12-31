@@ -44,8 +44,14 @@ namespace
 		Held->SetRelativeRotation(Straighten(NearestAxis(Middle), FVector(0.f, 0.f, 1.f)));
 		Held->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		const TArray<FName> Slots = Held->GetMaterialSlotNames();
+		UMaterialInterface* Painted = FindAsset<UMaterialInterface>(Folder, TEXT("M_") + Name); // a few have pictures of their own
 		for (int32 i = 0; i < Slots.Num(); ++i)
 		{
+			if (Painted)
+			{
+				Held->SetMaterial(i, Painted);
+				continue;
+			}
 			FString Kind = i == 0 ? TEXT("Iron") : TEXT("Leather");
 			for (const TCHAR* Known : {TEXT("Iron"), TEXT("Leather"), TEXT("Wood")}) if (Slots[i].ToString().StartsWith(Known)) Kind = Known;
 			if (UMaterialInterface* Look = FindAsset<UMaterialInterface>(Folder, TEXT("M_") + Kind)) Held->SetMaterial(i, Look);

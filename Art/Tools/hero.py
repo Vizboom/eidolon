@@ -1,5 +1,5 @@
 """Closes a hero's hands round a handle, makes what they carry, and writes the files Unreal imports.
-Usage: python hero.py Warrior|Paladin|Priest|Mage|Druid|Ranger model.glb OutputFolder   (needs the bpy module)"""
+Usage: python hero.py Warrior|Paladin|Priest|Mage|Druid|Ranger|Warden model.glb OutputFolder   (needs the bpy module)"""
 import sys, os, math
 import bpy, bmesh
 import numpy as np
@@ -85,12 +85,12 @@ def close_fist(mesh, arm, side):
     core = h.copy()
     for i in np.where(finger)[0]:
         by = finger & (abs(x - x[i]) < .017 * k) & (abs(t - t[i]) < .0085 * k); core[i] = (h[by].min() + h[by].max()) / 2
-    base = np.median(core[finger & (x < knuckle + .02 * k)]); rod, wrap = base + .0255, .0268
+    base = np.median(core[finger & (x < knuckle + .02 * k)]); rod, wrap = base + .0255 * GIRTH, .0268 * GIRTH
     print(NAME, side, 'long %.3f thumb %d middle %.3f rod %.3f wrap %.3f' % (long, is_thumb.sum(), base, rod, wrap))
 
     def curl(c):
         c = c.copy(); x, h, t = c.T.copy(); on = (x > knuckle) & ~is_thumb
-        turn = np.clip((x - knuckle) / wrap, 0, 4.1); r = rod - h; close = np.clip(turn / .9, 0, 1); r = r + (.0250 + .0012 * turn - (h - core) - r) * close * close * (3 - 2 * close)
+        turn = np.clip((x - knuckle) / wrap, 0, 4.1); r = rod - h; close = np.clip(turn / .9, 0, 1); r = r + ((.0250 + .0012 * turn) * GIRTH - (h - core) - r) * close * close * (3 - 2 * close)
         c[:, 0] = np.where(on, knuckle + r * np.sin(turn), x); c[:, 1] = np.where(on, rod - r * np.cos(turn), h)
         # The thumb lies down along the front of the closed fingers.
         way = T[T[:, 0] > np.quantile(T[:, 0], .85)].mean(0) - root; way /= np.linalg.norm(way); goal = np.array([.62, .36, -.42]); goal /= np.linalg.norm(goal)
@@ -104,7 +104,7 @@ def close_fist(mesh, arm, side):
     return ids, done, N @ basis, basis.T @ np.array([knuckle - .002, rod, mid]), a, f
 
 
-THUMB = .8
+THUMB, GIRTH = .8, 1.9 if NAME == 'Warden' else 1.  # how far the thumb folds, and how thick a handle and fingers the fist has to close round
 
 
 def material(name, colour, metal, rough):
@@ -126,12 +126,13 @@ def skin(bm, rings, mat, cap=True):
         bm.faces.new(rings[0][::-1]).material_index = mat; bm.faces.new(rings[-1]).material_index = mat
 
 
-def finish(bm, name, mats):
+def finish(bm, name, mats, unwrap=True):
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     me = bpy.data.meshes.new(name); bm.to_mesh(me); bm.free()
     for m in mats: me.materials.append(m)
     o = bpy.data.objects.new(name, me); bpy.context.collection.objects.link(o)
     bpy.context.view_layer.objects.active = o; o.select_set(True); bpy.ops.object.shade_smooth_by_angle(angle=math.radians(32)); o.select_set(False)
+    if not unwrap: return o
     # Simple unwrap, so that Unreal has something to light with.
     bpy.ops.object.select_all(action='DESELECT'); o.select_set(True); bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT'); bpy.ops.uv.smart_project(); bpy.ops.object.mode_set(mode='OBJECT')
     return o
@@ -287,7 +288,57 @@ def string():
     bm = bmesh.new(); rod(bm, [(0, 0, z, .0013) for z in np.linspace(0, 1, 3)], 0, 6); return finish(bm, 'BowString', [leather()])
 
 
-KIT = {'Warrior': [sword], 'Paladin': [hammer, shield], 'Priest': [priest_staff], 'Mage': [mage_staff], 'Druid': [druid_staff], 'Ranger': [arrow, bow, string]}[NAME]
+# The cleaver's outline and hole, traced from the painting it was designed in, which is also its texture. Pixels, x then down.
+CLEAVER = [(75, 1059), (160, 1079), (296, 1098), (434, 1111), (606, 1118), (614, 1112), (641, 1064), (651, 1057), (676, 1063), (692, 1078), (711, 1112), (729, 1117), (1117, 1083), (1650, 1056), (1650, 531),
+           (1010, 527), (920, 531), (919, 544), (907, 544), (906, 531), (889, 531), (888, 542), (844, 545), (843, 532), (802, 534), (800, 546), (779, 544), (779, 532), (682, 526), (538, 502), (511, 505), (476, 496), (450, 501), (444, 490), (245, 438), (207, 438), (206, 448), (197, 451), (116, 907)]
+HOLE = [(338, 581), (361, 585), (376, 607), (371, 634), (353, 649), (326, 644), (311, 622), (316, 596)]
+
+
+def cleaver():
+    """A butcher's cleaver as long as a man's leg. Points along -Y with its edge down (-Z); the origin is the middle of the hand."""
+    from mathutils.geometry import delaunay_2d_cdt
+    bm = bmesh.new(); at = {}; rng = np.random.default_rng(3); outline = np.array(CLEAVER, float); hole = np.array(HOLE, float)
+    def vert(x, y, z, px, py): v = bm.verts.new((x, -y, z)); at[v] = (px, py); return v
+    def edge_at(px): return np.interp(px, outline[:14, 0], (1059, 1079, 1098, 1111, 1116, 1116, 1115, 1115, 1114, 1113, 1112, 1111, 1083, 1056))
+    # The blade: flat, ground down to an edge along the bottom, and a little beaten about.
+    inner = [(x, y) for x in np.arange(110, 1640, 62) for y in (*np.arange(470, 940, 62), 975) if within((x, y), outline, 26) and np.hypot(x - 343, y - 615) > 70]
+    inner += [(x, edge_at(x) - 26) for x in np.arange(110, 1640, 40) if not 590 < x < 750]
+    pts = [Vector(p) for p in [*CLEAVER, *HOLE, *inner]]; a, b = len(CLEAVER), len(HOLE)
+    seams = [(i, (i + 1) % a) for i in range(a)] + [(a + i, a + (i + 1) % b) for i in range(b)]
+    P, _, F, *_ = delaunay_2d_cdt(pts, seams, [], 0, 1e-3)
+    P = np.array(P); thick = np.array([max(.0014, .0125 * min(1, max(0, edge_at(x) - y) / 150)) for x, y in P]); inside = np.array([i >= a + b for i in range(len(P))])
+    thick += np.where(inside & (thick > .012), rng.normal(0, .0007, len(P)), 0)
+    sides = [[vert(s * h, .20 + (1650 - x) * .00065, (605 - y) * .00074, x, y) for (x, y), h in zip(P, thick)] for s in (1, -1)]
+    for f in F:
+        c = P[list(f)].mean(0)
+        if not within(c, outline, 0) or within(c, hole, 0): continue
+        for side in sides: bm.faces.new([side[i] for i in f])
+    for i, j in seams: bm.faces.new((sides[0][i], sides[0][j], sides[1][j], sides[1][i]))
+    # The collar, the bound handle and the pommel, turned about the line of the hand.
+    turned = [(1580, 118), (1588, 134), (1600, 142), (1690, 142), (1704, 136), (1712, 100), (1722, 104)] + [(x, 113 + 5 * (k % 3 == 1)) for k, x in enumerate(np.linspace(1740, 2460, 31))] + [(2472, 108), (2484, 122), (2500, 130), (2590, 146), (2614, 142), (2634, 118), (2655, 60), (2661, 8)]
+    rows = []
+    for px, r in turned:
+        mid = np.interp(px, (1700, 2450), (634, 598))
+        rows.append([vert(r * .00029 * .86 * math.cos(q), (2090 - px) * (.00045 if px < 2090 else .00072), r * .00029 * math.sin(q), px, mid - .93 * r * math.sin(q)) for q in np.arange(20) * math.tau / 20])
+    for one, two in zip(rows, rows[1:]):
+        for i in range(20): bm.faces.new((one[i], one[(i + 1) % 20], two[(i + 1) % 20], two[i]))
+    bm.faces.new(rows[0]); bm.faces.new(rows[-1])
+    uv = bm.loops.layers.uv.new('UVMap')
+    for f in bm.faces:
+        for l in f.loops: px, py = at[l.vert]; l[uv].uv = ((px - 30) / 2670, 1 - (py - 410) / 740)
+    m = material('Cleaver', (.3, .3, .3), 0, .6); folder = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'Warden')
+    image = m.node_tree.nodes.new('ShaderNodeTexImage'); image.image = bpy.data.images.load(os.path.join(folder, 'CleaverColour.jpg')); m.node_tree.links.new(image.outputs[0], m.node_tree.nodes['Principled BSDF'].inputs['Base Color'])
+    return finish(bm, 'Cleaver', [m], False)
+
+
+def within(p, shape, room):
+    """Whether a point is inside an outline, and at least room away from it."""
+    x, y = p; A, B = shape, np.roll(shape, -1, 0); hit = (A[:, 1] > y) != (B[:, 1] > y)
+    if hit.any() and (x < (B[hit, 0] - A[hit, 0]) * (y - A[hit, 1]) / (B[hit, 1] - A[hit, 1]) + A[hit, 0]).sum() % 2 == 0 or not hit.any(): return False
+    d = B - A; k = np.clip(((p - A) * d).sum(1) / (d * d).sum(1), 0, 1); return np.linalg.norm(A + d * k[:, None] - p, axis=1).min() >= room
+
+
+KIT = {'Warden': [cleaver], 'Warrior': [sword], 'Paladin': [hammer, shield], 'Priest': [priest_staff], 'Mage': [mage_staff], 'Druid': [druid_staff], 'Ranger': [arrow, bow, string]}[NAME]
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.ops.import_scene.gltf(filepath=SRC)

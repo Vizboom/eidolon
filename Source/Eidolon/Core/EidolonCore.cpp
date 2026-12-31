@@ -63,6 +63,8 @@ namespace Eidolon
 		return static_cast<float>((Z ^ (Z >> 14)) >> 8) / 16777216.f;
 	}
 
+	static const float BruteLegs = 1.09f; // the warden's legs beside a hero's
+
 	// ------------------------------------------------------------ animation
 	void Animator::Strike(const std::string& Name, bool bQuick, float Haste)
 	{
@@ -202,7 +204,7 @@ namespace Eidolon
 		const float R = V[12] != 0.f ? V[12] : W * CH + Split - Mv.Air * 0.6f, L = -W * CH - Split * 0.9f + Mv.Air * 0.4f;
 		const float Hip = bBrute ? 0.84f : 0.94f, Least = std::min(std::fabs(R), std::fabs(L)), Bend = Least != 0.f ? Least : Split * 0.8f, Sink = V[12] != 0.f ? 0.f : Hip * (1.f - std::cos(Bend));
 		Out.Row = Row;
-		const bool bBlow = Move && !(bFootwork && (Last == "kick" || (bShield && (Last == "bash" || Last == "roar")))); // done from behind his guard
+		const bool bBlow = Move && !(bFootwork && (Last == "kick" || (bShield && (Last == "bash" || Last == "roar")))) && !(bFootwork && bBrute && !bHold && ActT > Dur[0] + Dur[1] + Dur[2]); // done from behind his guard; and a brute goes straight back to his from the end of a blow
 		Out.Ready = Lerp(Out.Ready, bBlow ? 0.f : 1.f, std::min(1.f, Dt * (bBlow ? 13.f : 6.f)));
 		Out.Reach = Lerp(Out.Reach, Move && CurPhase > 0 ? 1.f : 0.f, std::min(1.f, Dt * (CurPhase == 1 ? 26.f : 7.f)));
 		Out.LegRX = R; Out.LegRZ = -W * SH - Low; Out.LegLX = L; Out.LegLZ = W * SH + Low;
@@ -226,7 +228,8 @@ namespace Eidolon
 		struct Lock { const char* Name; float Lag, Cock, Lead, Roll, Shoulders, Draw; };
 		static const Lock Locks[] = {
 			{"slash", -1.13f, 0.45f, 0.85f, 0.f, 0.f, -1.f}, {"backhand", 1.13f, 0.45f, -0.2f, 0.f, -0.1f, 1.f}, {"chop", -0.1f, 0.7f, 0.f, 0.f, 0.f, -1.f}, {"thrust", 0.f, 0.4f, 0.f, 0.f, 0.f, 0.f}, {"rise", -1.4f, 0.55f, 0.f, 1.1f, 0.f, 0.f},
-			{"cleave", -0.8f, 0.5f, 0.8f, 0.f, 0.f, -1.f}, {"recleave", 1.2f, 0.45f, -1.2f, 0.f, -0.85f, 1.f}, {"overhead", 0.f, 0.7f, 0.f, 0.f, 0.f, -0.6f}, {"sweep", -1.571f, 0.47f, 0.55f, 0.f, 0.f, -1.f}, {"whirl", -1.571f, 0.45f, 0.2f, 0.f, 0.f, -1.f}};
+			{"cleave", -0.8f, 0.5f, 0.8f, 0.f, 0.f, -1.f}, {"recleave", 1.2f, 0.45f, -1.2f, 0.f, -0.85f, 1.f}, {"overhead", 0.f, 0.7f, 0.f, 0.f, 0.f, -0.6f}, {"sweep", -1.571f, 0.47f, 0.55f, 0.f, 0.f, -1.f}, {"whirl", -1.571f, 0.45f, 0.2f, 0.f, 0.f, -1.f},
+			{"haul", -0.8f, 0.5f, 0.6f, 0.f, 0.f, -1.f}, {"slam", 0.f, 0.6f, 0.f, 0.f, 0.f, -0.7f}, {"swat", 1.2f, 0.45f, -0.5f, 0.f, -0.3f, 1.f}};
 		const float RestCock = 1.05f;
 		float ToLag = 0, ToCock = RestCock, ToLead = 0, ToRoll = 0, ToTurn = 0, ToDraw = 0;
 		if (Move) for (const Lock& L : Locks) if (Last == L.Name) { ToLag = L.Lag; ToCock = L.Cock; ToLead = L.Lead; ToRoll = L.Roll; ToTurn = L.Shoulders; ToDraw = L.Draw; }
@@ -263,7 +266,8 @@ namespace Eidolon
 
 	void Animator::Pace(float Dt, const Motion& Mv)
 	{
-		const float Speed = std::hypot(Mv.Forward, Mv.Side) / Scale, Aside = Speed > 0.1f ? std::fabs(Mv.Side) / Scale / Speed : 0.f;
+		const bool bBrute = Style == EStyle::Brute;
+		const float Size = Scale * (bBrute ? BruteLegs : 1.f), Speed = std::hypot(Mv.Forward, Mv.Side) / Size, Aside = Speed > 0.1f ? std::fabs(Mv.Side) / Size / Speed : 0.f;
 		const bool bWas = bPacing;
 		const float Was = Cycle, Swung = Walk;
 		bPacing = Mv.bAlive && Mv.Air < 0.5f && Speed > (bPacing ? 0.4f : 0.7f);
@@ -271,7 +275,7 @@ namespace Eidolon
 		{
 			// Strides a second, and the share of each that a foot spends on the ground. A leg only reaches so far, so the faster the run, the longer the flight.
 			// Long, unhurried strides at a run. A slow walk is as long as a leg can reach with one foot always down.
-			Cadence = (0.85f - 0.1275f * Clamp((Speed - 2.f) / 1.5f, 0, 1)) * (Speed < 3.f ? 0.8f + 0.2f * Speed : 1.4f + 0.075f * (Speed - 3.f)) * (1.f + 0.3f * Aside) * (Mv.Forward < -0.3f ? 1.15f : 1.f) / std::sqrt(Scale);
+			Cadence = (0.85f - 0.1275f * Clamp((Speed - 2.f) / 1.5f, 0, 1)) * (Speed < 3.f ? 0.8f + 0.2f * Speed : 1.4f + 0.075f * (Speed - 3.f)) * (1.f + 0.3f * Aside) * (Mv.Forward < -0.3f ? 1.15f : 1.f) * (bBrute ? 1.2f : 1.f) / std::sqrt(Scale); // too heavy to spend long in the air
 			const float Want = Clamp((0.9f - 0.04f * Clamp((Speed - 2.f) / 3.f, 0, 1)) * (1.f - 0.4f * Aside) * (Mv.Forward < -0.3f ? 0.78f : 1.f) * Cadence / Speed, 0.16f, 0.62f);
 			Duty = bWas ? Lerp(Duty, Want, std::min(1.f, Dt * 8.f)) : std::min(0.55f, Want);
 			if (!bWas)
@@ -325,7 +329,7 @@ namespace Eidolon
 		const auto Smooth = [](float K) { K = Clamp(K, 0, 1); return K * K * (3.f - 2.f * K); };
 		const auto Wrap = [](float A) { return A - Tau * std::floor(A / Tau + 0.5f); };
 		const float* V = Row.V;
-		const float VX = Mv.Side / Scale, VZ = Mv.Forward / Scale, Speed = std::hypot(VX, VZ), G = GuardK, Spin = V[13], S = std::sin(Walk), Fwd = VZ < -0.3f ? -1.f : 1.f;
+		const float Stout = Style == EStyle::Brute ? 1.f : 0.f, Legs = Stout > 0.f ? BruteLegs : 1.f, VX = Mv.Side / (Scale * Legs), VZ = Mv.Forward / (Scale * Legs), Speed = std::hypot(VX, VZ), G = GuardK, Spin = V[13], S = std::sin(Walk), Fwd = VZ < -0.3f ? -1.f : 1.f;
 
 		Fast = Lerp(Fast, Clamp((Speed - 1.8f) / 4.5f, 0, 1.15f), std::min(1.f, Dt * 12.f));
 
@@ -334,7 +338,7 @@ namespace Eidolon
 		const bool bLunge = Left > 0.f && Left < Dur[1] + 0.16f;
 		const float Lunge = bLunge ? Move->Key[1].V[10] : V[10], Hips = V[10] * (1.f - Amt * 0.75f) * 0.8f;
 		const float Stern = Style == EStyle::One ? 1.f : 0.f; // the paladin holds himself like a man on parade: upright, feet together, nothing idle
-		float HomeX[2] = {0.14f - 0.03f * Stern + 0.05f * G, -0.14f + 0.03f * Stern - (0.09f - 0.04f * Stern) * G}, HomeZ[2] = {0.11f - 0.01f * Stern + (0.24f - 0.08f * Stern) * G + std::max(0.f, Lunge) * 0.85f, 0.09f + 0.01f * Stern - (0.33f - 0.12f * Stern) * G + std::max(0.f, Lunge - 0.25f) * 0.7f}, HomeYaw[2] = {0.16f + 0.06f * Stern * (1.f - G), -0.2f - 0.45f * G};
+		float HomeX[2] = {0.14f - 0.03f * Stern + 0.05f * G + 0.1f * Stout, -0.14f + 0.03f * Stern - (0.09f - 0.04f * Stern) * G - 0.1f * Stout}, HomeZ[2] = {0.11f - 0.01f * Stern + (0.24f - 0.08f * Stern) * G + std::max(0.f, Lunge) * 0.85f, 0.09f + 0.01f * Stern - (0.33f - 0.12f * Stern) * G + std::max(0.f, Lunge - 0.25f) * 0.7f}, HomeYaw[2] = {0.16f + 0.06f * Stern * (1.f - G), -0.2f - 0.45f * G};
 		if (bArcher)
 		{
 			// She stands side-on, left foot towards the mark: a little at rest, and squarely across it to shoot.
@@ -372,7 +376,7 @@ namespace Eidolon
 				K = SwingKey{U, Lerp(W.Along, R.Along, Running), Lerp(W.High, R.High, Running), Lerp(W.Pitch, R.Pitch, Running)};
 			}
 			const float Along = K.Along * Travel * Fwd / std::max(0.1f, Speed);
-			return FootPose{(i ? -1.f : 1.f) * (0.115f - 0.045f * Fast) + VX * Along, K.High * Size, Hips + (Fwd > 0 ? 0.02f : 0.07f) + VZ * Along, K.Pitch * Size * (0.25f + 0.75f * Straight) * (Fwd > 0 ? 1.f : 0.7f), (i ? -0.1f : 0.1f) + Out.HipYaw * 0.6f, false};
+			return FootPose{(i ? -1.f : 1.f) * (0.115f - 0.045f * Fast + 0.1f * Stout) + VX * Along, K.High * Size, Hips + (Fwd > 0 ? 0.02f : 0.07f) + VZ * Along, K.Pitch * Size * (0.25f + 0.75f * Straight) * (Fwd > 0 ? 1.f : 0.7f), (i ? -0.1f : 0.1f) + Out.HipYaw * 0.6f, false};
 		};
 		// A jump. He pushes off with straight legs and pointed toes, tucks, and reaches for the floor. From a run it is a leap from one foot to the other.
 		const bool bAir = Mv.Air > 0.5f, bLanded = bAloft && !bAir;
@@ -485,7 +489,7 @@ namespace Eidolon
 		Out.Rest = Lerp(Out.Rest, (1.f - Amt) * (1.f - G) * (Move ? 0.f : 1.f), std::min(1.f, Dt * 7.f));
 		const float Lean = std::tanh(2.5f * std::sin(T * 0.42f)) * (1.f - 0.85f * Stern), About = std::sin(T * (0.37f - 0.1f * Stern)) * (1.f - 0.25f * Stern);
 		Need += bArcher ? 0.f : G * (1.f - Amt) * 0.02f * (1.f - 0.7f * Stern) * std::sin(T * 3.1f) + Out.Rest * 0.012f;
-		Out.HipX = -0.01f + std::cos(Walk) * -0.025f * Amt - Lean * 0.045f * Out.Rest + std::sin(T * 1.55f) * 0.012f * (1.f - 0.7f * Stern) * G * (1.f - Amt);
+		Out.HipX = -0.01f + std::cos(Walk) * -0.025f * (1.f + 1.8f * Stout) * Amt - Lean * 0.045f * Out.Rest + std::sin(T * 1.55f) * 0.012f * (1.f - 0.7f * Stern) * G * (1.f - Amt);
 		Out.HeadY += Out.Rest * 0.5f * About * About * About;
 		Out.HeadX += Out.Rest * 0.05f * std::sin(T * 0.29f);
 		for (int i = 0; i < 2; ++i)
@@ -496,8 +500,8 @@ namespace Eidolon
 			const float Due = O.bDown ? 1.f : F.bStep ? Smooth((F.U - 0.45f) / 0.5f) : 0.f; // a foot about to land already needs the room
 			if (Due <= 0.f) continue;
 			const float C = std::cos(F.Pitch), N = std::sin(F.Pitch), Back = -0.107f * C + 0.1f * N, AnkleY = 0.045f + 0.1f * C + 0.107f * N + std::max(0.f, -N) * 0.17f; // standing on the heel lifts the ankle
-			const float DX = F.X + Back * std::sin(F.Yaw) - Out.HipX - (i ? -0.1f : 0.1f), DZ = F.Z + Back * std::cos(F.Yaw) - Hips - 0.02f;
-			Need += std::max(0.f, 0.978f - F.Y - AnkleY - std::sqrt(std::max(0.12f, Lerp(0.64f, 0.7f, std::min(1.f, Amt * 2.f)) - DX * DX - DZ * DZ)) - Need) * Due;
+			const float DX = F.X + Back * std::sin(F.Yaw) - Out.HipX - (i ? -0.1f : 0.1f) * (1.f + 0.4f * Stout), DZ = F.Z + Back * std::cos(F.Yaw) - Hips - 0.02f;
+			Need += std::max(0.f, 0.978f - F.Y - AnkleY - std::sqrt(std::max(0.12f, Lerp(0.64f, 0.7f, std::min(1.f, Amt * 2.f)) * (1.f - 0.06f * Stout) - DX * DX - DZ * DZ)) - Need) * Due;
 		}
 		Need = Lerp(Need + (0.17f * Crouch + 0.2f * Taken) * Soft, 0, Air);
 		Drop = Lerp(Drop, std::min(0.42f, Need), std::min(1.f, Dt * (Need > Drop ? 34.f - 6.f * Amt : bAir ? 18.f : 11.f + 11.f * Amt)));
@@ -512,9 +516,18 @@ namespace Eidolon
 		CarryK = Clamp(CarryK + (bCarry ? Dt / 0.4f : -Dt / (Move ? 0.22f : 0.35f)), 0, 1);
 		Out.Carry = Smooth(CarryK);
 		const bool bTwoHands = Style == EStyle::Two && !bCarry && !(Move && Last == "kick");
-		TwoK = Clamp(TwoK + (bTwoHands ? Dt / (Move ? 0.25f : 0.4f) : -Dt / 0.22f), 0, 1);
+		if (Stout <= 0.f) TwoK = Clamp(TwoK + (bTwoHands ? Dt / (Move ? 0.25f : 0.4f) : -Dt / 0.22f), 0, 1);
 		Out.Two = Style == EStyle::Two ? Smooth(TwoK) : 0.f;
 		Out.One = Style == EStyle::One ? 1.f : 0.f; Out.Wary = G;
+		if (Stout > 0.f)
+		{
+			// The left hand joins in only to bring the cleaver down from overhead, and strikes by itself in one other blow.
+			const bool bBoth = Move && Last == "slam" && ActT < Dur[0] + Dur[1] + Dur[2];
+			TwoK = bPlacedArms ? Clamp(TwoK + (bBoth ? Dt / std::max(0.1f, Dur[0] * 0.8f) : -Dt / 0.3f), 0, 1) : 0.f; bPlacedArms = true;
+			Out.Two = Smooth(TwoK);
+			Fist = Lerp(Fist, Move && Last == "club" ? 1.f : 0.f, std::min(1.f, Dt * 13.f));
+		}
+		Out.Brute = Stout; Out.Fist = Fist; Out.Legs = Legs;
 		Out.bArcher = bArcher; Out.Aim = G; Out.Pull = Smooth((Sight - 0.4f) / 0.6f);
 		Out.ArmSwing = S * std::min(1.f, Amt * 1.6f); Out.Jog = Fast * Amt;
 		const float Aloft = Move || Out.Ready < 0.5f ? 0.f : 1.f; // a blow has first call on his body

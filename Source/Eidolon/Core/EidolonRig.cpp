@@ -16,10 +16,11 @@ namespace Eidolon
 #include "Mage.inl"
 #include "Druid.inl"
 #include "Ranger.inl"
-	const RigBind &WarriorRig = WarriorBind, &PaladinRig = PaladinBind, &PriestRig = PriestBind, &MageRig = MageBind, &DruidRig = DruidBind, &RangerRig = RangerBind;
+#include "Warden.inl"
+	const RigBind &WarriorRig = WarriorBind, &PaladinRig = PaladinBind, &PriestRig = PriestBind, &MageRig = MageBind, &DruidRig = DruidBind, &RangerRig = RangerBind, &WardenRig = WardenBind;
 	const RigBind* RigNamed(const char* Name)
 	{
-		const struct { const char* Name; const RigBind* Bind; } All[] = {{"Warrior", &WarriorBind}, {"Paladin", &PaladinBind}, {"Priest", &PriestBind}, {"Mage", &MageBind}, {"Druid", &DruidBind}, {"Ranger", &RangerBind}};
+		const struct { const char* Name; const RigBind* Bind; } All[] = {{"Warrior", &WarriorBind}, {"Paladin", &PaladinBind}, {"Priest", &PriestBind}, {"Mage", &MageBind}, {"Druid", &DruidBind}, {"Ranger", &RangerBind}, {"Warden", &WardenBind}};
 		for (const auto& One : All) if (std::string(One.Name) == Name) return One.Bind;
 		return nullptr;
 	}
@@ -90,12 +91,14 @@ namespace Eidolon
 		const Vec* B = Bind.At;
 		const float* V = P.Row.V;
 		// Between blows a two-handed fighter squares up behind his weapon.
-		const float Ward = P.Ready * P.Two;
+		const float Ward = P.Ready * P.Two * (1.f - P.Brute);
+		// A brute's body is wider and far deeper than a hero's.
+		const float Big = P.Brute, Wider = 1.f + 0.5f * Big, Deeper = 1.f + 0.75f * Big, Legs = P.Legs > 0.f ? P.Legs : 1.f;
 		const float Drawn = std::fabs(P.Draw), Level = P.Level * (1.f - P.Carry) * (1.f - Drawn);
 		// Nor does he coil further than lets both hands reach the shoulder he draws back over.
 		const float Squared = P.TorsoY + (0.12f - 0.06f * P.ArmSwing - P.TorsoY) * Ward, Aside = P.bArcher ? -0.3f - 0.85f * P.Aim : 0.f, Yaw = Squared + (Bound(Squared, -0.35f, 0.4f) - Squared) * Drawn + Aside; // an archer stands side-on
 		const Quat Rig = Rx(P.RigPitch) * Ry(V[13]) * Rz(P.RigRoll), Twist = Ry(Yaw) * Rx(P.TorsoX) * Rz(P.TorsoZ);
-		const Vec RigAt(P.HipX, -P.HipDrop - std::min(0.f, V[11]) * 0.6f, P.RigZ);
+		const Vec RigAt = Vec(P.HipX, -P.HipDrop - std::min(0.f, V[11]) * 0.6f, P.RigZ) * Legs;
 		const auto Place = [&](int Bone, int Parent, const Quat& Turn) { Out.At[Bone] = Out.At[Parent] + Out.Turn[Parent] * (B[Bone] - B[Parent]); Out.Turn[Bone] = Turn; };
 
 		// Hips and spine. The twist is shared out from the hips to the chest.
@@ -118,7 +121,7 @@ namespace Eidolon
 			const Vec Ahead(0, 0, 1), Splay = Vec(B[Toe].X - B[Foot].X, 0, B[Toe].Z - B[Foot].Z);
 			const Quat Face = Ry(F.Yaw), Flat = Face * Ry(-std::atan2(Splay.X, Splay.Z)); // the model's feet point outwards a little
 			const Quat Tilt = Face * Rx(F.Pitch) * Face.Inverse();
-			const Vec Ball(F.X, B[Toe].Y + F.Y + std::max(0.f, -std::sin(F.Pitch)) * 0.17f, F.Z);
+			const Vec Ball(F.X * Legs, B[Toe].Y + (F.Y + std::max(0.f, -std::sin(F.Pitch)) * 0.17f) * Legs, F.Z * Legs);
 			Vec At = Ball + Tilt * (Flat * (B[Foot] - B[Toe]));
 			Place(Thigh, BHips, Quat());
 			const float Upper = Length(B[Shin] - B[Thigh]), Lower = Length(B[Foot] - B[Shin]);
@@ -164,6 +167,7 @@ namespace Eidolon
 			const float Side = i ? -1.f : 1.f;
 			const int Collar = i ? BShoulderR : BShoulderL;
 			Goal[i] = Waist + Chest * (Vec(Side * StandInShoulder, StandInShoulderY - StandInHip, 0) + ArmTurn[i] * Vec(0, -0.64f, 0.05f));
+			if (Big > 0.f) Goal[i] = Out.At[BChest] + Chest * (B[Collar + 1] - B[BChest] + ArmTurn[i] * Vec(0, -0.84f, 0.06f));
 			if (P.bArcher) Bow(i ? Out.At[BArmL] : Out.At[BChest] + Chest * (B[BArmL] - B[BChest]));
 			// The collar bone follows a raised arm part of the way.
 			const Vec Rest = Chest * Vec(Side, 0, 0);
@@ -187,21 +191,28 @@ namespace Eidolon
 			Held = Held + (At - Held) * P.Carry;
 		}
 		// With a shield: arms easy at his sides, or the shield up in front and the weapon cocked by the shoulder.
-		const float Solo = P.One * P.Ready;
+		const float Solo = std::max(P.One * P.Ready, Big * std::max(P.Ready, P.Fist));
 		const auto Stance = [&](const Vec& Easy, const Vec& Wary) { return Easy + (Wary - Easy) * P.Wary; };
 		if (Solo > 0.f)
 		{
 			const float K = P.ArmSwing * (1.f - 0.6f * P.Wary);
-			const Vec At = Out.At[BArmR] + Chest * Stance(Vec(-0.1f, -0.38f, 0.26f + 0.05f * K), Vec(-0.2f, -0.1f, 0.37f + 0.04f * K));
+			const Vec At = Out.At[BArmR] + Chest * (Big > 0.f ? Stance(Vec(-0.24f, -0.74f, 0.14f + 0.1f * K), Vec(-0.24f, -0.42f, 0.4f + 0.05f * K)) : Stance(Vec(-0.1f, -0.38f, 0.26f + 0.05f * K), Vec(-0.2f, -0.1f, 0.37f + 0.04f * K)));
 			Held = Held + (At + Chest * (Vec(-0.06f, 0.5f, -0.12f) * P.Hail + (P.Loft > 0.f ? Vec(-0.15f, 0.1f, 0.2f) : Vec(0.03f, 0.f, 0.22f)) * P.Loft) - Held) * Solo;
 		}
 		if (Drawn > 0.f)
 		{
 			// Wound up: hands by the shoulder he draws back over.
-			const Vec At = P.Draw > 0.f ? Out.At[BArmL] + Chest * (Vec(-0.03f, 0.2f, 0.13f) + Vec(-0.04f, -0.07f, 0.13f) * P.One) : Out.At[BArmR] + Chest * Vec(-0.02f, 0.27f, 0.05f);
+			const Vec At = P.Draw > 0.f ? Out.At[BArmL] + Chest * (Vec(-0.03f, 0.2f, 0.13f) + Vec(-0.04f, -0.07f, 0.13f) * P.One + Vec(-0.12f, -0.18f, 0.4f) * Big) : Out.At[BArmR] + Chest * (Vec(-0.02f, 0.27f, 0.05f) + Vec(-0.1f, 0.05f, 0.f) * Big);
 			Held = Held + (At - Held) * Drawn;
 		}
 		Held.Y += (RigAt.Y + 1.1f - Held.Y) * Level;
+		if (Big > 0.f && P.Two < 1.f)
+		{
+			// So long a blade must finish above and in front of the leg he steps out on.
+			const float Low = std::max(0.f, RigAt.Y + 1.36f - Held.Y) * (1.f - P.Two) * (1.f - Solo);
+			const float Back = Solo * (1.f - Solo) * 4.f; // and be lifted over his knees on its way back
+			Held = Held + Vec(0, Low + 0.2f * Back, Low * 0.6f + 0.12f * Back);
+		}
 
 		// Wrists are locked, so the leading forearm decides where the sword points.
 		Vec Haft, Palm;
@@ -217,13 +228,15 @@ namespace Eidolon
 				Lag += (std::atan2(Left.Y, Up.Y) + (Lag < 0.f ? -Turned : Turned) - Lag) * Level;
 			}
 			const Vec Side = Up * std::cos(Lag) + Left * std::sin(Lag);
-			const Vec Way = Fore * std::cos(P.Cock) + Side * std::sin(P.Cock), Flat = Unit(Vec(Way.Z, 0, -Way.X), Side); // a level cut needs the blade gripped level too
+			Vec Way = Fore * std::cos(P.Cock) + Side * std::sin(P.Cock);
+			if (Big > 0.f && Way.Y < -0.12f) Way = Unit(Vec(Way.X, 0, Way.Z), Vec(0, 0, 1)) * 0.98f + Vec(0, -0.12f - 0.1f * (1.f - std::exp((Way.Y + 0.12f) * 4.f)), 0); // nor may it go through the floor
+			const Vec Flat = Unit(Vec(Way.Z, 0, -Way.X), Side); // a level cut needs the blade gripped level too
 			Out.WeaponTurn = Align(Vec(0, 0, 1), Vec(0, 1, 0), Way, Side + (Flat * (Dot(Flat, Side) < 0.f ? -1.f : 1.f) - Side) * Level) * Rz(P.Roll);
 			if (Ward > 0.f) Out.WeaponTurn = Mix(Out.WeaponTurn, Rig * Rx(-0.6f - 0.05f * P.ArmSwing), Ward);
 			if (Solo > 0.f)
 			{
-				const Vec Way1 = Unit(Stance(Vec(-0.06f, 0.97f, 0.1f), Vec(0.08f, 0.93f, -0.05f)), Vec(0, 0, 1));
-				Out.WeaponTurn = Mix(Out.WeaponTurn, Chest * Align(Vec(0, 0, 1), Vec(0, 1, 0), Way1, Vec(0, 0.2f, -1)), Solo);
+				const Vec Way1 = Unit(Big > 0.f ? Stance(Vec(0.05f, -0.3f, 0.95f), Vec(0.2f, 0.72f, 0.62f)) : Stance(Vec(-0.06f, 0.97f, 0.1f), Vec(0.08f, 0.93f, -0.05f)), Vec(0, 0, 1));
+				Out.WeaponTurn = Mix(Out.WeaponTurn, Chest * Align(Vec(0, 0, 1), Vec(0, 1, 0), Way1, Big > 0.f ? Vec(0, 1, -0.4f) : Vec(0, 0.2f, -1)), Solo);
 			}
 			if (P.Carry > 0.f)
 			{
@@ -243,8 +256,8 @@ namespace Eidolon
 		const auto Clear = [&](const Vec& Spot) // how far Spot has to move for a fist there to miss the body
 		{
 			const Vec L = Chest.Inverse() * (Spot - Out.At[BChest]);
-			if (L.Y > 0.12f || L.Y < -0.75f) return Vec();
-			const float K = std::sqrt(L.X * L.X / (0.27f * 0.27f) + L.Z * L.Z / (0.23f * 0.23f));
+			if (L.Y > 0.12f || L.Y < -0.75f - 0.2f * Big) return Vec();
+			const float K = std::sqrt(L.X * L.X / (0.27f * 0.27f * Wider * Wider) + L.Z * L.Z / (0.23f * 0.23f * Deeper * Deeper));
 			return K >= 1.f ? Vec() : Chest * (Vec(L.X, 0, L.Z + 0.02f) * (1.f / std::max(K, 0.15f) - 1.f));
 		};
 		// The left arm has to come round the front of the body to reach the handle, so its hand may not go back past the belly.
@@ -252,14 +265,14 @@ namespace Eidolon
 		{
 			const Vec L = Chest.Inverse() * (Spot - Out.At[BChest]);
 			const float Low = Bound((0.2f - L.Y) / 0.15f, 0.f, 1.f) * Bound((0.3f - L.X) / 0.15f, 0.f, 1.f);
-			Vec Push(0, 0, std::max(0.f, 0.27f - L.Z) * Low);
+			Vec Push(0, 0, std::max(0.f, 0.27f * Deeper - L.Z) * Low);
 			// Nor may the arm lie across the chest on its way there.
 			const Vec S = Chest.Inverse() * (Out.At[BArmL] - Out.At[BChest]);
 			for (float K : {0.4f, 0.55f, 0.7f})
 			{
 				const Vec M = S + (L - S) * K;
 				if (M.Y > 0.12f) continue;
-				const float Side = Bound(M.X / 0.26f, -1.f, 1.f), Front = 0.18f * std::sqrt(1.f - Side * Side) * Bound((0.12f - M.Y) / 0.08f, 0.f, 1.f);
+				const float Side = Bound(M.X / (0.26f * Wider), -1.f, 1.f), Front = 0.18f * Deeper * std::sqrt(1.f - Side * Side) * Bound((0.12f - M.Y) / 0.08f, 0.f, 1.f);
 				Push.Z = std::max(Push.Z, (Front - M.Z) / K);
 			}
 			return Chest * Push;
@@ -292,6 +305,15 @@ namespace Eidolon
 					Goal[0] = Out.At[BArmL] + Chest * Stance(Vec(0.13f, -0.4f, 0.25f - 0.1f * Pumped), Vec(-0.1f, -0.2f + 0.14f * P.Jog, 0.4f - 0.03f * Pumped)) + Rig * Vec(0, 0.05f, P.Shove > 0.f ? 0.24f : 0.16f) * P.Shove + Chest * Vec(0, 0.03f, 0.16f) * std::max(0.f, P.TorsoX - 0.1f) + Chest * Vec(0.28f, -0.07f, -0.2f) * P.Open + Chest * Vec(0.08f, 0.12f, 0.f) * P.Loft; // clear of his thigh as he leans into a blow
 					return;
 				}
+				if (Big > 0.f)
+				{
+					// His empty hand hangs like an ape's, or is held out ready to grab.
+					const Vec Easy = Out.At[BArmL] + Chest * (Stance(Vec(0.22f, -0.76f, 0.1f - 0.16f * K), Vec(0.2f, -0.46f, 0.46f - 0.08f * K)) + Vec(0.1f, 0.2f, 0.f) * std::max(0.f, P.Loft));
+					const Vec Loose = Flung + (Easy - Flung) * P.Ready;
+					Goal[0] = Loose + (Held + Haft * SecondHand - Loose) * P.Two;
+					Goal[0] = Goal[0] + Clear(Goal[0]) * (1.f - P.Two);
+					return;
+				}
 				Goal[0] = Free + (Held + Haft * SecondHand - Free) * P.Two;
 				Goal[0] = Goal[0] + Clear(Goal[0]) * (1.f - P.Two);
 			}
@@ -312,6 +334,7 @@ namespace Eidolon
 				Vec Way = Unit(Clean * (1.f - Drawn) + Chest * (i ? Vec(P.Draw > 0.f ? 0.f : -0.45f, -0.1f, 1.f) : Vec(P.Draw > 0.f ? 0.45f : 0.1f, -0.4f, 1.f)) * Drawn + (Chest * (i ? Vec(-0.35f, -0.93f, -0.1f) : Vec(0.2f, -0.5f, -0.85f)) - Clean) * P.Carry, Natural);
 				if (!i && Ward > 0.f) Way = Unit(Way + (Chest * Vec(0.35f, -0.9f, -0.5f) - Way) * (Ward * (1.f - Drawn)), Way); // on guard the left elbow hangs by his ribs, under the handle
 				if (P.One > 0.f) Way = Unit(Way + (Chest * (i ? Stance(Vec(-0.35f, -0.1f, -1), Vec(-0.6f, -0.8f, -0.3f)) : Stance(Vec(0.12f, -0.4f, -1), Vec(0.35f, -0.9f, -0.1f)) + Vec(1.f, 0.4f, 0) * std::max(0.f, P.Shove) + Vec(0.2f, 0, -0.6f) * P.Open) - Way) * (i ? Solo : 1.f), Way);
+				if (Big > 0.f) Way = Unit(Way + (Chest * (i ? Vec(-0.75f, -0.25f, -0.75f) : Vec(0.4f, -0.7f, -0.6f)) - Way) * (i ? Solo : 1.f - P.Two), Way);
 				if (P.bArcher) Way = Unit(i ? Chest * Vec(-0.55f, -0.75f, -0.45f) * (1.f - P.Aim) + Rig * Vec(-0.45f, -0.12f, -1.f) * P.Aim : Chest * Vec(0.55f, -0.7f, -0.45f) * (1.f - P.Aim) + Rig * Vec(1.f, -0.45f, 0.f) * P.Aim, Natural);
 				// The wrist depends on how the hand turns and the hand on the forearm, so settle them together.
 				Vec Fly = Unit(Goal[i] - Shoulder, Down), Elbow, Wrist;
@@ -338,7 +361,7 @@ namespace Eidolon
 					for (const Vec& Point : {Shoulder + (Elbow - Shoulder) * 0.75f, Elbow, Elbow + (Wrist - Elbow) * 0.35f, Elbow + (Wrist - Elbow) * 0.7f})
 					{
 						const Vec L = Chest.Inverse() * (Point - Out.At[BChest]);
-						const float Wide = 0.25f + 0.03f * Hold, K = std::sqrt(L.X * L.X / (Wide * Wide) + L.Z * L.Z / (0.235f * 0.235f)); // a free arm may brush his side
+						const float Wide = (0.25f + 0.03f * Hold) * Wider, K = std::sqrt(L.X * L.X / (Wide * Wide) + L.Z * L.Z / (0.235f * 0.235f * Deeper * Deeper)); // a free arm may brush his side
 						if (K < 1.f && L.Y < 0.1f) Push = Push + Chest * (Vec(L.X + Side * 0.08f, 0.03f, L.Z + 0.06f) * ((1.f - K) * 14.f));
 					}
 					Way = Unit(Way + Push, Way);

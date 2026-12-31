@@ -160,7 +160,7 @@ function Update-Eidolon {
 	$art = Get-ChildItem "$folder\Art\*\*" -File | Where-Object { $_.Extension -ne '.py' } | Sort-Object FullName | Get-FileHash -Algorithm MD5 | ForEach-Object { $_.Hash.Substring(0, 6) }
 	$env:EIDOLON_ART = ($art -join '') + (Get-FileHash "$folder\Content\Python\eidolon_import.py" -Algorithm MD5).Hash.Substring(0, 6)
 	$result = "$folder\Saved\EidolonImport.txt"
-	$made = 'Warrior', 'Paladin', 'Priest', 'Mage', 'Druid', 'Ranger' | ForEach-Object { "$folder\Content\Eidolon\$_\$_" }
+	$made = 'Warrior', 'Paladin', 'Priest', 'Mage', 'Druid', 'Ranger', 'Warden' | ForEach-Object { "$folder\Content\Eidolon\$_\$_" }
 	$lacking = @($made | Where-Object { -not (Test-Path "$_.uasset") -or -not (Test-Path "${_}_Skeleton.uasset") }).Count + [int](-not (Test-Path "$folder\Content\Eidolon\Castle\UnderWalls.uasset"))
 	$have = if (Test-Path $result) { (Get-Content $result -Raw) } else { '' }
 	if (($have -ne "ok $env:EIDOLON_ART") -or $lacking) {

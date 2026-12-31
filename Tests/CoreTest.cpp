@@ -308,6 +308,50 @@ static void Archery()
 }
 
 /** A jump: he gathers, stretches, tucks, reaches for the floor and takes the weight, with nothing snapping and no foot through the floor. */
+/** The warden: his cleaver stays in his hand and clear of his own body and the floor, his feet stay put, and nothing snaps. */
+static void Brutes()
+{
+	// Shortest distance from a point to a line between two joints.
+	const auto Gap = [](const Vec& P, const Vec& A, const Vec& B) { const Vec D = B - A; const float K = std::max(0.f, std::min(1.f, Dot(P - A, D) / Dot(D, D))); return Length(P - A - D * K); };
+	for (const char* Blow : {"", "haul", "slam", "swat", "club", "held haul", "held slam"})
+		for (float Speed : {0.f, 2.f, 5.f})
+		{
+			Animator A; A.bFootwork = true; A.Style = EStyle::Brute; A.Scale = 1.25f; Motion M; M.Speed = M.Forward = Speed; M.Guard = 1;
+			RigPose R, Prev; float Loose = 0, Off = 0, Low = 9, Leg = 9, Trunk = 9, Fast = 0, Slip = 0, Sole = 9; int LegAt = 0, TrunkAt = 0, FastAt = 0, FastBone = 0, LowAt = 0; const std::string Name = Blow; const bool bHeld = Name.find("held") == 0; bool bWasDown[2] = {false, false}; float Drag[2] = {0, 0};
+			for (int i = 0; i < 900; ++i)
+			{
+				const float Dt = 1.f / 240;
+				if (i == 300 && !Name.empty()) { if (bHeld) A.WindUp(Name.substr(5), 1.8f); else A.Strike(Name); }
+				if (i == 730 && bHeld) A.Strike();
+				const BodyPose& P = A.Step(Dt, M); SolveRig(WardenRig, P, R);
+				if (i > 200)
+				{
+					Loose = std::max(Loose, Length(R.At[BHandR] + R.Turn[BHandR] * WardenRig.Grip[1] - R.WeaponAt));
+					if (P.Two > 0.98f) Off = std::max(Off, Length(R.At[BHandL] + R.Turn[BHandL] * WardenRig.Grip[0] - R.WeaponAt - R.WeaponTurn * Vec(0, 0, -0.19f)));
+					for (int H = 0; H < 5; ++H) for (int K = 0; K < 8; ++K)
+					{
+						const Vec Q = R.WeaponAt + R.WeaponTurn * Vec(0, 0.05f - 0.105f * static_cast<float>(H), 0.24f + 0.14f * static_cast<float>(K));
+						if (Q.Y < Low) { Low = Q.Y; LowAt = i; }
+						for (int S = 0; S < 2; ++S) { const int T = S ? BThighR : BThighL; const float D = std::min(Gap(Q, R.At[T], R.At[T + 1]), Gap(Q, R.At[T + 1], R.At[T + 2])); if (D < Leg) { Leg = D; LegAt = i; } }
+						const float D = Gap(Q, R.At[BHips], R.At[BHead]); if (D < Trunk) { Trunk = D; TrunkAt = i; }
+					}
+					for (int B = 0; B < BoneCount; ++B) { const float V = Length((R.At[B] - R.At[BHips]) - (Prev.At[B] - Prev.At[BHips])) / Dt; if (V > Fast) { Fast = V; FastAt = i; FastBone = B; } }
+					for (int S = 0; S < 2; ++S)
+					{
+						const int B = S ? BToeR : BToeL;
+						Drag[S] = P.Foot[S].bDown && bWasDown[S] ? Drag[S] + R.At[B].Z - Prev.At[B].Z + Speed / 1.25f * Dt : 0.f; Slip = std::max(Slip, std::fabs(Drag[S]));
+						bWasDown[S] = P.Foot[S].bDown; Sole = std::min(Sole, R.At[B].Y);
+					}
+				}
+				Prev = R;
+			}
+			const std::string At = "warden " + (Name.empty() ? "on guard" : Name) + " at " + std::to_string(static_cast<int>(Speed));
+			std::printf("%s: grip %.1f cm, left %.1f, blade %.0f cm off the floor (%d), %.0f from his legs (%d), %.0f from his middle (%d), %s at up to %.0f m/s (%d), feet slip %.1f cm\n", At.c_str(), static_cast<double>(Loose * 100), static_cast<double>(Off * 100), static_cast<double>(Low * 100), LowAt, static_cast<double>(Leg * 100), LegAt, static_cast<double>(Trunk * 100), TrunkAt, BoneNames[FastBone], static_cast<double>(Fast), FastAt, static_cast<double>(Slip * 100));
+			Expect(Loose < 0.005f && Off < 0.03f, ("his hands stay on the handle: " + At).c_str()); Expect(Low > 0.02f, ("the cleaver clears the floor: " + At).c_str()); Expect(Leg > 0.12f, ("the cleaver clears his legs: " + At).c_str()); Expect(Trunk > 0.3f, ("the cleaver clears his body: " + At).c_str());
+			Expect(Fast < (Name.empty() ? 9.f : 26.f), ("nothing snaps: " + At).c_str()); Expect(Slip < 0.03f && Sole > 0.03f, ("his feet stay put: " + At).c_str());
+		}
+}
+
 static void Jumping()
 {
 	const float Dt = 1.f / 120;
@@ -588,7 +632,7 @@ static void Tank()
 
 int main()
 {
-	Parity(); Swings(); Body(); Edges(); Wrists(); Footing(); Gait(); Archery(); Jumping(); Bearing(); LeftArm(); Abilities(); Sounds(); Tank();
+	Parity(); Swings(); Body(); Edges(); Wrists(); Footing(); Gait(); Archery(); Brutes(); Jumping(); Bearing(); LeftArm(); Abilities(); Sounds(); Tank();
 	{ // damage lands at contact, not when the arm starts moving
 		Battle B; B.Reset(0, 0, 0); B.AddWarden(2, 0, 3.14f); float Swing = -1, Hit = -1; B.OnEvent = [&](const Event& E) { if (E.Source == 0 && E.Type == EEvent::Swing && Swing < 0) Swing = B.Time; if (E.Source == 0 && E.Type == EEvent::Hit && Hit < 0) Hit = B.Time; };
 		B.Units[0].Target = 1; B.Units[0].bAuto = true; for (int i = 0; i < 200; ++i) B.Step(0.01f); Expect(Swing >= 0 && std::fabs(Hit - Swing - ContactTime(EStyle::Two)) < 0.02f, "damage lands on contact");
