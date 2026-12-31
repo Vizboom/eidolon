@@ -277,6 +277,34 @@ static void Gait()
 			}
 }
 
+/** The left arm: elbow tucked in and low, and the hand on the end of the forearm the right way round. */
+static void LeftArm()
+{
+	float Out = 0, High = -9, Free = -9, Wrist = 0, Roll = 0; std::string OutAt, HighAt;
+	for (const RigBind* Bind : {&WarriorRig, &PaladinRig})
+		for (float Speed : {0.f, 1.6f, 4.f, 7.f, -4.f})
+			for (int Guard : {0, 1})
+			{
+				Animator A; A.bFootwork = true; A.Style = Bind == &WarriorRig ? EStyle::Two : EStyle::One; Motion M; M.Guard = static_cast<float>(Guard); M.Forward = Speed; M.Speed = std::fabs(Speed); RigPose R;
+				for (int i = 0; i < 360; ++i)
+				{
+					SolveRig(*Bind, A.Step(1.f / 120, M), R);
+					if (i < 180) continue;
+					const Vec Elbow = R.Turn[BChest].Inverse() * (R.At[BForearmL] - R.At[BArmL]), Upper = R.At[BForearmL] - R.At[BArmL], Fore = R.At[BHandL] - R.At[BForearmL];
+					const std::string At = std::string(Bind == &WarriorRig ? "warrior" : "paladin") + " speed " + std::to_string(static_cast<int>(Speed)) + (Guard ? " ready" : " relaxed");
+					if (Elbow.X > Out) { Out = Elbow.X; OutAt = At; }
+					if (!Guard) Free = std::max(Free, Elbow.Y);
+					if (Elbow.Y > High) { High = Elbow.Y; HighAt = At; }
+					Wrist = std::max(Wrist, 114.6f * std::acos(std::min(1.f, std::fabs((R.Turn[BForearmL].Inverse() * R.Turn[BHandL]).W))));
+					// The models' elbows point straight back at rest, so that side of the upper arm has to be the outside of the bend.
+					const Vec Along = Upper * (1.f / Length(Upper)), Rest = R.Turn[BArmL] * Vec(0, 0, -1), Turned = Along - Fore * (1.f / Length(Fore)), Back = Rest - Along * Dot(Rest, Along), Bent = Turned - Along * Dot(Turned, Along);
+					if (Length(Bent) > 0.3f) Roll = std::max(Roll, 57.3f * std::acos(std::max(-1.f, std::min(1.f, Dot(Back, Bent) / (Length(Back) * Length(Bent))))));
+				}
+			}
+	std::printf("left arm: elbow at most %.0f cm out (%s) and %.0f cm below the shoulder (%s), wrist turned %.0f, elbow %.0f off its bend\n", static_cast<double>(Out * 100), OutAt.c_str(), static_cast<double>(-High * 100), HighAt.c_str(), static_cast<double>(Wrist), static_cast<double>(Roll));
+	Expect(Out < 0.12f && High < -0.06f && Free < -0.12f, "the left elbow stays tucked in"); Expect(Wrist < 40.f && Roll < 40.f, "the left hand is on the right way round");
+}
+
 static void Body()
 {
 	const float Dt = 1.f / 120; float Slip = 0, Sunk = 0, Jump = 0, Inside = 0, Through = 0; std::string ThroughAt, SlipAt, SunkAt, JumpAt, InsideAt;
@@ -362,7 +390,7 @@ static bool Fight(unsigned Seed, bool bDodge, float& Seconds, float& HealthLeft)
 
 int main()
 {
-	Parity(); Swings(); Body(); Edges(); Wrists(); Footing(); Gait(); Abilities(); Sounds();
+	Parity(); Swings(); Body(); Edges(); Wrists(); Footing(); Gait(); LeftArm(); Abilities(); Sounds();
 	{ // damage lands at contact, not when the arm starts moving
 		Battle B; B.Reset(0, 0, 0); B.AddWarden(2, 0, 3.14f); float Swing = -1, Hit = -1; B.OnEvent = [&](const Event& E) { if (E.Source == 0 && E.Type == EEvent::Swing && Swing < 0) Swing = B.Time; if (E.Source == 0 && E.Type == EEvent::Hit && Hit < 0) Hit = B.Time; };
 		B.Units[0].Target = 1; B.Units[0].bAuto = true; for (int i = 0; i < 200; ++i) B.Step(0.01f); Expect(Swing >= 0 && std::fabs(Hit - Swing - ContactTime(EStyle::Two)) < 0.02f, "damage lands on contact");
