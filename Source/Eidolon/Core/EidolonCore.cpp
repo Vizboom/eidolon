@@ -31,17 +31,21 @@ namespace Eidolon
 			{"pummel", "Pummel", 0.8f, 3.5f, 0, 14, 0, 10, 0, true, false, 0.3f, 0.5f},
 			{"whirlwind", "Whirlwind", 1.9f, 7, 0, 9, 30, 0, 0, false, true, 0.5f, 0.75f},
 			{"execute", "Execute", 4.6f, 3.5f, 0, 6, 20, 0, 0.25f, false, false, 0.9f, 1},
+			{"righthammer", "Righteous Hammer", 1.05f, 3.5f, 0, 3, 0, 0, 0, false, false, 1, 0.4f},
+			{"righteousshield", "Shield of Dawn", 1.3f, 3.5f, 0, 8, 0, 0, 0, false, false, 0.7f, 0.55f},
+			{"reckoning", "Hand of Reckoning", 0, 24, 0, 8, 0, 0, 0, true, false, 1, 0},
 		};
 	}
 
 	const FighterStats& WarlordStats = GWarlord;
 	const FighterStats& WardenStats = GWarden;
+	const FighterStats& PaladinStats = GPaladin;
 	const AbilityDef& GetAbility(EAbility Id) { return GAbilities[static_cast<int>(Id)]; }
-	float AbilityContact(EStyle Style, EAbility Id)
+	float AbilityContact(EStyle Style, EAbility Id, float Haste)
 	{
 		const AbilityDef& A = GetAbility(Id);
 		const float* D = TempoOf(Style);
-		return D[0] * A.Wind + (std::string(A.Id) == "whirlwind" ? 0.2f : D[1]);
+		return D[0] * A.Wind / Haste + (std::string(A.Id) == "whirlwind" ? 0.2f : D[1] / Haste);
 	}
 	const float* TempoOf(EStyle Style) { return GTempo[static_cast<int>(Style)]; }
 	float ContactTime(EStyle Style, float Haste) { const float* D = TempoOf(Style); return (D[0] + D[1]) / std::max(0.6f, Haste); }
@@ -69,9 +73,9 @@ namespace Eidolon
 		{
 			const auto Pick = [this](const std::vector<std::string>& Names) { return Names[std::min(Names.size() - 1, static_cast<size_t>(Random.Next() * static_cast<float>(Names.size())))]; };
 			std::vector<std::string> Other, Chain;
-			for (const std::string& N : Set) if (N != Last) Other.push_back(N);
+			for (const std::string& N : Set) if (N != Last && !(bBlunt && N == "thrust")) Other.push_back(N);
 			const auto It = GFlow.find(Last);
-			if (It != GFlow.end()) for (const std::string& N : It->second) if (Style != EStyle::Two || std::find(Set.begin(), Set.end(), N) != Set.end()) Chain.push_back(N);
+			if (It != GFlow.end()) for (const std::string& N : It->second) if (!(bBlunt && N == "thrust") && (Style != EStyle::Two || std::find(Set.begin(), Set.end(), N) != Set.end())) Chain.push_back(N);
 			Next = FindMove(Pick(!Chain.empty() && Random.Next() < 0.8f ? Chain : Other.empty() ? Set : Other));
 		}
 		Move = Next;
@@ -88,11 +92,11 @@ namespace Eidolon
 		const float Land = std::max(0.01f, Dur[0] + Dur[1]), Rest = std::max(0.01f, Dur[2] + Dur[3]);
 		return ActT < Land ? ContactAt * ActT / Land : std::min(1.f, ContactAt + (1.f - ContactAt) * (ActT - Land) / Rest);
 	}
-	void Animator::StrikeAbility(const std::string& Ability, float Wind)
+	void Animator::StrikeAbility(const std::string& Ability, float Wind, float Haste)
 	{
 		const auto It = GAbilityMove.find(Ability);
 		bHold = false;
-		Strike(It == GAbilityMove.end() ? std::string() : It->second);
+		Strike(It == GAbilityMove.end() ? std::string() : It->second, false, Haste);
 		Dur[0] *= Wind;
 	}
 	void Animator::WindUp(const std::string& Name, float CastTime)
@@ -192,7 +196,7 @@ namespace Eidolon
 		const float R = V[12] != 0.f ? V[12] : W * CH + Split - Mv.Air * 0.6f, L = -W * CH - Split * 0.9f + Mv.Air * 0.4f;
 		const float Hip = bBrute ? 0.84f : 0.94f, Least = std::min(std::fabs(R), std::fabs(L)), Bend = Least != 0.f ? Least : Split * 0.8f, Sink = V[12] != 0.f ? 0.f : Hip * (1.f - std::cos(Bend));
 		Out.Row = Row;
-		const bool bBlow = Move && !(bFootwork && Last == "kick"); // he kicks from behind his guard
+		const bool bBlow = Move && !(bFootwork && (Last == "kick" || (bShield && (Last == "bash" || Last == "roar")))); // done from behind his guard
 		Out.Ready = Lerp(Out.Ready, bBlow ? 0.f : 1.f, std::min(1.f, Dt * (bBlow ? 13.f : 6.f)));
 		Out.Reach = Lerp(Out.Reach, Move && CurPhase > 0 ? 1.f : 0.f, std::min(1.f, Dt * (CurPhase == 1 ? 26.f : 7.f)));
 		Out.LegRX = R; Out.LegRZ = -W * SH - Low; Out.LegLX = L; Out.LegLZ = W * SH + Low;
@@ -215,7 +219,7 @@ namespace Eidolon
 		// Which way the blade is laid back from the leading forearm in each blow, and how far. Set during the wind-up, then held until the blow is over.
 		struct Lock { const char* Name; float Lag, Cock, Lead, Roll, Shoulders, Draw; };
 		static const Lock Locks[] = {
-			{"slash", -1.13f, 0.45f, 0.85f, 0.f, 0.f, -1.f}, {"backhand", 1.13f, 0.45f, -1.2f, 0.f, -1.f, 1.f}, {"chop", -0.1f, 0.7f, 0.f, 0.f, 0.f, -1.f}, {"thrust", 0.f, 0.4f, 0.f, 0.f, 0.f, 0.f}, {"rise", -1.4f, 0.55f, 0.f, 1.1f, 0.f, 0.f},
+			{"slash", -1.13f, 0.45f, 0.85f, 0.f, 0.f, -1.f}, {"backhand", 1.13f, 0.45f, -0.2f, 0.f, -0.1f, 1.f}, {"chop", -0.1f, 0.7f, 0.f, 0.f, 0.f, -1.f}, {"thrust", 0.f, 0.4f, 0.f, 0.f, 0.f, 0.f}, {"rise", -1.4f, 0.55f, 0.f, 1.1f, 0.f, 0.f},
 			{"cleave", -0.8f, 0.5f, 0.8f, 0.f, 0.f, -1.f}, {"recleave", 1.2f, 0.45f, -1.2f, 0.f, -0.85f, 1.f}, {"overhead", 0.f, 0.7f, 0.f, 0.f, 0.f, -0.6f}, {"sweep", -1.571f, 0.47f, 0.55f, 0.f, 0.f, -1.f}, {"whirl", -1.571f, 0.45f, 0.2f, 0.f, 0.f, -1.f}};
 		const float RestCock = 1.05f;
 		float ToLag = 0, ToCock = RestCock, ToLead = 0, ToRoll = 0, ToTurn = 0, ToDraw = 0;
@@ -236,6 +240,12 @@ namespace Eidolon
 		// Drawn back over the shoulder, then dropping into the line of the cut as it starts.
 		Draw = !Move || Past > 0.f ? Lerp(Draw, 0, std::min(1.f, Dt * 10.f)) : ActT < Dur[0] ? DrawFrom + (ToDraw - DrawFrom) * Ease(ActT / std::max(0.01f, Dur[0] * 0.85f)) : ToDraw * (1.f - Ease((ActT - Dur[0]) / (Dur[1] * 0.7f)));
 		Out.Draw = Draw;
+		// The shield is drawn in and driven out; the hammer goes up for a challenge.
+		const bool bBash = Move && Last == "bash", bCall = Move && Last == "roar";
+		const float Drive = !bBash ? 0.f : ActT < Dur[0] ? -Ease(ActT / std::max(0.01f, Dur[0] * 0.85f)) : Past < 0.f ? 1.f + 2.f * std::min(0.f, Past / Dur[1]) : Past < Dur[2] ? 1.f : 1.f - Ease((Past - Dur[2]) / Dur[3]);
+		Shove = bBash ? Drive : Lerp(Shove, 0, std::min(1.f, Dt * 10.f));
+		Hail = Lerp(Hail, bCall && Past < Dur[2] ? 1.f : 0.f, std::min(1.f, Dt * (bCall ? 14.f : 7.f)));
+		Out.Shove = Shove; Out.Hail = Hail;
 		Out.Lag = Lag; Out.Cock = Cock; Out.Lead = Lead; Out.Roll = Roll;
 		const bool bLevel = Move && (Last == "sweep" || Last == "whirl");
 		Out.Level = Lerp(Out.Level, bLevel && (CurPhase > 0 || ActT <= Dur[0]) ? 1.f : 0.f, std::min(1.f, Dt * (bLevel ? 26.f : 7.f)));
@@ -462,7 +472,7 @@ namespace Eidolon
 	void Battle::Reset(float X, float Y, float Dir)
 	{
 		Units.clear(); Time = 0;
-		Fighter P; P.Stats = GWarlord; P.Stats.Health *= HeroHealthScale; P.Health = P.Stats.Health; P.X = X; P.Y = Y; P.Dir = Dir; P.bPlayer = true; P.Style = EStyle::Two;
+		Fighter P; P.Stats = GWarlord; P.Stats.Health *= HeroHealthScale; P.Health = P.Stats.Health; P.X = X; P.Y = Y; P.Dir = Dir; P.bPlayer = P.bAlly = true; P.Style = EStyle::Two;
 		Units.push_back(P);
 	}
 	int Battle::AddWarden(float X, float Y, float Dir)
@@ -472,9 +482,19 @@ namespace Eidolon
 		Units.push_back(F);
 		return F.Id;
 	}
+	int Battle::AddPaladin(float X, float Y, float Dir)
+	{
+		Fighter F; F.Id = static_cast<int>(Units.size()); F.Stats = GPaladin; F.Stats.Health *= PaladinHealthScale; F.Health = F.Stats.Health; F.X = F.WasX = X; F.Y = F.WasY = Y; F.Dir = Dir; F.Style = EStyle::One;
+		F.bAlly = true; F.Haste = 0.72f; // a war hammer is not a sword
+		FoeDamageScale = PartyDamageScale;
+		Units[0].Stats.Health = Units[0].Health = GWarlord.Health * PartyHeroScale;
+		for (Fighter& E : Units) if (!E.bAlly) E.Stats.Health = E.Health = E.Stats.Health * PartyFoeHealth;
+		Units.push_back(F);
+		return F.Id;
+	}
 	bool Battle::InCombat() const
 	{
-		for (const Fighter& F : Units) if (!F.bPlayer && F.bAlive && F.bEngaged) return true;
+		for (const Fighter& F : Units) if (!F.bAlly && F.bAlive && F.bEngaged) return true;
 		return false;
 	}
 	int Battle::NearestFoe(const Fighter& From, float Range) const
@@ -482,7 +502,7 @@ namespace Eidolon
 		int Best = -1; float BestD = Range;
 		for (const Fighter& F : Units)
 		{
-			if (F.bPlayer || !F.bAlive) continue;
+			if (F.bAlly || !F.bAlive) continue;
 			const float D = Dist(From, F) + std::fabs(WrapAngle(AngleTo(From, F) - From.Dir)) * 2.f;
 			if (Dist(From, F) < Range && (Best < 0 || D < BestD)) { BestD = D; Best = F.Id; }
 		}
@@ -493,10 +513,21 @@ namespace Eidolon
 		const float D = std::hypot(X - Caster.X, Y - Caster.Y);
 		return D <= Ability.Range && (D < 1.2f || std::fabs(WrapAngle(std::atan2(Y - Caster.Y, X - Caster.X) - Caster.CastDir)) < 0.75f);
 	}
-	void Battle::Engage(int Foe)
+	void Battle::Engage(int Foe, int By)
 	{
 		Fighter& F = Units[static_cast<size_t>(Foe)];
-		if (!F.bEngaged) { F.bEngaged = true; F.EngagedAt = Time; F.Target = 0; }
+		if (!F.bEngaged) { F.bEngaged = true; F.EngagedAt = Time; F.Target = By; F.Threat.assign(Units.size(), 0.f); F.Threat[static_cast<size_t>(By)] = 1.f; }
+	}
+	void Battle::PickTarget(int Foe)
+	{
+		Fighter& E = Units[static_cast<size_t>(Foe)];
+		E.Threat.resize(Units.size(), 0.f);
+		const auto Up = [this](int i) { return i >= 0 && Units[static_cast<size_t>(i)].bAlive; };
+		if (E.FixT > 0 && Up(E.FixOn)) { E.Target = E.FixOn; return; }
+		int Best = -1;
+		for (const Fighter& U : Units) if (U.bAlly && U.bAlive && (Best < 0 || E.Threat[static_cast<size_t>(U.Id)] > E.Threat[static_cast<size_t>(Best)])) Best = U.Id;
+		// It takes a clear lead to turn its head.
+		if (!Up(E.Target) || (Best >= 0 && E.Threat[static_cast<size_t>(Best)] > E.Threat[static_cast<size_t>(E.Target)] * 1.1f)) E.Target = Best;
 	}
 	void Battle::StopCast(int Index)
 	{
@@ -507,13 +538,13 @@ namespace Eidolon
 	{
 		Fighter &S = Units[static_cast<size_t>(Source)], &D = Units[static_cast<size_t>(Target)];
 		if (!D.bAlive) return;
-		float V = Coef * S.Stats.Power * (0.95f + Random.Next() * 0.1f) * (S.bPlayer ? 1.f : FoeDamageScale);
-		const bool bCrit = bCanCrit && S.bPlayer && Random.Next() < S.Stats.Crit;
+		float V = Coef * S.Stats.Power * (0.95f + Random.Next() * 0.1f) * (S.bAlly ? 1.f : FoeDamageScale) * (D.ShieldT > 0 ? 1.f - DawnGuard : 1.f);
+		const bool bCrit = bCanCrit && S.bAlly && Random.Next() < S.Stats.Crit;
 		if (bCrit) V *= 1.6f;
 		V = std::round(V * (1.f - std::min(0.7f, D.Stats.Armour)));
 		D.Health = std::max(0.f, D.Health - V);
 		if (D.bPlayer) D.Rage = std::min(100.f, D.Rage + std::min(12.f, 2.f + V / D.Stats.Health * 60.f));
-		else Engage(Target);
+		if (!D.bAlly && S.bAlly) { Engage(Target, Source); D.Threat.resize(Units.size(), 0.f); D.Threat[static_cast<size_t>(Source)] += V * (S.bPlayer ? 1.f : TankThreat); }
 		Emit(EEvent::Hit, Source, Target, V, bCrit, Ability, Cast, 0, 0, bBleed);
 		if (D.Health <= 0) { D.bAlive = false; StopCast(Target); D.BlowT = -1; D.Pending = D.Queued = EAbility::Count; D.WantX = D.WantY = 0; Emit(EEvent::Death, Source, Target, V, bCrit, Ability); }
 	}
@@ -522,6 +553,7 @@ namespace Eidolon
 		const AbilityDef& A = GetAbility(Id);
 		Fighter& P = Units[0];
 		const int Slot = static_cast<int>(Id);
+		if (Id >= EAbility::BarCount) return "Not yours to use";
 		if (!P.bAlive) return "You are dead";
 		if (P.StunT > 0) return "Stunned";
 		if (P.Pending != EAbility::Count || P.Cooldown[Slot] > 0 || (!A.bOffGlobal && P.Gcd > 0)) return "Not ready yet";
@@ -558,7 +590,7 @@ namespace Eidolon
 	void Battle::Select(int Index)
 	{
 		Fighter& P = Units[0];
-		if (Index > 0 && Index < static_cast<int>(Units.size()) && Units[static_cast<size_t>(Index)].bAlive) P.Target = Index;
+		if (Index > 0 && Index < static_cast<int>(Units.size()) && Units[static_cast<size_t>(Index)].bAlive && !Units[static_cast<size_t>(Index)].bAlly) P.Target = Index;
 		else if (Index < 0 && !InCombat()) { P.Target = -1; P.bAuto = false; }
 	}
 
@@ -571,7 +603,7 @@ namespace Eidolon
 			int Best = -1; float BestD = 0;
 			for (const Fighter& F : Units)
 			{
-				if (F.bPlayer || !F.bAlive || F.Id == P.Target || Dist(P, F) > Range || std::find(Seen.begin(), Seen.end(), F.Id) != Seen.end()) continue;
+				if (F.bAlly || !F.bAlive || F.Id == P.Target || Dist(P, F) > Range || std::find(Seen.begin(), Seen.end(), F.Id) != Seen.end()) continue;
 				const float D = Dist(P, F) + std::fabs(WrapAngle(AngleTo(P, F) - View)) * 12.f;
 				if (Best < 0 || D < BestD) { BestD = D; Best = F.Id; }
 			}
@@ -588,16 +620,16 @@ namespace Eidolon
 		if (P.bAlive && Wait > 0 && Wait <= QueueWindow) { P.Queued = Id; P.QueuedT = Wait + 0.1f; return nullptr; }
 		return Use(Id);
 	}
-	void Battle::Land()
+	void Battle::Land(int Index)
 	{
-		Fighter& P = Units[0];
+		Fighter& P = Units[static_cast<size_t>(Index)];
 		const EAbility Id = P.Pending;
 		const AbilityDef& A = GetAbility(Id);
 		P.Pending = EAbility::Count;
 		if (!P.bAlive) return;
 		if (A.bAround)
 		{
-			for (size_t i = 1; i < Units.size(); ++i) if (Units[i].bAlive && Dist(P, Units[i]) <= A.Range + Units[i].Stats.Radius) Damage(0, static_cast<int>(i), A.Coef, true, Id);
+			for (size_t i = 1; i < Units.size(); ++i) if (Units[i].bAlive && !Units[i].bAlly && Dist(P, Units[i]) <= A.Range + Units[i].Stats.Radius) Damage(Index, static_cast<int>(i), A.Coef, true, Id);
 			return;
 		}
 		Fighter& F = Units[static_cast<size_t>(P.PendingTarget)];
@@ -605,14 +637,14 @@ namespace Eidolon
 		if (F.Cast && (Id == EAbility::Charge || (Id == EAbility::Pummel && !F.Cast->bCone))) // a kick stops a Haymaker; a charge stops anything
 		{
 			F.NextAbility = Time + 2.f;
-			Emit(EEvent::Interrupt, 0, F.Id, 0, false, Id, F.Cast);
+			Emit(EEvent::Interrupt, Index, F.Id, 0, false, Id, F.Cast);
 			StopCast(F.Id);
 		}
 		if (Id == EAbility::Charge) { F.StunT = 1.5f; F.BlowT = -1; }
 		float Coef = A.Coef;
 		if (Id == EAbility::Heroic && F.ExposedT > 0) { Coef *= ExposedBonus; F.ExposedT = 0; }
 		if (Id == EAbility::Mortal) { F.ExposedT = 6.f; F.BleedT = 9.f; F.BleedTick = 3.f; }
-		Damage(0, F.Id, Coef, true, Id);
+		Damage(Index, F.Id, Coef, true, Id);
 	}
 	void Battle::AutoAttack(int Index, float Dt)
 	{
@@ -621,30 +653,41 @@ namespace Eidolon
 		if (U.BlowT >= 0 && (U.BlowT -= Dt) < 0)
 		{
 			const Fighter& V = Units[static_cast<size_t>(U.BlowTarget)];
-			const float Reach = U.bPlayer ? 3.4f + V.Stats.Radius : 2.4f + U.Stats.Radius;
-			if (V.bAlive && Dist(U, V) < Reach + 2.5f) Damage(Index, U.BlowTarget, U.bPlayer ? 0.55f : 1.f, U.bPlayer);
+			const float Reach = U.bAlly ? 3.4f + V.Stats.Radius : 2.4f + U.Stats.Radius;
+			if (V.bAlive && Dist(U, V) < Reach + 2.5f) Damage(Index, U.BlowTarget, U.bAlly ? 0.55f : 1.f, U.bAlly);
 		}
 		U.SwingT -= Dt;
-		if (U.SwingT > 0 || U.Cast || !U.bAlive || U.Target < 0 || (U.bPlayer ? !U.bAuto : !U.bEngaged)) return;
+		if (U.SwingT > 0 || U.Cast || !U.bAlive || U.Target < 0 || (U.bAlly ? !U.bAuto : !U.bEngaged) || (U.bAlly && !U.bPlayer && U.Pending != EAbility::Count)) return;
 		const Fighter& Foe = Units[static_cast<size_t>(U.Target)];
-		if (!Foe.bAlive || Dist(U, Foe) > (U.bPlayer ? 3.4f + Foe.Stats.Radius : 3.f + U.Stats.Radius)) return;
-		U.SwingT = 2.f; U.Dir = AngleTo(U, Foe); U.BlowT = ContactTime(U.Style); U.BlowTarget = U.Target;
+		if (!Foe.bAlive || Dist(U, Foe) > (U.bAlly ? 3.4f + Foe.Stats.Radius : 3.f + U.Stats.Radius)) return;
+		U.SwingT = 2.f; U.Dir = AngleTo(U, Foe); U.BlowT = ContactTime(U.Style, U.Haste); U.BlowTarget = U.Target;
 		if (U.bPlayer) U.Rage = std::min(100.f, U.Rage + 9.f);
 		Emit(EEvent::Swing, Index, U.Target);
 	}
 	void Battle::Think(int Index, float Dt)
 	{
-		Fighter &E = Units[static_cast<size_t>(Index)], &P = Units[0];
+		Fighter& E = Units[static_cast<size_t>(Index)];
 		E.WantX = E.WantY = 0;
 		const auto Walk = [&E](float X, float Y) { const float D = std::max(0.001f, std::hypot(X - E.X, Y - E.Y)); E.WantX = (X - E.X) / D; E.WantY = (Y - E.Y) / D; };
-		if (!E.bEngaged) { if (P.bAlive && Dist(E, P) < 9.5f) Engage(Index); return; }
-		if (!P.bAlive) // nobody left to fight: walk home and mend
+		if (!E.bEngaged)
+		{
+			int Near = -1;
+			for (const Fighter& U : Units) if (U.bAlly && U.bAlive && Dist(E, U) < (Near < 0 ? 9.5f : Dist(E, Units[static_cast<size_t>(Near)]))) Near = U.Id;
+			if (Near >= 0) Engage(Index, Near);
+			return;
+		}
+		E.FixT -= Dt;
+		PickTarget(Index);
+		if (E.Target < 0) // nobody left to fight: walk home and mend
 		{
 			StopCast(Index); E.BlowT = -1;
 			if (std::hypot(E.HomeX - E.X, E.HomeY - E.Y) > 0.6f) { Walk(E.HomeX, E.HomeY); E.Health = std::min(E.Stats.Health, E.Health + E.Stats.Health * Dt * 0.4f); }
 			else { E.bEngaged = false; E.Health = E.Stats.Health; E.BleedT = E.ExposedT = 0; }
 			return;
 		}
+		// Once a blow is wound up it stays meant for whoever it was meant for.
+		const int Prey = E.Cast && Units[static_cast<size_t>(E.CastTarget)].bAlive ? E.CastTarget : E.Target;
+		const Fighter& P = Units[static_cast<size_t>(Prey)];
 		const float To = AngleTo(E, P), D = Dist(E, P);
 		if (E.Cast)
 		{
@@ -653,8 +696,9 @@ namespace Eidolon
 			if (E.CastT >= E.Cast->Cast)
 			{
 				const FoeAbility* Done = E.Cast; E.Cast = nullptr;
-				Emit(EEvent::CastDone, Index, 0, 0, false, EAbility::Count, Done);
-				if (Done->bCone ? InCone(E, *Done, P.X, P.Y) : D < 7.f + E.Stats.Radius) Damage(Index, 0, Done->Coef, false, EAbility::Count, Done);
+				Emit(EEvent::CastDone, Index, Prey, 0, false, EAbility::Count, Done);
+				if (!Done->bCone) { if (D < 7.f + E.Stats.Radius) Damage(Index, Prey, Done->Coef, false, EAbility::Count, Done); }
+				else for (size_t i = 0; i < Units.size(); ++i) if (Units[i].bAlly && Units[i].bAlive && InCone(E, *Done, Units[i].X, Units[i].Y)) Damage(Index, static_cast<int>(i), Done->Coef, false, EAbility::Count, Done);
 			}
 			return;
 		}
@@ -663,18 +707,112 @@ namespace Eidolon
 			for (int i = 0; i < 2; ++i)
 			{
 				if (E.AbilityT[i] > 0) continue;
-				E.Cast = GWardenKit[i]; E.CastT = 0; E.CastDir = E.Dir = To; E.AbilityT[i] = E.Cast->Every * (0.92f + Random.Next() * 0.16f); E.NextAbility = Time + E.Cast->Cast + 2.f;
-				Emit(EEvent::CastStart, Index, 0, 0, false, EAbility::Count, E.Cast);
+				E.Cast = GWardenKit[i]; E.CastT = 0; E.CastTarget = Prey; E.CastDir = E.Dir = To; E.AbilityT[i] = E.Cast->Every * (0.92f + Random.Next() * 0.16f); E.NextAbility = Time + E.Cast->Cast + 2.f;
+				Emit(EEvent::CastStart, Index, Prey, 0, false, EAbility::Count, E.Cast);
 				return;
 			}
 		if (D > 1.7f + E.Stats.Radius) Walk(P.X, P.Y); else E.Dir += WrapAngle(To - E.Dir) * std::min(1.f, Dt * 7.f);
+	}
+	bool Battle::Help(int Index, EAbility Id, int Target)
+	{
+		Fighter &U = Units[static_cast<size_t>(Index)], &F = Units[static_cast<size_t>(Target)];
+		const AbilityDef& A = GetAbility(Id);
+		float& Left = U.Cooldown[static_cast<int>(Id)];
+		if (Left > 0 || U.Pending != EAbility::Count || U.BlowT >= 0 || (!A.bOffGlobal && U.Gcd > 0) || Dist(U, F) > A.Range + F.Stats.Radius) return false;
+		Left = A.Cooldown;
+		if (!A.bOffGlobal) U.Gcd = 1.5f;
+		if (Id == EAbility::Dawn) U.ShieldT = 5.f;
+		U.Dir = AngleTo(U, F);
+		Emit(EEvent::Ability, Index, Target, 0, false, Id);
+		if (Id == EAbility::Reckoning)
+		{
+			F.Threat.resize(Units.size(), 0.f);
+			const float Top = *std::max_element(F.Threat.begin(), F.Threat.end());
+			F.Threat[static_cast<size_t>(Index)] = std::max(F.Threat[static_cast<size_t>(Index)], Top * 1.15f + 50.f);
+			F.FixOn = Index; F.FixT = 3.f;
+			U.SwingT = std::max(U.SwingT, 0.6f);
+			return true;
+		}
+		U.Pending = Id; U.PendingTarget = Target; U.PendingT = AbilityContact(U.Style, Id, U.Haste);
+		U.SwingT = std::max(U.SwingT, U.PendingT + 0.6f);
+		return true;
+	}
+
+	/** The paladin's mind: stay by the hero; in a fight keep every enemy looking at him, out of the red, and faced away from the hero. */
+	void Battle::Escort(int Index, float Dt)
+	{
+		Fighter& U = Units[static_cast<size_t>(Index)];
+		const Fighter& P = Units[0];
+		// Something is in the way if he has tried to walk and got nowhere. Then he tries going round it for a moment.
+		const float Tried = std::hypot(U.WantX, U.WantY) * U.Stats.Speed * Dt, Went = std::hypot(U.X - U.WasX, U.Y - U.WasY);
+		U.WasX = U.X; U.WasY = U.Y;
+		U.StuckT = Tried > 0.f && Went < Tried * 0.2f ? U.StuckT + Dt : std::max(0.f, U.StuckT - Dt * 2.f);
+		if (U.StuckT > 0.4f) { U.StuckT = 0; U.AroundT = 0.45f; U.Round = -U.Round; }
+		U.AroundT -= Dt;
+		U.WantX = U.WantY = 0;
+		const auto Face = [&U, Dt](float A) { U.Dir += WrapAngle(A - U.Dir) * std::min(1.f, Dt * 8.f); };
+		const auto Go = [&U](float A, float Pace) { if (U.AroundT > 0) A += U.Round * 1.75f; U.WantX = std::cos(A) * Pace; U.WantY = std::sin(A) * Pace; };
+
+		// Whom to fight: first anything that is after someone else.
+		int T = -1; bool bLoose = false;
+		for (const Fighter& F : Units)
+		{
+			if (F.bAlly || !F.bAlive || !F.bEngaged) continue;
+			const bool bAway = F.Target != Index;
+			if (T < 0 || (bAway && !bLoose) || (bAway == bLoose && (F.Id == U.Target || (T != U.Target && Dist(U, F) < Dist(U, Units[static_cast<size_t>(T)]))))) { T = F.Id; bLoose = bAway; }
+		}
+		U.Target = T; U.bAuto = T >= 0;
+		if (T < 0)
+		{
+			U.bSidling = U.bClosing = false;
+			if (!P.bAlive) return;
+			// Beside the hero and a little behind, on whichever side he is already.
+			const float Side = WrapAngle(AngleTo(P, U) - P.Dir) < 0 ? -1.f : 1.f, A = P.Dir + Side * 1.94f;
+			const float X = P.X + std::cos(A) * 2.9f, Y = P.Y + std::sin(A) * 2.9f, D = std::hypot(X - U.X, Y - U.Y);
+			// Lets the hero get a few steps ahead first, and is not bothered by him turning on the spot.
+			if (!U.bFollowing && Dist(U, P) > 4.4f) U.bFollowing = true;
+			if (U.bFollowing && D < 0.5f) U.bFollowing = false;
+			if (U.bFollowing) { const float Way = std::atan2(Y - U.Y, X - U.X); Go(Way, Clamp(D / 2.2f, 0.25f, 1.f)); Face(Way); }
+			else Face(P.Dir);
+			return;
+		}
+		U.bFollowing = false;
+		Fighter& F = Units[static_cast<size_t>(T)];
+		const float To = AngleTo(U, F), D = Dist(U, F), Stand = 1.9f + F.Stats.Radius;
+		if (bLoose && Time - F.EngagedAt > 0.6f) Help(Index, EAbility::Reckoning, T);
+
+		// Out of the red, by the short way round, or away from the hero if there is little in it.
+		for (const Fighter& E : Units)
+		{
+			if (E.bAlly || !E.bAlive || !E.Cast || !E.Cast->bCone) continue;
+			const float From = AngleTo(E, U), Off = WrapAngle(From - E.CastDir), Away = Dist(E, U);
+			if (Away > E.Cast->Range + 0.5f || (Away > 1.5f && std::fabs(Off) > 1.05f)) continue;
+			Face(To);
+			if (E.CastT < 0.45f) return; // takes a moment to see it
+			if (E.CastT < 0.45f + Dt * 1.5f) U.Round = std::fabs(Off) > 0.3f || !P.bAlive ? (Off < 0 ? -1.f : 1.f) : (WrapAngle(AngleTo(E, P) - E.CastDir) < 0 ? 1.f : -1.f);
+			Go(From + U.Round * (Away < 2.f ? 1.f : 1.57f), 1.f);
+			return;
+		}
+		if (D > Stand + 0.6f) U.bClosing = true;
+		if (D < Stand + 0.1f) U.bClosing = false;
+		if (U.bClosing) { Go(To, Clamp((D - Stand) / 0.8f + 0.3f, 0.3f, 1.f)); if (D > 5.f) { Face(To); return; } }
+		Face(To);
+		// Holding it: work round until the hero is well to the side of where it is looking.
+		const float Apart = WrapAngle(AngleTo(F, U) - AngleTo(F, P));
+		U.bSidling = !bLoose && !F.Cast && !U.bClosing && P.bAlive && Dist(P, F) < 7.f && std::fabs(Apart) < (U.bSidling ? 1.5f : 1.05f);
+		if (U.bSidling) { if (U.AroundT <= 0 && std::fabs(Apart) > 0.2f) U.Round = Apart < 0 ? -1.f : 1.f; const float A = AngleTo(F, U) + U.Round * 1.57f; U.WantX = std::cos(A) * 0.4f; U.WantY = std::sin(A) * 0.4f; }
+
+		if (D > 3.4f + F.Stats.Radius) return;
+		// The shield is kept for a Haymaker, or for when he is hurting.
+		const bool bBraced = (F.Cast && !F.Cast->bCone && F.CastTarget == Index && F.CastT > 0.3f) || U.Health < U.Stats.Health * 0.6f;
+		if (!(bBraced && Help(Index, EAbility::Dawn, T))) Help(Index, EAbility::Hammer, T);
 	}
 	void Battle::Step(float Dt)
 	{
 		Time += Dt;
 		Fighter& P = Units[0];
 		P.Gcd = std::max(0.f, P.Gcd - Dt);
-		if (P.Pending != EAbility::Count && (P.PendingT -= Dt) <= 0) Land();
+		if (P.Pending != EAbility::Count && (P.PendingT -= Dt) <= 0) Land(0);
 		for (float& Left : P.Cooldown) Left = std::max(0.f, Left - Dt);
 		if (P.Queued != EAbility::Count)
 		{
@@ -688,9 +826,18 @@ namespace Eidolon
 			Fighter& U = Units[i];
 			if (!U.bAlive) continue;
 			U.ExposedT = std::max(0.f, U.ExposedT - Dt);
+			U.ShieldT = std::max(0.f, U.ShieldT - Dt);
+			if (U.bAlly && !U.bPlayer)
+			{
+				U.Gcd = std::max(0.f, U.Gcd - Dt);
+				for (float& Left : U.Cooldown) Left = std::max(0.f, Left - Dt);
+				if (U.Pending != EAbility::Count && (U.PendingT -= Dt) <= 0) Land(static_cast<int>(i));
+				if (!InCombat()) U.Health = std::min(U.Stats.Health, U.Health + U.Stats.Health * 0.05f * Dt);
+				Escort(static_cast<int>(i), Dt);
+			}
 			if (U.BleedT > 0) { U.BleedT -= Dt; if ((U.BleedTick -= Dt) <= 0) { U.BleedTick += 3.f; Damage(0, static_cast<int>(i), 0.35f, false, EAbility::Count, nullptr, true); if (!U.bAlive) continue; } }
 			if (U.StunT > 0) { U.StunT -= Dt; U.BlowT = -1; U.WantX = U.WantY = 0; continue; }
-			if (!U.bPlayer) Think(static_cast<int>(i), Dt);
+			if (!U.bAlly) Think(static_cast<int>(i), Dt);
 			AutoAttack(static_cast<int>(i), Dt);
 		}
 	}

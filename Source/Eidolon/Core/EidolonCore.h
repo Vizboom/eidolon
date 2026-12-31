@@ -24,6 +24,7 @@ namespace Eidolon
 	float ContactTime(EStyle Style, float Haste = 1.f);
 	extern const FighterStats& WarlordStats;
 	extern const FighterStats& WardenStats;
+	extern const FighterStats& PaladinStats;
 
 	struct Rng
 	{
@@ -54,6 +55,8 @@ namespace Eidolon
 		float Two, Carry, ArmSwing, Jog;
 		/** One is 1 for a fighter with a weapon in the right hand and a shield on the left arm. Wary goes from 0 to 1 as they come on guard. */
 		float One, Wary;
+		/** Shove drives the shield out in front, or draws it in below 0. Hail holds the weapon up high to call an enemy over. */
+		float Shove, Hail;
 		/** 1 standing about with nothing to fight. */
 		float Rest;
 		/** The wrists stay locked: the weapon keeps the angle Cock to the leading forearm, laid back from the way the blow travels. Lag turns that round the forearm: 0 is up, positive to his left. */
@@ -76,12 +79,14 @@ namespace Eidolon
 		float Scale = 1.f;
 		/** Plant and step the feet, for bodies with knees and elbows. */
 		bool bFootwork = false;
+		/** Holds something with no point to it, so never thrusts. */
+		bool bBlunt = false;
 		Rng Random;
 
 		/** Start a blow. Leave Name empty to let the last one flow into the next. bQuick is for abilities that land at once. */
 		void Strike(const std::string& Name = "", bool bQuick = false, float Haste = 1.f);
 		/** Strike with the move that belongs to an ability, or any move if it has none. Wind is how much of the full wind-up to take. */
-		void StrikeAbility(const std::string& Ability, float Wind = 0.3f);
+		void StrikeAbility(const std::string& Ability, float Wind = 0.3f, float Haste = 1.f);
 		/** Hold a blow at the top of its wind-up until the next Strike. */
 		void WindUp(const std::string& Name, float CastTime);
 		void CancelWindUp();
@@ -124,16 +129,18 @@ namespace Eidolon
 		Tread Feet[2] = {};
 		float Cycle = 0, Cadence = 1, Duty = 0.6f, Drop = 0, Fast = 0, CarryK = 0, TwoK = 1, Lag = 0, LagFrom = 0, Cock = 1, CockFrom = 1, Roll = 0, RollFrom = 0, Shoulders = 0, Draw = 0, DrawFrom = 0, Lead = 0, Give = 0, GiveV = 0;
 		bool bAloft = false;
+		float Shove = 0, Hail = 0;
 		int WristSwing = 0;
 		bool bPlaced = false, bPacing = false, bCarry = false;
 	};
 
-	enum class EAbility { Mortal, Heroic, Charge, Pummel, Whirlwind, Execute, Count };
+	/** The player's bar comes first, then what the paladin uses by himself. Count also stands for a basic attack. */
+	enum class EAbility { Mortal, Heroic, Charge, Pummel, Whirlwind, Execute, BarCount, Hammer = BarCount, Dawn, Reckoning, Count };
 	struct AbilityDef { const char* Id; const char* Name; float Coef, Range, MinRange, Cooldown, Cost, Gain, Below; bool bOffGlobal, bAround; float Wind, Impact; };
 	/** Wind is the share of a full wind-up it takes; Impact, 0 to 1, is how hard it should look, sound and feel. */
 	const AbilityDef& GetAbility(EAbility Id);
 	/** Delay between using an ability and the weapon arriving. */
-	float AbilityContact(EStyle Style, EAbility Id);
+	float AbilityContact(EStyle Style, EAbility Id, float Haste = 1.f);
 
 	struct Fighter
 	{
@@ -144,7 +151,10 @@ namespace Eidolon
 		float Health = 0, Rage = 0, Gcd = 0, SwingT = 0, StunT = 0;
 		float Cooldown[static_cast<int>(EAbility::Count)] = {};
 		int Target = -1;
-		bool bPlayer = false, bAlive = true, bEngaged = false, bAuto = false;
+		/** bAlly is anyone on the player's side, the player included. */
+		bool bPlayer = false, bAlly = false, bAlive = true, bEngaged = false, bAuto = false;
+		/** Below 1 for a weapon that takes longer to swing. */
+		float Haste = 1.f;
 		// A basic attack on its way to landing.
 		float BlowT = -1;
 		int BlowTarget = -1;
@@ -159,26 +169,40 @@ namespace Eidolon
 		// Enemy casting.
 		const FoeAbility* Cast = nullptr;
 		float CastT = 0, CastDir = 0, NextAbility = 0, EngagedAt = 0, AbilityT[2] = {0, 0};
-		/** Where the body should walk, as a unit vector or zero. The Unreal layer moves it and writes X, Y and Dir back. */
+		int CastTarget = 0;
+		/** How angry an enemy is with each unit. It goes for whoever tops the list, except for FixT seconds after a taunt. */
+		std::vector<float> Threat;
+		int FixOn = -1;
+		float FixT = 0;
+		/** Behind the Shield of Dawn: takes less damage. */
+		float ShieldT = 0;
+		// How a companion gets about: which way round he steps, and what to do when something is in the way.
+		float Round = 1, WasX = 0, WasY = 0, StuckT = 0, AroundT = 0;
+		bool bFollowing = false, bClosing = false, bSidling = false;
+		/** Where the body should walk, as a vector of length 0 to 1. The Unreal layer moves it and writes X, Y and Dir back. */
 		float WantX = 0, WantY = 0;
 	};
 
 	enum class EEvent { Swing, Ability, Hit, CastStart, CastDone, CastStop, Interrupt, Dash, Death };
 	struct Event { EEvent Type; int Source, Target; float Amount; bool bCrit; EAbility Ability; const FoeAbility* Cast; float X, Y; bool bBleed; };
 
-	/** One hero against any number of wardens. */
+	/** The hero, and perhaps a paladin at his side, against any number of wardens. */
 	class Battle
 	{
 	public:
 		std::vector<Fighter> Units; // Units[0] is the hero
 		std::function<void(const Event&)> OnEvent;
 		Rng Random;
-		/** The hero has no healer or tank in this slice, so enemies are eased and the hero is hardier. 1 and 1 are the real numbers. */
+		/** The hero has no healer in this slice, so enemies are eased and the hero is hardier. 1 and 1 are the real numbers. */
 		float FoeDamageScale = 0.42f, HeroHealthScale = 3.f;
+		/** With the paladin beside him enemies hit harder, since someone is there to take it. These replace the two above, and the last keeps a fight as long as it was. */
+		float PartyDamageScale = 0.7f, PartyHeroScale = 1.6f, PaladinHealthScale = 2.9f, PartyFoeHealth = 1.3f;
 		float Time = 0;
 
 		void Reset(float X, float Y, float Dir);
 		int AddWarden(float X, float Y, float Dir);
+		/** Call once, after the wardens are in. He tanks: follows the hero, then holds the enemy's attention and turns it away. */
+		int AddPaladin(float X, float Y, float Dir);
 		void Step(float Dt);
 		/** Uses an ability. Returns nullptr if it worked, otherwise why not. */
 		const char* Use(EAbility Id);
@@ -189,7 +213,7 @@ namespace Eidolon
 		/** Pick the next enemy, starting with the nearest one in the direction the player is looking and going round them all before starting again. */
 		void SelectNext(float View, float Range = 45.f);
 		std::vector<int> Seen;
-		static constexpr float QueueWindow = 0.4f, ExposedBonus = 1.5f;
+		static constexpr float QueueWindow = 0.4f, ExposedBonus = 1.5f, TankThreat = 5.f, DawnGuard = 0.4f;
 		bool InCombat() const;
 		int NearestFoe(const Fighter& From, float Range) const;
 		static bool InCone(const Fighter& Caster, const FoeAbility& Ability, float X, float Y);
@@ -197,8 +221,11 @@ namespace Eidolon
 	private:
 		void Emit(EEvent Type, int Source, int Target, float Amount = 0, bool bCrit = false, EAbility Ability = EAbility::Count, const FoeAbility* Cast = nullptr, float X = 0, float Y = 0, bool bBleed = false);
 		void Damage(int Source, int Target, float Coef, bool bCanCrit, EAbility Ability = EAbility::Count, const FoeAbility* Cast = nullptr, bool bBleed = false);
-		void Land();
-		void Engage(int Foe);
+		void Land(int Index);
+		void Engage(int Foe, int By);
+		void PickTarget(int Foe);
+		void Escort(int Index, float Dt);
+		bool Help(int Index, EAbility Id, int Target);
 		void AutoAttack(int Index, float Dt);
 		void Think(int Index, float Dt);
 		void StopCast(int Index);

@@ -95,7 +95,7 @@ void AEidolonEffects::StepTrail(AEidolonFighter* Fighter, FTrail& Trail, float D
 	Trail.Edges.RemoveAll([](const FEdge& E) { return E.Age > TrailLife; });
 	const Eidolon::Animator& Anim = Fighter->Anim;
 	const FTransform Now = Fighter->GetHand()->GetComponentTransform();
-	const bool bCutting = Anim.Phase() > 0 && !Fighter->IsWearingArt() && Anim.LastMove() != "kick" && Anim.LastMove() != "club"; // a pack's own weapon moves differently from the hidden one
+	const bool bCutting = Anim.Phase() > 0 && !Fighter->IsWearingArt() && Anim.LastMove() != "kick" && Anim.LastMove() != "club" && Anim.LastMove() != "bash" && Anim.LastMove() != "roar"; // a pack's own weapon moves differently from the hidden one
 	if (bCutting)
 	{
 		if (Trail.Swing != Anim.SwingCount()) { Trail.Swing = Anim.SwingCount(); Trail.Edges.Reset(); Trail.Last = Now; }
@@ -107,8 +107,8 @@ void AEidolonEffects::StepTrail(AEidolonFighter* Fighter, FTrail& Trail, float D
 			At.SetLocation(FMath::Lerp(Trail.Last.GetLocation(), Now.GetLocation(), K));
 			At.SetRotation(FQuat::Slerp(Trail.Last.GetRotation(), Now.GetRotation(), K));
 			FEdge E;
-			E.Tip = At.TransformPosition(FVector(142.f, 0.f, 0.f));
-			E.Inner = At.TransformPosition(FVector(142.f - 40.f - 45.f * Fighter->SwingImpact, 0.f, 0.f));
+			E.Tip = At.TransformPosition(FVector(Fighter->WeaponReach, 0.f, 0.f));
+			E.Inner = At.TransformPosition(FVector(Fighter->WeaponReach * (0.72f - 0.32f * Fighter->SwingImpact), 0.f, 0.f));
 			E.Age = (1.f - K) * Dt;
 			Trail.Edges.Add(E);
 		}

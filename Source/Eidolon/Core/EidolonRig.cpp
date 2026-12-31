@@ -161,12 +161,12 @@ namespace Eidolon
 		{
 			const float K = P.ArmSwing * (1.f - 0.6f * P.Wary);
 			const Vec At = Out.At[BArmR] + Chest * Stance(Vec(-0.13f, -0.5f, 0.12f + 0.16f * K), Vec(-0.2f, -0.1f, 0.37f + 0.04f * K));
-			Held = Held + (At - Held) * Solo;
+			Held = Held + (At + Chest * Vec(-0.06f, 0.5f, -0.12f) * P.Hail - Held) * Solo;
 		}
 		if (Drawn > 0.f)
 		{
 			// Wound up: hands by the shoulder he draws back over.
-			const Vec At = P.Draw > 0.f ? Out.At[BArmL] + Chest * Vec(-0.03f, 0.2f, 0.13f) : Out.At[BArmR] + Chest * Vec(-0.02f, 0.27f, 0.05f);
+			const Vec At = P.Draw > 0.f ? Out.At[BArmL] + Chest * (Vec(-0.03f, 0.2f, 0.13f) + Vec(-0.04f, -0.07f, 0.13f) * P.One) : Out.At[BArmR] + Chest * Vec(-0.02f, 0.27f, 0.05f);
 			Held = Held + (At - Held) * Drawn;
 		}
 		Held.Y += (RigAt.Y + 1.1f - Held.Y) * Level;
@@ -255,7 +255,7 @@ namespace Eidolon
 				{
 					// The shield arm: bent at his side, or across in front of him.
 					const float Pumped = K * (1.f - 0.7f * P.Wary);
-					Goal[0] = Out.At[BArmL] + Chest * Stance(Vec(0.13f, -0.4f, 0.25f - 0.1f * Pumped), Vec(-0.1f, -0.2f + 0.14f * P.Jog, 0.4f - 0.03f * Pumped));
+					Goal[0] = Out.At[BArmL] + Chest * Stance(Vec(0.13f, -0.4f, 0.25f - 0.1f * Pumped), Vec(-0.1f, -0.2f + 0.14f * P.Jog, 0.4f - 0.03f * Pumped)) + Rig * Vec(0, 0.05f, P.Shove > 0.f ? 0.24f : 0.16f) * P.Shove + Chest * Vec(0, 0.03f, 0.16f) * std::max(0.f, P.TorsoX - 0.1f); // clear of his thigh as he leans into a blow
 					return;
 				}
 				Goal[0] = Free + (Held + Haft * SecondHand - Free) * P.Two;
@@ -277,7 +277,7 @@ namespace Eidolon
 				const Vec Clean = Natural - Square(Haft, Line, Natural) * (Hold * (1.f - P.Carry) * 0.8f * (i ? 1.f - std::min(1.f, std::max(0.f, P.Lag)) * 1.8f : Bound(1.2f - 1.4f * Dot(Haft, Line), 0.f, 1.f)));
 				Vec Way = Unit(Clean * (1.f - Drawn) + Chest * (i ? Vec(P.Draw > 0.f ? 0.f : -0.45f, -0.1f, 1.f) : Vec(P.Draw > 0.f ? 0.45f : 0.1f, -0.4f, 1.f)) * Drawn + (Chest * (i ? Vec(-0.35f, -0.93f, -0.1f) : Vec(0.2f, -0.5f, -0.85f)) - Clean) * P.Carry, Natural);
 				if (!i && Ward > 0.f) Way = Unit(Way + (Chest * Vec(0.35f, -0.9f, -0.5f) - Way) * (Ward * (1.f - Drawn)), Way); // on guard the left elbow hangs by his ribs, under the handle
-				if (P.One > 0.f) Way = Unit(Way + (Chest * (i ? Stance(Vec(-0.35f, -0.1f, -1), Vec(-0.6f, -0.8f, -0.3f)) : Stance(Vec(0.12f, -0.4f, -1), Vec(0.35f, -0.9f, -0.1f))) - Way) * (i ? Solo : 1.f), Way);
+				if (P.One > 0.f) Way = Unit(Way + (Chest * (i ? Stance(Vec(-0.35f, -0.1f, -1), Vec(-0.6f, -0.8f, -0.3f)) : Stance(Vec(0.12f, -0.4f, -1), Vec(0.35f, -0.9f, -0.1f)) + Vec(1.f, 0.4f, 0) * std::max(0.f, P.Shove)) - Way) * (i ? Solo : 1.f), Way);
 				// The wrist depends on how the hand turns and the hand on the forearm, so settle them together.
 				Vec Fly = Unit(Goal[i] - Shoulder, Down), Elbow, Wrist;
 				Quat Turn;

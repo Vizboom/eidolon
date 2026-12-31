@@ -125,7 +125,10 @@ void AEidolonFighter::ResetBody(const FVector& Where, float Yaw)
 {
 	const float Size = Anim.Scale;
 	const Eidolon::EStyle Style = Anim.Style;
+	const bool bBlunt = Anim.bBlunt;
 	Anim = Eidolon::Animator();
+	Anim.bFootwork = Model != nullptr;
+	Anim.bBlunt = bBlunt;
 	Anim.Style = Style; Anim.Scale = Size; Anim.Random.State = static_cast<unsigned>(FMath::Rand()) + 1u;
 	DashLeft = YawSpeed = Fall = 0.f;
 	bFallen = bFighting = bAlert = false;
@@ -218,6 +221,9 @@ void AEidolonFighter::ApplyPose(const Eidolon::BodyPose& P)
 AEidolonPaladin::AEidolonPaladin(const FObjectInitializer& ObjectInitializer) : Super(ObjectInitializer)
 {
 	Anim.Style = Eidolon::EStyle::One;
+	Anim.bBlunt = true;
+	WeaponReach = 58.f;
+	GetCharacterMovement()->MaxWalkSpeed = Eidolon::PaladinStats.Speed * 100.f;
 	ModelName = TEXT("Paladin");
 	WeaponName = TEXT("IronHammer");
 	ShieldName = TEXT("WoodShield");

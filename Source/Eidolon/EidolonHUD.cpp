@@ -27,13 +27,16 @@ void AEidolonHUD::DrawHUD()
 {
 	Super::DrawHUD();
 	const AEidolonGameMode* Game = GetWorld()->GetAuthGameMode<AEidolonGameMode>();
-	if (!Game || !Canvas || Game->Battle.Units.size() < 2) return;
-	const Eidolon::Fighter &Me = Game->Battle.Units[0], &Foe = Game->Battle.Units[1];
+	if (!Game || !Canvas || Game->Battle.Units.size() < 3) return;
+	const Eidolon::Fighter &Me = Game->Battle.Units[0], &Foe = Game->Battle.Units[1], &Friend = Game->Battle.Units[2];
 	const float W = Canvas->ClipX, H = Canvas->ClipY, Mid = W / 2.f;
 
 	Bar(Mid - 200.f, H - 150.f, 400.f, 18.f, Me.Health / Me.Stats.Health, FLinearColor(0.1f, 0.5f, 0.12f), FString::Printf(TEXT("%d / %d"), FMath::RoundToInt(Me.Health), FMath::RoundToInt(Me.Stats.Health)));
 	Bar(Mid - 200.f, H - 126.f, 400.f, 14.f, Me.Rage / 100.f, FLinearColor(0.6f, 0.06f, 0.05f), FString::Printf(TEXT("%d rage"), FMath::RoundToInt(Me.Rage)));
-	const int32 Count = static_cast<int32>(Eidolon::EAbility::Count);
+	// The paladin, with a gold edge while his shield is up.
+	if (Friend.ShieldT > 0.f) DrawRect(FLinearColor(1.f, 0.8f, 0.25f, 0.9f), 35.f, 35.f, 250.f, 30.f);
+	Bar(40.f, 40.f, 240.f, 20.f, Friend.Health / Friend.Stats.Health, FLinearColor(0.62f, 0.32f, 0.42f), Friend.bAlive ? FString::Printf(TEXT("Paladin  %d%%"), FMath::CeilToInt(Friend.Health / Friend.Stats.Health * 100.f)) : FString(TEXT("Paladin  fallen")));
+	const int32 Count = static_cast<int32>(Eidolon::EAbility::BarCount);
 	for (int32 i = 0; i < Count; ++i)
 	{
 		const Eidolon::AbilityDef& A = Eidolon::GetAbility(static_cast<Eidolon::EAbility>(i));
@@ -83,6 +86,6 @@ void AEidolonHUD::DrawHUD()
 		if (At.Z > 0.f) Centred(F.Text, At.X, At.Y, FLinearColor(F.Colour.R, F.Colour.G, F.Colour.B, 1.f - FMath::Square(F.Age / 1.1f)), F.Size * Settle);
 	}
 	if (Game->NoticeLeft > 0.f) Centred(Game->Notice, Mid, H * 0.3f, FLinearColor(1.f, 0.4f, 0.3f), 1.3f);
-	if (!Me.bAlive || !Foe.bAlive) Centred(Me.bAlive ? TEXT("The warden falls. Press R to fight again.") : TEXT("You have died. Press R to try again."), Mid, H * 0.4f, FLinearColor(1.f, 0.85f, 0.5f), 2.f);
+	if (!Me.bAlive || !Foe.bAlive) Centred(Foe.bAlive ? TEXT("You have died. Press R to try again.") : TEXT("The warden falls. Press R to fight again."), Mid, H * 0.4f, FLinearColor(1.f, 0.85f, 0.5f), 2.f);
 	Centred(TEXT("WASD move   Tab or click to target   Hold right mouse to turn camera   Wheel zoom   Space jump   1-6 abilities   R restart"), Mid, H - 18.f, FLinearColor(0.75f, 0.75f, 0.75f));
 }

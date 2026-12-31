@@ -30,6 +30,8 @@ public:
 	bool bFallen = false;
 	/** How weighty the current blow is, 0 to 1. Drives its trail and sound. */
 	float SwingImpact = 0.f;
+	/** From the hand to the end of the weapon, for its trail, in centimetres before Size is applied. */
+	float WeaponReach = 142.f;
 	bool IsWearingArt() const { return Art != nullptr; }
 	/** Shove the body along Way, in centimetres a second. */
 	void Push(const FVector& Way, float Speed);
@@ -80,7 +82,7 @@ private:
 	FVector DashGoal = FVector::ZeroVector, LastVelocity = FVector::ZeroVector, Lean = FVector::ZeroVector;
 };
 
-/** The paladin, with a hammer and shield. Stands by in the hall for now: he watches the hero and comes on guard, but does not fight yet. */
+/** The paladin, with a hammer and shield. He fights beside the hero as the tank; Battle::Escort does his thinking. */
 UCLASS()
 class AEidolonPaladin : public AEidolonFighter
 {
