@@ -43,7 +43,7 @@ AEidolonCastle::AEidolonCastle()
 	Sun->SetRelativeRotation(FVector(34.f, 52.f, -50.f).Rotation());
 	Sun->SetIntensity(3.2f);
 	Sun->SetLightColor(FLinearColor(1.f, 0.86f, 0.72f));
-	Sun->bAtmosphereSunLight = true;
+	Sun->bUsedAsAtmosphereSunLight = true;
 	Sun->DynamicShadowDistanceMovableLight = 15000.f;
 	USkyAtmosphereComponent* Sky = CreateDefaultSubobject<USkyAtmosphereComponent>(TEXT("Sky"));
 	Sky->SetupAttachment(RootComponent);
