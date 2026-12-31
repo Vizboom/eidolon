@@ -33,7 +33,7 @@ The warrior and the paladin are Eidolon's own models, in `Art/Warrior` and `Art/
 
 The paladin carries a war hammer and a wooden shield. For now he stands in the hall, watches the warrior and comes on guard when an enemy is targeted. He does not fight yet.
 
-With nothing targeted the warrior is relaxed, with the sword on his shoulder and his left arm free. Target an enemy and he takes up a low two-handed stance. His feet plant and step, so they do not slide; how he paces and steps is in `Animator::Pace` and `Animator::Footwork`.
+With nothing targeted the warrior is relaxed, with the sword on his shoulder and his left arm free. Target an enemy and he takes up a low two-handed stance. His feet plant and step, so they do not slide; how he paces and steps is in `Animator::Pace` and `Animator::Footwork`. The path a foot takes through the air comes from the `WalkSwing` and `RunSwing` tables, which follow the way people walk and run.
 
 It needs no animation clips. `EidolonRig` bends the knees and elbows and keeps both hands on the sword, following the same combat animator as everything else. His wrists are locked while he swings: the sword keeps a fixed angle to his top arm, which leads the cut while the lower hand follows. The angle for each blow is in `Animator::LockWrists`. Every swing starts drawn back over a shoulder. `Art/Tools/hero.py` made the files from the original models: it closes the hands into fists, makes the weapons and shield, and writes `Core/Warrior.inl` and `Core/Paladin.inl`.
 

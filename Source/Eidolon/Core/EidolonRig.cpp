@@ -119,7 +119,7 @@ namespace Eidolon
 			Out.Turn[Shin] = Align(Unit(B[Foot] - B[Shin], Ahead), Ahead, Unit(At - Knee, Ahead), Front);
 			Out.At[Foot] = At;
 			Out.Turn[Foot] = Tilt * Flat;
-			const float Curl = F.Pitch > 0.f ? F.Pitch * std::min(0.6f, F.Y * 5.f) : F.Pitch; // toes stay flat on the floor as the heel leaves it
+			const float Curl = F.Pitch > 0.f ? F.Pitch * std::min(0.9f, F.Y * 7.f) : F.Pitch; // toes stay flat on the floor as the heel leaves it
 			Place(Toe, Foot, Face * Rx(Curl) * Face.Inverse() * Flat);
 		}
 

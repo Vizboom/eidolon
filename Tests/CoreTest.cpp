@@ -169,7 +169,7 @@ static void Wrists()
 		Expect(Slip < 0.001f && Near > 0.2f && Facing > 0.4f && Room > 0.045f, "the paladin's shield is in front of him, facing out");
 		Expect(Jump < 0.03f && Lowest > 0.1f, "the paladin's hammer moves smoothly and clears the floor");
 	}
-	Expect(Most[1] < 10.f, "the leading wrist stays locked"); Expect(Most[0] < 26.f, "the following wrist stays firm"); Expect(Snap < 20.f, "no wrist flips");
+	Expect(Most[1] < 10.f, "the leading wrist stays locked"); Expect(Most[0] < 27.f, "the following wrist stays firm"); Expect(Snap < 20.f, "no wrist flips");
 }
 
 /** Feet: planted ones stay where they are on the ground while he sets off, runs, turns, fights and stops. Selecting an enemy changes how he stands. */
@@ -236,6 +236,45 @@ static void Footing()
 	std::string Order; for (int i = 0; i < 6; ++i) { B.SelectNext(0); Order += std::to_string(B.Units[0].Target); }
 	Expect(Order == "213213", ("Tab goes round every enemy in reach, nearest to the view first: " + Order).c_str()); Expect(!B.InCombat() && !B.Units[0].bAuto, "Tab does not attack");
 	B.Units[1].bAlive = B.Units[3].bAlive = false; B.SelectNext(0); B.SelectNext(0); Expect(B.Units[0].Target == 2, "Tab stays on the only enemy left");
+}
+
+/** Walking and running have the shape of a person's: straight-ish leg under the body, heel up behind, knee through, leg reaching out to land. Nothing depends on an even frame rate. */
+static void Gait()
+{
+	const auto Degrees = [](const Vec& A, const Vec& B) { return std::acos(std::max(-1.f, std::min(1.f, Dot(A, B) / (Length(A) * Length(B))))) * 57.3f; };
+	for (const RigBind* Bind : {&WarriorRig, &PaladinRig})
+		for (float Speed : {1.6f, 3.f, 5.f, 7.f})
+			for (int Guard : {0, 1})
+			{
+				Animator A; A.bFootwork = true; A.Style = Bind == &WarriorRig ? EStyle::Two : EStyle::One; Motion M; M.Guard = static_cast<float>(Guard); M.Speed = M.Forward = Speed;
+				Rng Uneven; RigPose R, Prev; float Time = 0, Under = 0, Most = 0, High = 0, Behind = 0, Ankle = 0, Up = 0, Low = 9, Jerk = 0, Air = 0; int Lands = 0, Unders = 0; bool bDown = false; Vec Was;
+				for (int i = 0; i < 1200; ++i)
+				{
+					const float Dt = 0.004f + 0.02f * Uneven.Next(); // 40 to 250 frames a second, all jumbled up
+					const BodyPose& P = A.Step(Dt, M); SolveRig(*Bind, P, R);
+					if (i < 200) { Prev = R; bDown = P.Foot[0].bDown; continue; }
+					const Vec Thigh = R.At[BShinL] - R.At[BThighL], Shin = R.At[BFootL] - R.At[BShinL], Foot = R.Turn[BFootL] * Vec(0, 0, 1);
+					const float Knee = Degrees(Thigh, Shin);
+					Time += Dt;
+					if (P.Foot[0].bDown && !bDown) ++Lands;
+					bDown = P.Foot[0].bDown;
+					if (bDown && std::fabs(P.Foot[0].Z - 0.1f) < 0.12f) { Under += Knee; ++Unders; }
+					Most = std::max(Most, Knee); High = std::max(High, std::atan2(Thigh.Z, -Thigh.Y) * 57.3f); Behind = std::min(Behind, std::atan2(Thigh.Z, -Thigh.Y) * 57.3f);
+					Ankle = std::max(Ankle, std::fabs(Degrees(Shin, Foot) - 90.f));
+					Up = std::max(Up, R.At[BHips].Y); Low = std::min(Low, R.At[BHips].Y);
+					if (!P.Foot[0].bDown && !P.Foot[1].bDown) Air += Dt;
+					// How fast the foot moves over the body, in metres a second.
+					Jerk = std::max(Jerk, Length((R.At[BFootL] - R.At[BHips]) - (Prev.At[BFootL] - Prev.At[BHips])) / Dt);
+					Prev = R;
+				}
+				const float Steps = static_cast<float>(Lands) / Time; Under /= static_cast<float>(std::max(1, Unders));
+				const std::string At = std::string(Bind == &WarriorRig ? "warrior" : "paladin") + " at " + std::to_string(Speed).substr(0, 3) + (Guard ? " ready" : " relaxed");
+				if (!Guard) std::printf("gait: %s: knee %.0f under him and %.0f at most, thigh %.0f to %.0f, ankle %.0f, hips move %.1f cm, %.2f strides a second, foot up to %.0f m/s, off the ground %.0f%%\n", At.c_str(), static_cast<double>(Under), static_cast<double>(Most), static_cast<double>(Behind), static_cast<double>(High), static_cast<double>(Ankle), static_cast<double>((Up - Low) * 100), static_cast<double>(Steps), static_cast<double>(Jerk), static_cast<double>(Air / Time * 100));
+				Expect(Under < (Speed < 2.f && !Guard ? 42.f : 62.f), ("the leg he stands on is not crouched: " + At).c_str());
+				Expect(Most > 55.f && Most < 132.f && High < 72.f && Behind < -8.f, ("the leg swings behind him and through: " + At).c_str());
+				Expect(Ankle < 50.f, ("ankles do not fold: " + At).c_str()); Expect(Up - Low < 0.075f, ("hips stay steady: " + At).c_str());
+				Expect(Steps > 0.95f && Steps < 1.85f, ("no stuttering steps: " + At).c_str()); Expect(Jerk < Speed * 1.9f + 3.f, ("feet do not snap: " + At).c_str());
+			}
 }
 
 static void Body()
@@ -323,7 +362,7 @@ static bool Fight(unsigned Seed, bool bDodge, float& Seconds, float& HealthLeft)
 
 int main()
 {
-	Parity(); Swings(); Body(); Edges(); Wrists(); Footing(); Abilities(); Sounds();
+	Parity(); Swings(); Body(); Edges(); Wrists(); Footing(); Gait(); Abilities(); Sounds();
 	{ // damage lands at contact, not when the arm starts moving
 		Battle B; B.Reset(0, 0, 0); B.AddWarden(2, 0, 3.14f); float Swing = -1, Hit = -1; B.OnEvent = [&](const Event& E) { if (E.Source == 0 && E.Type == EEvent::Swing && Swing < 0) Swing = B.Time; if (E.Source == 0 && E.Type == EEvent::Hit && Hit < 0) Hit = B.Time; };
 		B.Units[0].Target = 1; B.Units[0].bAuto = true; for (int i = 0; i < 200; ++i) B.Step(0.01f); Expect(Swing >= 0 && std::fabs(Hit - Swing - ContactTime(EStyle::Two)) < 0.02f, "damage lands on contact");

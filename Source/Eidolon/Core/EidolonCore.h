@@ -119,8 +119,8 @@ namespace Eidolon
 		int CurPhase = 0, Swings = 0;
 		float T = 0, Walk = 0, Amt = 0, Run = 0, GuardK = 0, Head = 0, SwayX = 0, SwayZ = 0, SwayVX = 0, SwayVZ = 0;
 		BodyPose Out{};
-		/** A foot is planted, or U of the way through a step from where it left the floor. */
-		struct Tread { float X, Y, Z, Pitch, Yaw, FromX, FromY, FromZ, FromPitch, FromYaw, TanX, TanZ, ToX, ToZ, High, U, Time; bool bStep, bAimed; };
+		/** bStride: swinging with the walk or run, Off away from its path. Otherwise a foot is planted, or U of the way through a step from where it left the floor. */
+		struct Tread { float X, Y, Z, Pitch, Yaw, FromX, FromY, FromZ, FromPitch, FromYaw, TanX, TanZ, ToX, ToZ, High, U, Time, OffX, OffY, OffZ, OffPitch, OffYaw; bool bStep, bAimed, bStride; };
 		Tread Feet[2] = {};
 		float Cycle = 0, Cadence = 1, Duty = 0.6f, Drop = 0, Fast = 0, CarryK = 0, TwoK = 1, Lag = 0, LagFrom = 0, Cock = 1, CockFrom = 1, Roll = 0, RollFrom = 0, Shoulders = 0, Draw = 0, DrawFrom = 0, Lead = 0, Give = 0, GiveV = 0;
 		bool bAloft = false;
