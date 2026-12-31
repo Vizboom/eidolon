@@ -2,7 +2,7 @@
 
 A fantasy dungeon crawler for a party of three, being rebuilt in Unreal 4.27. The complete two-dungeon version that plays in a web browser is in [`browser/`](browser/README.md).
 
-A first slice of the move to Unreal: one warrior, one Undercroft warden and the whole of Hollowmoor, with a paladin fighting beside you as the tank. The warden is the only enemy so far, there is no music yet, and the healer who completes the party of three is still to come.
+A first slice of the move to Unreal: one warrior, a pair of hall guards, one Undercroft warden and the whole of Hollowmoor, with a paladin fighting beside you as the tank. The guards and the warden, all in the great hall, are the only enemies so far, there is no music yet, and the healer who completes the party of three is still to come.
 
 **Status:** builds and opens in Unreal 4.27 on Windows. The combat rules and swing motion have automated tests; the Unreal layer is checked by playing it.
 
@@ -29,11 +29,13 @@ It finds the copy of the project you played last in your Documents folder, fetch
 
 ## Eidolon's own characters
 
-The six heroes and the Undercroft warden are Eidolon's own models, in `Art/Warrior`, `Art/Paladin`, `Art/Priest`, `Art/Mage`, `Art/Druid`, `Art/Ranger` and `Art/Warden`. The priest, mage, druid and ranger stand just inside the garden gates, where the game begins, and do not fight yet (`AEidolonCompanion`). The ranger practises her draw while she waits. The updater brings them into Unreal under `Content/Eidolon` the first time, and again whenever the files change. If that fails, the game still runs with plain shapes, and the reason is in `Saved/EidolonImport.txt` and `Documents\eidolon-import-log.txt`.
+The six heroes, the Undercroft warden and the hall guard are Eidolon's own models, in `Art/Warrior`, `Art/Paladin`, `Art/Priest`, `Art/Mage`, `Art/Druid`, `Art/Ranger`, `Art/Warden` and `Art/Guard`. The priest, mage, druid and ranger stand just inside the garden gates, where the game begins, and do not fight yet (`AEidolonCompanion`). The ranger practises her draw while she waits. The updater brings them into Unreal under `Content/Eidolon` the first time, and again whenever the files change. If that fails, the game still runs with plain shapes, and the reason is in `Saved/EidolonImport.txt` and `Documents\eidolon-import-log.txt`.
 
 The paladin carries a war hammer and a wooden shield. He follows you, joins in once a fight starts, and holds the enemy's attention: his blows count five times over, and he taunts anything that goes for someone else. He turns the enemy away from you, steps out of its wide attacks, and bashes with his shield when a heavy blow is coming, which cuts the damage he takes by 40% for five seconds. His health is at the top left. How he decides is in `Battle::Escort` in `Core/EidolonCore.cpp`.
 
 The warden carries his cleaver low until he sees you, then hunches behind it with his empty hand out. He has four blows: a haul down across you, a two-handed slam, a swat back the other way and a punch with his left fist.
+
+Two hall guards stand either side of the carpet, past the tables, with the warden well behind them. They stand together (`Fighter::Pack`): fight one and you fight both. Each has a sword and a round steel shield, about a third of the warden's health and a fifth of the strength of his blows, and winds up a Shield Bash that Pummel stops. Everyone in the fight has a small health bar overhead; the bar at the top of the screen is for the one you have targeted.
 
 With nothing targeted the warrior is relaxed, with the sword on his shoulder and his left arm free. Target an enemy and he takes up a low two-handed stance. His feet plant and step, so they do not slide; how he paces and steps is in `Animator::Pace` and `Animator::Footwork`. The path a foot takes through the air comes from the `WalkSwing` and `RunSwing` tables, which follow the way people walk and run.
 
@@ -58,7 +60,7 @@ WASD move, Tab targets the nearest enemy and then the next one, left click targe
 | 1 | Mortal Strike | 8 s. Builds 20 rage, bleeds, and makes the next Heroic Strike within 6 s hit 50% harder |
 | 2 | Heroic Strike | 3 s. Spends 30 rage |
 | 3 | Charge | 15 s. From 6 to 24 m; stuns, and stops any attack being wound up |
-| 4 | Pummel | 14 s. Quick kick that stops a Haymaker |
+| 4 | Pummel | 14 s. Quick kick that stops a Haymaker or a Shield Bash |
 | 5 | Whirlwind | 9 s. Spends 30 rage; hits everything near |
 | 6 | Execute | 6 s. Spends 20 rage; huge, below 25% health only |
 
@@ -70,7 +72,7 @@ Damage lands when the weapon does. A key pressed up to 0.4 s early is remembered
 | --- | --- |
 | `Source/Eidolon/Core` | Combat rules and swing motion in plain C++, with no Unreal types |
 | `Source/Eidolon/Core/Generated.inl` | Moves, timings and stats copied from the browser game |
-| `Source/Eidolon/EidolonFighter.*` | The jointed body, and the warden |
+| `Source/Eidolon/EidolonFighter.*` | The jointed body, the warden and the guards |
 | `Source/Eidolon/Core/EidolonRig.*` | Turns the animator's pose into a full body with knees, elbows and gripping hands |
 | `Source/Eidolon/EidolonModel.*` | Wears one of Eidolon's own models |
 | `Art`, `Content/Python` | Model files, and the script that brings them into Unreal |

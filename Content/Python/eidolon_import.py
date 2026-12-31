@@ -8,7 +8,7 @@ ART = os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.proje
 RESULT = os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir()), 'Saved', 'EidolonImport.txt')
 HEROES = {'Warrior': ('IronSword',), 'Paladin': ('IronHammer', 'WoodShield'),
           'Priest': ('PlainStaff',), 'Mage': ('CrookedStaff',), 'Druid': ('GnarledStaff',), 'Ranger': ('WoodArrow', 'Longbow', 'BowString'),
-          'Warden': ('Cleaver',)}  # what each one carries
+          'Warden': ('Cleaver',), 'Guard': ('GuardSword', 'GuardShield')}  # what each one carries
 INTO = HERO = ''
 
 

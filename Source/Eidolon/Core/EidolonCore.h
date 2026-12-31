@@ -25,6 +25,7 @@ namespace Eidolon
 	extern const FighterStats& WarlordStats;
 	extern const FighterStats& WardenStats;
 	extern const FighterStats& PaladinStats;
+	extern const FighterStats& GuardStats;
 
 	struct Rng
 	{
@@ -188,6 +189,9 @@ namespace Eidolon
 		float BleedT = 0, BleedTick = 0;
 		// Enemy casting.
 		const FoeAbility* Cast = nullptr;
+		const FoeAbility* Kit[2] = {nullptr, nullptr}; // what an enemy can do besides swing
+		/** Enemies with the same number above 0 stand together: fight one and you fight them all. */
+		int Pack = 0;
 		float CastT = 0, CastDir = 0, NextAbility = 0, EngagedAt = 0, AbilityT[2] = {0, 0};
 		int CastTarget = 0;
 		/** How angry an enemy is with each unit. It goes for whoever tops the list, except for FixT seconds after a taunt. */
@@ -206,7 +210,7 @@ namespace Eidolon
 	enum class EEvent { Swing, Ability, Hit, CastStart, CastDone, CastStop, Interrupt, Dash, Death };
 	struct Event { EEvent Type; int Source, Target; float Amount; bool bCrit; EAbility Ability; const FoeAbility* Cast; float X, Y; bool bBleed; };
 
-	/** The hero, and perhaps a paladin at his side, against any number of wardens. */
+	/** The hero, and perhaps a paladin at his side, against any number of enemies. */
 	class Battle
 	{
 	public:
@@ -221,7 +225,9 @@ namespace Eidolon
 
 		void Reset(float X, float Y, float Dir);
 		int AddWarden(float X, float Y, float Dir);
-		/** Call once, after the wardens are in. He tanks: follows the hero, then holds the enemy's attention and turns it away. */
+		/** A man of the castle guard, with a sword and shield. See Fighter::Pack. */
+		int AddGuard(float X, float Y, float Dir, int Pack = 0);
+		/** Call once, after the enemies are in. He tanks: follows the hero, then holds the enemy's attention and turns it away. */
 		int AddPaladin(float X, float Y, float Dir);
 		void Step(float Dt);
 		/** Uses an ability. Returns nullptr if it worked, otherwise why not. */
@@ -242,6 +248,7 @@ namespace Eidolon
 		void Emit(EEvent Type, int Source, int Target, float Amount = 0, bool bCrit = false, EAbility Ability = EAbility::Count, const FoeAbility* Cast = nullptr, float X = 0, float Y = 0, bool bBleed = false);
 		void Damage(int Source, int Target, float Coef, bool bCanCrit, EAbility Ability = EAbility::Count, const FoeAbility* Cast = nullptr, bool bBleed = false);
 		void Land(int Index);
+		int AddFoe(const FighterStats& Stats, EStyle Style, float X, float Y, float Dir, const FoeAbility* First, const FoeAbility* Second);
 		void Engage(int Foe, int By);
 		void PickTarget(int Foe);
 		void Escort(int Index, float Dt);

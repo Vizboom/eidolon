@@ -45,7 +45,8 @@ APawn* AEidolonGameMode::SpawnDefaultPawnFor_Implementation(AController* NewPlay
 		if (bCastle)
 		{
 			World->SpawnActor<AEidolonCastle>(FVector::ZeroVector, FRotator::ZeroRotator, Always);
-			WardenStart = FVector(5300.f, 0.f, 1665.f);
+			WardenStart = FVector(6000.f, 0.f, 1665.f); // the far side of the crossing
+			GuardStart = FVector(4700.f, 180.f, 1640.f); // past the end of the tables, one either side of the carpet
 			StartAt(0);
 			// The rest of the heroes, two either side of the path just inside the gates.
 			const struct { const TCHAR *Who, *Right, *Left; float X, Y; } Others[] = {{TEXT("Priest"), TEXT("PlainStaff"), TEXT(""), -15850.f, -210.f}, {TEXT("Mage"), TEXT("CrookedStaff"), TEXT(""), -15850.f, 210.f}, {TEXT("Druid"), TEXT("GnarledStaff"), TEXT(""), -15600.f, -260.f}, {TEXT("Ranger"), TEXT("WoodArrow"), TEXT("Longbow"), -15600.f, 260.f}};
@@ -65,12 +66,20 @@ APawn* AEidolonGameMode::SpawnDefaultPawnFor_Implementation(AController* NewPlay
 			UE_LOG(LogTemp, Error, TEXT("Eidolon: the castle has not been imported, so this is the plain hall"));
 		}
 		Warden = World->SpawnActor<AEidolonWarden>(WardenStart, FRotator(0.f, WardenYaw, 0.f), Always);
+		for (float Side : {-1.f, 1.f})
+		{
+			AEidolonGuard* Guard = World->SpawnActor<AEidolonGuard>(FVector(GuardStart.X, GuardStart.Y * Side, GuardStart.Z), FRotator(0.f, WardenYaw, 0.f), Always);
+			if (!Guard) continue;
+			Guard->Anim.Random.State = static_cast<unsigned>(FMath::Rand()) + 1u; // so that they do not move as one
+			Guards.Add(Guard);
+		}
 		Paladin = World->SpawnActor<AEidolonPaladin>(PaladinStart, FRotator(0.f, PaladinYaw, 0.f), Always);
 	}
 	if (!Effects)
 	{
 		Effects = World->SpawnActor<AEidolonEffects>(FVector::ZeroVector, FRotator::ZeroRotator, Always);
 		Effects->Watch(Warden);
+		for (AEidolonGuard* Guard : Guards) Effects->Watch(Guard);
 		Effects->Watch(Paladin);
 	}
 	Hero = World->SpawnActor<AEidolonHero>(HeroStart, FRotator(0.f, HeroYaw, 0.f), Always);
@@ -127,7 +136,13 @@ void AEidolonGameMode::StartBattle()
 	Battle.Random.State = static_cast<unsigned>(FMath::Rand()) + 1u;
 	Battle.Reset(HeroStart.X / 100.f, HeroStart.Y / 100.f, FMath::DegreesToRadians(HeroYaw));
 	Battle.AddWarden(WardenStart.X / 100.f, WardenStart.Y / 100.f, FMath::DegreesToRadians(WardenYaw));
+	for (int32 i = 0; i < Guards.Num(); ++i) Battle.AddGuard(GuardStart.X / 100.f, GuardStart.Y * (i ? 1.f : -1.f) / 100.f, FMath::DegreesToRadians(WardenYaw), 1);
 	Battle.AddPaladin(PaladinStart.X / 100.f, PaladinStart.Y / 100.f, FMath::DegreesToRadians(PaladinYaw));
+	Bodies.Reset();
+	Bodies.Add(Hero);
+	Bodies.Add(Warden);
+	for (AEidolonGuard* Guard : Guards) Bodies.Add(Guard);
+	Bodies.Add(Paladin);
 	for (int32 i = 0; i < AbilityCount; ++i) { PressAge[i] = ReadyAge[i] = 99.f; bCooling[i] = bWasTempting[i] = false; }
 	Battle.OnEvent = [this](const Eidolon::Event& Event) { Happened(Event); };
 }
@@ -138,6 +153,7 @@ void AEidolonGameMode::ResetFight()
 	if (bCastle) StartAt(GreatHall); // back to the door of the hall rather than all the way through the gardens
 	Hero->ResetBody(HeroStart, HeroYaw);
 	Warden->ResetBody(WardenStart, WardenYaw);
+	for (int32 i = 0; i < Guards.Num(); ++i) Guards[i]->ResetBody(FVector(GuardStart.X, GuardStart.Y * (i ? 1.f : -1.f), GuardStart.Z), WardenYaw);
 	Paladin->ResetBody(PaladinStart, PaladinYaw);
 	Warden->ShowWarning(false);
 	Floaters.Empty();
@@ -147,9 +163,7 @@ void AEidolonGameMode::ResetFight()
 
 AEidolonFighter* AEidolonGameMode::BodyOf(int32 Index) const
 {
-	if (Index == 0) return Hero;
-	if (Index == 1) return Warden;
-	return Index == 2 ? Paladin : nullptr;
+	return Bodies.IsValidIndex(Index) ? Bodies[Index] : nullptr;
 }
 
 void AEidolonGameMode::UseAbility(int32 Slot)
@@ -166,11 +180,12 @@ void AEidolonGameMode::SelectAtPointer(const APlayerController* Player)
 	int32 Found = -1;
 	for (int32 i = 1; BodyOf(i); ++i)
 	{
-		if (Battle.Units[i].bAlly) continue;
+		if (Battle.Units[i].bAlly || !Battle.Units[i].bAlive) continue;
 		// Clicking anywhere on the body will do, measured on screen from the floor to over its head.
 		const FVector Middle = BodyOf(i)->GetActorLocation();
+		const float Half = BodyOf(i)->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
 		FVector2D Top, Foot;
-		if (!Player->ProjectWorldLocationToScreen(Middle + FVector(0.f, 0.f, 150.f), Top) || !Player->ProjectWorldLocationToScreen(Middle - FVector(0.f, 0.f, 130.f), Foot)) continue;
+		if (!Player->ProjectWorldLocationToScreen(Middle + FVector(0.f, 0.f, Half + 15.f), Top) || !Player->ProjectWorldLocationToScreen(Middle - FVector(0.f, 0.f, Half), Foot)) continue;
 		if (Y > Top.Y && Y < Foot.Y && FMath::Abs(X - (Top.X + Foot.X) / 2.f) < (Foot.Y - Top.Y) * 0.35f) Found = i;
 	}
 	const int32 Before = Battle.Units[0].Target;
@@ -189,9 +204,9 @@ void AEidolonGameMode::SelectNext(float ViewYaw)
 
 void AEidolonGameMode::Note(const TCHAR* When) const
 {
-	for (int32 i = 0; i < 3; ++i)
+	for (int32 i = 0; i < Bodies.Num(); ++i)
 	{
-		const TCHAR* Name = i == 0 ? TEXT("hero") : i == 1 ? TEXT("warden") : TEXT("paladin");
+		const TCHAR* Name = i == 0 ? TEXT("hero") : i == 1 ? TEXT("warden") : i == FriendIndex() ? TEXT("paladin") : TEXT("guard");
 		const AEidolonFighter* Body = BodyOf(i);
 		if (Body)
 		{
@@ -218,7 +233,7 @@ void AEidolonGameMode::Walk(int32 Index)
 void AEidolonGameMode::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
-	if (!Hero || !Warden || !Paladin || Battle.Units.size() < 3) return;
+	if (!Hero || !Warden || !Paladin || static_cast<int32>(Battle.Units.size()) != Bodies.Num() || Bodies.Num() < 3) return;
 	const float Dt = FMath::Min(DeltaSeconds, 0.05f);
 
 	if (bCastle)
@@ -232,7 +247,7 @@ void AEidolonGameMode::Tick(float DeltaSeconds)
 	}
 
 	// Unreal owns where everyone stands; the battle decides everything else.
-	for (int32 i = 0; i < 3; ++i)
+	for (int32 i = 0; i < Bodies.Num(); ++i)
 	{
 		const FVector At = BodyOf(i)->GetActorLocation();
 		Battle.Units[i].X = At.X / 100.f;
@@ -243,18 +258,22 @@ void AEidolonGameMode::Tick(float DeltaSeconds)
 	Battle.Step(Dt);
 
 	if (!Hero->IsSteering()) Hero->WantYaw = FMath::RadiansToDegrees(Me.Dir);
+	for (int32 i = 1; i < Bodies.Num(); ++i)
+	{
+		Walk(i);
+		const Eidolon::Fighter& One = Battle.Units[i];
+		if (One.bAlly) continue;
+		const bool bWalking = One.WantX != 0.f || One.WantY != 0.f;
+		Bodies[i]->WantYaw = FMath::RadiansToDegrees(bWalking ? FMath::Atan2(One.WantY, One.WantX) : One.Dir);
+		Bodies[i]->bFighting = One.bEngaged;
+	}
 	const Eidolon::Fighter& Foe = Battle.Units[1];
-	const bool bWalking = Foe.WantX != 0.f || Foe.WantY != 0.f;
-	Walk(1);
-	Walk(2);
-	Warden->WantYaw = FMath::RadiansToDegrees(bWalking ? FMath::Atan2(Foe.WantY, Foe.WantX) : Foe.Dir);
 	Hero->bFighting = Battle.InCombat();
 	Hero->bAlert = Me.Target >= 0;
-	Warden->bFighting = Foe.bEngaged;
-	const Eidolon::Fighter& Friend = Battle.Units[2];
+	const Eidolon::Fighter& Friend = Battle.Units[FriendIndex()];
 	Paladin->WantYaw = FMath::RadiansToDegrees(Friend.Dir);
 	Paladin->bFighting = Hero->bFighting;
-	Paladin->bAlert = Hero->bAlert && Foe.bAlive;
+	Paladin->bAlert = Hero->bAlert;
 	Warden->ShowWarning(Foe.Cast && Foe.Cast->bCone, FMath::RadiansToDegrees(Foe.CastDir), Foe.Cast ? Foe.Cast->Range : 0.f, Foe.Cast ? Foe.CastT / Foe.Cast->Cast : 0.f);
 
 	if (NoteIn > 0.f && (NoteIn -= DeltaSeconds) <= 0.f) Note(TEXT("after five seconds"));
@@ -264,22 +283,32 @@ void AEidolonGameMode::Tick(float DeltaSeconds)
 	Floaters.RemoveAll([](const FEidolonFloater& F) { return F.Age > 1.1f; });
 }
 
+const Eidolon::Fighter* AEidolonGameMode::Goal() const
+{
+	const Eidolon::Fighter& Me = Battle.Units[0];
+	const int32 Index = Me.Target > 0 && Battle.Units[Me.Target].bAlive ? Me.Target : Battle.NearestFoe(Me, 32.f);
+	return Index > 0 ? &Battle.Units[Index] : nullptr;
+}
+
+bool AEidolonGameMode::IsWardenDead() const { return Battle.Units.size() > 1 && !Battle.Units[1].bAlive; }
+
 bool AEidolonGameMode::IsUsable(int32 Slot) const
 {
 	const Eidolon::AbilityDef& A = Eidolon::GetAbility(static_cast<Eidolon::EAbility>(Slot));
-	const Eidolon::Fighter &Me = Battle.Units[0], &Foe = Battle.Units[1];
-	return Me.bAlive && Me.Cooldown[Slot] <= 0.f && Me.Rage >= A.Cost && (A.Below <= 0.f || (Foe.bAlive && Foe.Health / Foe.Stats.Health <= A.Below));
+	const Eidolon::Fighter& Me = Battle.Units[0];
+	const Eidolon::Fighter* Foe = Goal();
+	return Me.bAlive && Me.Cooldown[Slot] <= 0.f && Me.Rage >= A.Cost && (A.Below <= 0.f || (Foe && Foe->Health / Foe->Stats.Health <= A.Below));
 }
 
 bool AEidolonGameMode::IsTempting(int32 Slot) const
 {
-	if (!IsUsable(Slot)) return false;
-	const Eidolon::Fighter& Foe = Battle.Units[1];
+	const Eidolon::Fighter* Foe = Goal();
+	if (!Foe || !IsUsable(Slot)) return false;
 	switch (static_cast<Eidolon::EAbility>(Slot))
 	{
-	case Eidolon::EAbility::Heroic: return Foe.ExposedT > 0.f;
+	case Eidolon::EAbility::Heroic: return Foe->ExposedT > 0.f;
 	case Eidolon::EAbility::Execute: return true;
-	case Eidolon::EAbility::Pummel: return Foe.Cast && !Foe.Cast->bCone;
+	case Eidolon::EAbility::Pummel: return Foe->Cast && !Foe->Cast->bCone;
 	default: return false;
 	}
 }
@@ -338,13 +367,13 @@ void AEidolonGameMode::Happened(const Eidolon::Event& Event)
 		break;
 	}
 	case Eidolon::EEvent::CastStart:
-		From->SwingImpact = 0.9f;
-		From->Anim.WindUp(Event.Cast->bCone ? "haul" : "slam", Event.Cast->Cast);
-		Effects->Play(Eidolon::ESound::Warn, 0.6f);
+		From->SwingImpact = From == Warden ? 0.9f : 0.5f;
+		From->Anim.WindUp(From != Warden ? "bash" : Event.Cast->bCone ? "haul" : "slam", Event.Cast->Cast);
+		Effects->Play(Eidolon::ESound::Warn, From == Warden ? 0.6f : 0.35f);
 		break;
 	case Eidolon::EEvent::CastDone:
 		From->Anim.Strike();
-		Effects->Shockwave(Floor + From->GetActorForwardVector() * 150.f, 320.f, FLinearColor(0.7f, 0.6f, 0.45f));
+		if (From == Warden) Effects->Shockwave(Floor + From->GetActorForwardVector() * 150.f, 320.f, FLinearColor(0.7f, 0.6f, 0.45f));
 		break;
 	case Eidolon::EEvent::CastStop: From->Anim.CancelWindUp(); break;
 	case Eidolon::EEvent::Interrupt:
@@ -361,6 +390,7 @@ void AEidolonGameMode::Happened(const Eidolon::Event& Event)
 			Effects->Shockwave(To->GetActorLocation() - FVector(0.f, 0.f, To->GetCapsuleComponent()->GetScaledCapsuleHalfHeight() - 6.f), 600.f, Gold);
 			Effects->Burst(To->GetActorLocation(), FVector::UpVector, 1.f, Gold);
 		}
+		else if (Event.Target > 0 && !Battle.Units[Event.Target].bAlly) Effects->Play(Eidolon::ESound::Slain, 0.45f);
 		break;
 	case Eidolon::EEvent::Hit: if (To) Landed(Event, From, To); break;
 	}
@@ -370,7 +400,7 @@ void AEidolonGameMode::Landed(const Eidolon::Event& Event, AEidolonFighter* From
 {
 	// Basic swings stay modest so that abilities stand out against them.
 	const bool bAbility = Event.Ability != Eidolon::EAbility::Count;
-	const float Impact = FMath::Min(1.f, (bAbility ? Eidolon::GetAbility(Event.Ability).Impact : Event.Cast ? 0.9f : From == Warden ? 0.4f : 0.15f) + (Event.bCrit ? 0.2f : 0.f));
+	const float Impact = FMath::Min(1.f, (bAbility ? Eidolon::GetAbility(Event.Ability).Impact : Event.Cast ? (From == Warden ? 0.9f : 0.55f) : From == Warden ? 0.4f : 0.15f) + (Event.bCrit ? 0.2f : 0.f));
 	const FString Number = FString::Printf(TEXT("%d%s"), FMath::RoundToInt(Event.Amount), Event.bCrit ? TEXT("!") : TEXT(""));
 	if (Event.bBleed) { Float(To, Number, Blood, 1.f); return; }
 

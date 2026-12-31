@@ -22,7 +22,6 @@ namespace Eidolon
 		PoseRow Blend(const PoseRow& A, const PoseRow& B, float K) { return Blend(A, B, K, K); }
 		float Dist(const Fighter& A, const Fighter& B) { return std::hypot(A.X - B.X, A.Y - B.Y); }
 		float AngleTo(const Fighter& A, const Fighter& B) { return std::atan2(B.Y - A.Y, B.X - A.X); }
-		const FoeAbility* const GWardenKit[2] = {&GHaymaker, &GWideChop};
 		// Longer cooldowns and heavier hits than the browser game.
 		const AbilityDef GAbilities[] = {
 			{"mortal", "Mortal Strike", 2.7f, 3.5f, 0, 8, 0, 20, 0, false, false, 0.6f, 0.8f},
@@ -39,6 +38,7 @@ namespace Eidolon
 
 	const FighterStats& WarlordStats = GWarlord;
 	const FighterStats& WardenStats = GWarden;
+	const FighterStats& GuardStats = GGuard;
 	const FighterStats& PaladinStats = GPaladin;
 	const AbilityDef& GetAbility(EAbility Id) { return GAbilities[static_cast<int>(Id)]; }
 	float AbilityContact(EStyle Style, EAbility Id, float Haste)
@@ -550,12 +550,21 @@ namespace Eidolon
 		Fighter P; P.Stats = GWarlord; P.Stats.Health *= HeroHealthScale; P.Health = P.Stats.Health; P.X = X; P.Y = Y; P.Dir = Dir; P.bPlayer = P.bAlly = true; P.Style = EStyle::Two;
 		Units.push_back(P);
 	}
-	int Battle::AddWarden(float X, float Y, float Dir)
+	int Battle::AddFoe(const FighterStats& Stats, EStyle Style, float X, float Y, float Dir, const FoeAbility* First, const FoeAbility* Second)
 	{
-		Fighter F; F.Id = static_cast<int>(Units.size()); F.Stats = GWarden; F.Health = F.Stats.Health; F.X = F.HomeX = X; F.Y = F.HomeY = Y; F.Dir = Dir; F.Style = EStyle::Brute;
-		for (int i = 0; i < 2; ++i) F.AbilityT[i] = GWardenKit[i]->First;
+		Fighter F; F.Id = static_cast<int>(Units.size()); F.Stats = Stats; F.Health = F.Stats.Health; F.X = F.HomeX = X; F.Y = F.HomeY = Y; F.Dir = Dir; F.Style = Style; F.Kit[0] = First; F.Kit[1] = Second;
+		for (int i = 0; i < 2; ++i) if (F.Kit[i]) F.AbilityT[i] = F.Kit[i]->First;
 		Units.push_back(F);
 		return F.Id;
+	}
+	int Battle::AddWarden(float X, float Y, float Dir) { return AddFoe(GWarden, EStyle::Brute, X, Y, Dir, &GHaymaker, &GWideChop); }
+	int Battle::AddGuard(float X, float Y, float Dir, int Pack)
+	{
+		const int Id = AddFoe(GGuard, EStyle::One, X, Y, Dir, &GShieldBash, nullptr);
+		Fighter& F = Units[static_cast<size_t>(Id)];
+		F.Pack = Pack;
+		F.AbilityT[0] *= 0.6f + Random.Next() * 0.8f; // two of them should not strike as one
+		return Id;
 	}
 	int Battle::AddPaladin(float X, float Y, float Dir)
 	{
@@ -592,6 +601,8 @@ namespace Eidolon
 	{
 		Fighter& F = Units[static_cast<size_t>(Foe)];
 		if (!F.bEngaged) { F.bEngaged = true; F.EngagedAt = Time; F.Target = By; F.Threat.assign(Units.size(), 0.f); F.Threat[static_cast<size_t>(By)] = 1.f; }
+		else return;
+		for (size_t i = 1; F.Pack > 0 && i < Units.size(); ++i) if (Units[i].Pack == F.Pack && !Units[i].bAlly && Units[i].bAlive && !Units[i].bEngaged) { Engage(static_cast<int>(i), By); Units[i].SwingT = 0.5f; }
 	}
 	void Battle::PickTarget(int Foe)
 	{
@@ -781,12 +792,12 @@ namespace Eidolon
 		if (Time - E.EngagedAt > 1.f && Time >= E.NextAbility && D <= 4.5f + E.Stats.Radius && E.BlowT < 0)
 			for (int i = 0; i < 2; ++i)
 			{
-				if (E.AbilityT[i] > 0) continue;
-				E.Cast = GWardenKit[i]; E.CastT = 0; E.CastTarget = Prey; E.CastDir = E.Dir = To; E.AbilityT[i] = E.Cast->Every * (0.92f + Random.Next() * 0.16f); E.NextAbility = Time + E.Cast->Cast + 2.f;
+				if (!E.Kit[i] || E.AbilityT[i] > 0) continue;
+				E.Cast = E.Kit[i]; E.CastT = 0; E.CastTarget = Prey; E.CastDir = E.Dir = To; E.AbilityT[i] = E.Cast->Every * (0.92f + Random.Next() * 0.16f); E.NextAbility = Time + E.Cast->Cast + 2.f;
 				Emit(EEvent::CastStart, Index, Prey, 0, false, EAbility::Count, E.Cast);
 				return;
 			}
-		if (D > 1.7f + E.Stats.Radius) Walk(P.X, P.Y); else E.Dir += WrapAngle(To - E.Dir) * std::min(1.f, Dt * 7.f);
+		if (D > (E.Style == EStyle::Brute ? 1.7f : 1.35f) + E.Stats.Radius) Walk(P.X, P.Y); else E.Dir += WrapAngle(To - E.Dir) * std::min(1.f, Dt * 7.f);
 	}
 	bool Battle::Help(int Index, EAbility Id, int Target)
 	{

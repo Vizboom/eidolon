@@ -75,5 +75,7 @@ static const std::map<std::string, std::string> GAbilityMove = {
 static const FighterStats GWarlord = {1426.0f, 76.0f, 0.3f, 0.08f, 7.0f, 0.5f};
 static const FighterStats GPaladin = {1798.0f, 76.0f, 0.42f, 0.08f, 7.0f, 0.5f};
 static const FighterStats GWarden = {3870.0f, 681.1728f, 0.08f, 0.0f, 5.0f, 0.625f};
+static const FighterStats GGuard = {1290.0f, 145.9656f, 0.08f, 0.0f, 7.0f, 0.5f};
+static const FoeAbility GShieldBash = {"Shield Bash", false, 10.0f, 5.0f, 1.0f, 1.6f, 0.0f};
 static const FoeAbility GHaymaker = {"Haymaker", false, 9.0f, 5.0f, 1.6f, 1.9f, 0.0f};
 static const FoeAbility GWideChop = {"Wide Chop", true, 11.0f, 2.5f, 2.0f, 1.5f, 8.5f};

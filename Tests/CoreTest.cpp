@@ -352,6 +352,44 @@ static void Brutes()
 		}
 }
 
+/** The castle guard: a sword, which unlike a hammer can thrust, and a round shield. */
+static void Swordsman()
+{
+	const auto Gap = [](const Vec& P, const Vec& A, const Vec& B) { const Vec D = B - A; const float K = std::max(0.f, std::min(1.f, Dot(P - A, D) / Dot(D, D))); return Length(P - A - D * K); };
+	for (const char* Blow : {"", "slash", "backhand", "chop", "thrust", "rise", "bash", "held bash"})
+		for (float Speed : {0.f, 4.f, 7.f})
+		{
+			Animator A; A.bFootwork = true; A.Style = EStyle::One; Motion M; M.Speed = M.Forward = Speed; M.Guard = 1; const std::string Name = Blow; const bool bHeld = Name.find("held") == 0;
+			RigPose R, Prev; float Loose = 0, Low = 9, Leg = 9, Trunk = 9, Fast = 0, Wall = 9, Out = -9; int LegAt = 0, TrunkAt = 0, FastAt = 0, Through = 0, ThroughAt = 0; int FastBone = 0;
+			for (int i = 0; i < 900; ++i)
+			{
+				const float Dt = 1.f / 240;
+				if (i >= 300 && !Name.empty()) { if (i == 300) { if (bHeld) A.WindUp(Name.substr(5), 1.f); else A.Strike(Name); } if (i == 540 && bHeld) A.Strike(); }
+				SolveRig(GuardRig, A.Step(Dt, M), R);
+				if (i > 200)
+				{
+					Loose = std::max(Loose, std::max(Length(R.At[BHandR] + R.Turn[BHandR] * GuardRig.Grip[1] - R.WeaponAt), Length(R.At[BHandL] + R.Turn[BHandL] * GuardRig.Grip[0] - R.ShieldAt)));
+					Out = std::max(Out, R.ShieldAt.Z - R.At[BHips].Z);
+					for (int K = 0; K < 14; ++K)
+					{
+						const Vec Q = R.WeaponAt + R.WeaponTurn * Vec(0, 0, 0.15f + 0.05f * static_cast<float>(K));
+						Low = std::min(Low, Q.Y);
+						for (int L = 0; L < 2; ++L) { const int T = L ? BThighR : BThighL; const float D = std::min(Gap(Q, R.At[T], R.At[T + 1]), Gap(Q, R.At[T + 1], R.At[T + 2])); if (D < Leg) { Leg = D; LegAt = i; } }
+						const float D = Gap(Q, R.At[BHips], R.At[BHead]); if (D < Trunk) { Trunk = D; TrunkAt = i; }
+					}
+					const Quat In = R.ShieldTurn.Inverse(); const Vec P = In * (R.WeaponAt + R.WeaponTurn * Vec(0, 0, 0.8f) - R.ShieldAt), Q = In * (R.WeaponAt - R.WeaponTurn * Vec(0, 0, 0.14f) - R.ShieldAt);
+					if ((P.Z - 0.1f) * (Q.Z - 0.1f) < 0) { const Vec Cut = Q + (P - Q) * ((0.1f - Q.Z) / (P.Z - Q.Z)); const float D = std::hypot(Cut.X, Cut.Y); Wall = std::min(Wall, D); if (D < 0.3f) { ++Through; ThroughAt = i; } }
+					for (int B = 0; B < BoneCount; ++B) { const float V = Length((R.At[B] - R.At[BHips]) - (Prev.At[B] - Prev.At[BHips])) / Dt; if (V > Fast) { Fast = V; FastAt = i; FastBone = B; } }
+				}
+				Prev = R;
+			}
+			const std::string At = "guard " + (Name.empty() ? "on guard" : Name) + " at " + std::to_string(static_cast<int>(Speed));
+			std::printf("%s: grip %.1f cm, sword %.0f cm off the floor, %.0f from his legs (%d), %.0f from his middle (%d), through his shield for %d (%d), %s at up to %.0f m/s (%d), shield %.0f out\n", At.c_str(), static_cast<double>(Loose * 100), static_cast<double>(Low * 100), static_cast<double>(Leg * 100), LegAt, static_cast<double>(Trunk * 100), TrunkAt, Through, ThroughAt, BoneNames[FastBone], static_cast<double>(Fast), FastAt, static_cast<double>(Out * 100));
+			Expect(Loose < 0.02f, ("he keeps hold: " + At).c_str()); Expect(Low > 0.05f, ("the sword clears the floor: " + At).c_str()); Expect(Leg > 0.1f, ("the sword clears his legs: " + At).c_str()); Expect(Trunk > 0.2f, ("the sword clears his body: " + At).c_str()); Expect(Through == 0, ("the sword misses his own shield: " + At).c_str());
+			Expect(Fast < (Name.empty() ? 9.f : 26.f), ("nothing snaps: " + At).c_str());
+		}
+}
+
 static void Jumping()
 {
 	const float Dt = 1.f / 120;
@@ -538,9 +576,9 @@ static bool Fight(unsigned Seed, bool bDodge, float& Seconds, float& HealthLeft)
 
 /** The same player with the paladin along. Pillar puts something solid in the way. */
 struct PartyResult { bool bWon; float Seconds, Hero, Paladin, Held, Aside, TankCones, HeroCones, Taunts, Bashes; };
-static PartyResult Party(unsigned Seed, bool bDodge, bool bWarrior, int Wardens = 1)
+static PartyResult Party(unsigned Seed, bool bDodge, bool bWarrior, int Wardens = 1, int Guards = 0)
 {
-	Battle B; B.Random.State = Seed; B.Reset(0, 0, 0); B.AddWarden(15, 0, 3.14f); if (Wardens > 1) B.AddWarden(17, 3, 3.14f);
+	Battle B; B.Random.State = Seed; B.Reset(0, 0, 0); if (Wardens > 0) B.AddWarden(Guards ? 26.5f : 15, 0, 3.14f); for (int i = 0; i < Guards; ++i) B.AddGuard(13.5f, i % 2 ? -1.8f : 1.8f, 3.14f, 1); if (Wardens > 1) B.AddWarden(17, 3, 3.14f);
 	const size_t Pal = static_cast<size_t>(B.AddPaladin(-1, 2.7f, 0)); PartyResult R{}; float Fighting = 0, Apart = 0, DashX = 0, DashY = 0; bool bDash = false;
 	B.OnEvent = [&](const Event& E)
 	{
@@ -553,7 +591,7 @@ static PartyResult Party(unsigned Seed, bool bDodge, bool bWarrior, int Wardens 
 	const float Dt = 1.f / 60;
 	while (B.Time < 240 && (B.Units[0].bAlive || B.Units[Pal].bAlive))
 	{
-		int Foe = -1; for (const Fighter& F : B.Units) if (!F.bAlly && F.bAlive) { Foe = F.Id; break; }
+		int Foe = -1; for (const Fighter& F : B.Units) if (!F.bAlly && F.bAlive && (Foe < 0 || (F.Style == EStyle::One && B.Units[static_cast<size_t>(Foe)].Style != EStyle::One))) Foe = F.Id; // the guards come first
 		if (Foe < 0) { R.bWon = true; break; }
 		Fighter &P = B.Units[0], &W = B.Units[static_cast<size_t>(Foe)];
 		if (P.bAlive)
@@ -601,13 +639,14 @@ static void Tank()
 		}
 		std::printf("paladin: hammer through his own shield in %d of %d steps %s\n", Through, Steps, Where.c_str()); Expect(Through < Steps / 1000, "his hammer misses his own shield");
 	}
-	struct Case { const char* Name; bool bDodge, bWarrior; int Wardens; };
-	for (const Case& C : {Case{"careful", true, true, 1}, Case{"standing in everything", false, true, 1}, Case{"hero does nothing", false, false, 1}, Case{"two wardens", true, true, 2}})
+	struct Case { const char* Name; bool bDodge, bWarrior; int Wardens, Guards; };
+	for (const Case& C : {Case{"careful", true, true, 1, 0}, Case{"standing in everything", false, true, 1, 0}, Case{"hero does nothing", false, false, 1, 0}, Case{"two wardens", true, true, 2, 0}, Case{"two guards", true, true, 0, 2}, Case{"two guards, then the warden", true, true, 1, 2}})
 	{
 		const int N = 150; int Wins = 0, Fell = 0; PartyResult T{};
-		for (int i = 0; i < N; ++i) { const PartyResult R = Party(static_cast<unsigned>(i) * 7919u + 1u, C.bDodge, C.bWarrior, C.Wardens); Wins += R.bWon; Fell += R.Paladin <= 0; T.Seconds += R.Seconds; T.Hero += R.Hero; T.Paladin += R.Paladin; T.Held += R.Held; T.Aside += R.Aside; T.TankCones += R.TankCones; T.HeroCones += R.HeroCones; T.Taunts += R.Taunts; T.Bashes += R.Bashes; }
+		for (int i = 0; i < N; ++i) { const PartyResult R = Party(static_cast<unsigned>(i) * 7919u + 1u, C.bDodge, C.bWarrior, C.Wardens, C.Guards); Wins += R.bWon; Fell += R.Paladin <= 0; T.Seconds += R.Seconds; T.Hero += R.Hero; T.Paladin += R.Paladin; T.Held += R.Held; T.Aside += R.Aside; T.TankCones += R.TankCones; T.HeroCones += R.HeroCones; T.Taunts += R.Taunts; T.Bashes += R.Bashes; }
 		const double K = 1.0 / N;
 		std::printf("party, %s: %d of %d won, %.0f s, hero %.0f%% paladin %.0f%% left, held %.0f%%, hero out of its line %.0f%%, cones on tank %.1f hero %.1f, taunts %.1f, bashes %.1f, he fell %d times\n", C.Name, Wins, N, static_cast<double>(T.Seconds) * K, static_cast<double>(T.Hero) * K * 100, static_cast<double>(T.Paladin) * K * 100, static_cast<double>(T.Held) * K * 100, static_cast<double>(T.Aside) * K * 100, static_cast<double>(T.TankCones) * K, static_cast<double>(T.HeroCones) * K, static_cast<double>(T.Taunts) * K, static_cast<double>(T.Bashes) * K, Fell);
+		if (C.Guards) { Expect(Wins == N && Fell < N / 20, "the two of them get past the guards"); continue; }
 		if (C.Wardens > 1) continue; // more than there is in the game yet
 		Expect(T.Held > 0.95f * N && T.Aside > 0.9f * N, "the paladin holds the warden and turns it away from the hero"); Expect(T.TankCones + T.HeroCones < N * 1.2f, "he steps out of the red");
 		if (C.bWarrior) Expect(Wins == N && Fell < N / 20 && T.Bashes > N, "the two of them win"); else Expect(Wins < N / 10, "he needs the hero to win");
@@ -632,7 +671,7 @@ static void Tank()
 
 int main()
 {
-	Parity(); Swings(); Body(); Edges(); Wrists(); Footing(); Gait(); Archery(); Brutes(); Jumping(); Bearing(); LeftArm(); Abilities(); Sounds(); Tank();
+	Parity(); Swings(); Body(); Edges(); Wrists(); Footing(); Gait(); Archery(); Brutes(); Swordsman(); Jumping(); Bearing(); LeftArm(); Abilities(); Sounds(); Tank();
 	{ // damage lands at contact, not when the arm starts moving
 		Battle B; B.Reset(0, 0, 0); B.AddWarden(2, 0, 3.14f); float Swing = -1, Hit = -1; B.OnEvent = [&](const Event& E) { if (E.Source == 0 && E.Type == EEvent::Swing && Swing < 0) Swing = B.Time; if (E.Source == 0 && E.Type == EEvent::Hit && Hit < 0) Hit = B.Time; };
 		B.Units[0].Target = 1; B.Units[0].bAuto = true; for (int i = 0; i < 200; ++i) B.Step(0.01f); Expect(Swing >= 0 && std::fabs(Hit - Swing - ContactTime(EStyle::Two)) < 0.02f, "damage lands on contact");

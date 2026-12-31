@@ -1,5 +1,5 @@
 """Closes a hero's hands round a handle, makes what they carry, and writes the files Unreal imports.
-Usage: python hero.py Warrior|Paladin|Priest|Mage|Druid|Ranger|Warden model.glb OutputFolder   (needs the bpy module)"""
+Usage: python hero.py Warrior|Paladin|Priest|Mage|Druid|Ranger|Warden|Guard model.glb OutputFolder   (needs the bpy module)"""
 import sys, os, math
 import bpy, bmesh
 import numpy as np
@@ -288,6 +288,66 @@ def string():
     bm = bmesh.new(); rod(bm, [(0, 0, z, .0013) for z in np.linspace(0, 1, 3)], 0, 6); return finish(bm, 'BowString', [leather()])
 
 
+def painted(bm, at, folder, name, frame):
+    """Wrap a weapon in the painting it was designed in. at says which pixel each corner came from, and frame which part of the painting was kept: left, top, width, height."""
+    uv = bm.loops.layers.uv.new('UVMap'); left, top, wide, high = frame
+    for f in bm.faces:
+        for l in f.loops: px, py = at[l.vert]; l[uv].uv = ((px - left) / wide, 1 - (py - top) / high)
+    m = material(name, (.3, .3, .3), 0, .6); image = m.node_tree.nodes.new('ShaderNodeTexImage')
+    image.image = bpy.data.images.load(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', folder, name + 'Colour.jpg')); m.node_tree.links.new(image.outputs[0], m.node_tree.nodes['Principled BSDF'].inputs['Base Color'])
+    return finish(bm, name, [m], False)
+
+
+def guard_sword():
+    """A worn arming sword. Points along -Y, edge up; the origin is the middle of the right hand."""
+    bm = bmesh.new(); at = {}; K = .00063
+    def vert(x, px, z, py): v = bm.verts.new((x, -(1410 - px) * K, z)); at[v] = (px, py); return v
+    def tube(rows, cap=True):
+        for a, b in zip(rows, rows[1:]):
+            n = len(a)
+            for i in range(n): bm.faces.new((a[i], a[(i + 1) % n], b[(i + 1) % n], b[i]))
+        if cap: bm.faces.new(rows[0]); bm.faces.new(rows[-1])
+    rows = []  # the blade: ground to an edge on both sides, with a groove down the middle that stops short of the point
+    for px in (1275, 1200, 1000, 800, 600, 520, 480, 400, 305, 250, 192, 160, 131):
+        w = np.interp(px, (131, 160, 192, 305, 1275), (1.5, 15, 26, 41, 49)); mid = np.interp(px, (131, 305, 1275), (781, 778, 785)); t = .0052 * min(1, w / 36); dip = t * (.62 if px > 500 else 1.15)
+        rows.append([vert(x, px, k * w * K, mid - k * w) for x, k in ((0, 1), (t, .5), (dip, .14), (dip, -.14), (t, -.5), (0, -1), (-t, -.5), (-dip, -.14), (-dip, .14), (-t, .5))])
+    tube(rows)
+    rows = []  # the crossguard
+    for k in np.linspace(-1, 1, 15):
+        q = abs(k); mid = 1271 - 16 * q ** 3; w = 13 + 3 * (q > .9) + 4 * (q < .2); h = .0095 + .002 * (q > .9) + .003 * (q < .2); py = 776 - 168 * k
+        rows.append([vert(x, mid + s * w, k * 168 * K, py) for x, s in ((-h, -.6), (-h, .6), (-h * .5, 1), (h * .5, 1), (h, .6), (h, -.6), (h * .5, -1), (-h * .5, -1))])
+    tube(rows)
+    rows = []  # the bound grip
+    for i, px in enumerate(np.linspace(1284, 1552, 27)):
+        r = .0163 + .0011 * (i % 2) + .0012 * math.sin(math.pi * i / 26); rows.append([vert(r * .85 * math.cos(q), px, r * math.sin(q), 771 - 34 * math.sin(q)) for q in np.arange(14) * math.tau / 14])
+    tube(rows)
+    rows = []  # the pommel is a thick coin on its edge
+    for x, r in ((-.015, 24), (-.015, 33), (-.011, 37), (-.009, 48), (0, 53), (.009, 48), (.011, 37), (.015, 33), (.015, 24)): rows.append([vert(x, 1594 + r * math.cos(q), r * K * math.sin(q), 771 - r * math.sin(q)) for q in np.arange(20) * math.tau / 20])
+    tube(rows)
+    return painted(bm, at, 'Guard', 'GuardSword', (110, 590, 1550, 375))
+
+
+def guard_shield():
+    """A round steel shield. Faces along -Y; the origin is the middle of the left hand's grip."""
+    bm = bmesh.new(); at = {}; K = .31 / 429; n = 48
+    def vert(x, y, z, px, py): v = bm.verts.new((x, -y, z)); at[v] = (px, py); return v
+    # From the middle of the boss out over the rim and back in behind: pixels from the centre, and how far in front of the hand.
+    line = [(12, .1545), (40, .150), (70, .139), (92, .124), (100, .1125), (114, .1105), (118, .1075), (170, .1055), (240, .1005), (310, .0935), (372, .0855), (383, .0875), (392, .0905), (418, .0885), (428, .083), (428, .078), (416, .0765), (384, .0775), (240, .0925), (118, .1), (100, .104), (70, .131), (12, .147)]
+    rows = [[vert(r * K * math.cos(q), y, r * K * math.sin(q), 2147 + r * math.cos(q), 769 - r * math.sin(q)) for q in np.arange(n) * math.tau / n] for r, y in line]
+    for a, b in zip(rows, rows[1:]):
+        for i in range(n): bm.faces.new((a[i], a[(i + 1) % n], b[(i + 1) % n], b[i]))
+    bm.faces.new(rows[0]); bm.faces.new(rows[-1])
+    # A bar across the hollow of the boss to hold it by.
+    path = [(.096, -.105, .010), (.055, -.092, .011), (.012, -.072, .0125), (0, -.045, .0135), (0, 0, .0135), (0, .045, .0135), (.012, .072, .0125), (.055, .092, .011), (.096, .105, .010)]
+    P = [(np.array((y, z)), r) for y, z, r in path]; rows = []
+    for i, (p, r) in enumerate(P):
+        d = P[min(i + 1, 8)][0] - P[max(i - 1, 0)][0]; d /= np.linalg.norm(d); rows.append([vert(r * math.cos(q), p[0] + r * math.sin(q) * d[1], p[1] - r * math.sin(q) * d[0], 2300 + 60 * math.cos(q), 900 + p[1] * 400) for q in np.arange(10) * math.tau / 10])
+    for a, b in zip(rows, rows[1:]):
+        for i in range(10): bm.faces.new((a[i], a[(i + 1) % 10], b[(i + 1) % 10], b[i]))
+    bm.faces.new(rows[0]); bm.faces.new(rows[-1])
+    return painted(bm, at, 'Guard', 'GuardShield', (1710, 332, 874, 874))
+
+
 # The cleaver's outline and hole, traced from the painting it was designed in, which is also its texture. Pixels, x then down.
 CLEAVER = [(75, 1059), (160, 1079), (296, 1098), (434, 1111), (606, 1118), (614, 1112), (641, 1064), (651, 1057), (676, 1063), (692, 1078), (711, 1112), (729, 1117), (1117, 1083), (1650, 1056), (1650, 531),
            (1010, 527), (920, 531), (919, 544), (907, 544), (906, 531), (889, 531), (888, 542), (844, 545), (843, 532), (802, 534), (800, 546), (779, 544), (779, 532), (682, 526), (538, 502), (511, 505), (476, 496), (450, 501), (444, 490), (245, 438), (207, 438), (206, 448), (197, 451), (116, 907)]
@@ -323,12 +383,7 @@ def cleaver():
     for one, two in zip(rows, rows[1:]):
         for i in range(20): bm.faces.new((one[i], one[(i + 1) % 20], two[(i + 1) % 20], two[i]))
     bm.faces.new(rows[0]); bm.faces.new(rows[-1])
-    uv = bm.loops.layers.uv.new('UVMap')
-    for f in bm.faces:
-        for l in f.loops: px, py = at[l.vert]; l[uv].uv = ((px - 30) / 2670, 1 - (py - 410) / 740)
-    m = material('Cleaver', (.3, .3, .3), 0, .6); folder = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'Warden')
-    image = m.node_tree.nodes.new('ShaderNodeTexImage'); image.image = bpy.data.images.load(os.path.join(folder, 'CleaverColour.jpg')); m.node_tree.links.new(image.outputs[0], m.node_tree.nodes['Principled BSDF'].inputs['Base Color'])
-    return finish(bm, 'Cleaver', [m], False)
+    return painted(bm, at, 'Warden', 'Cleaver', (30, 410, 2670, 740))
 
 
 def within(p, shape, room):
@@ -338,7 +393,7 @@ def within(p, shape, room):
     d = B - A; k = np.clip(((p - A) * d).sum(1) / (d * d).sum(1), 0, 1); return np.linalg.norm(A + d * k[:, None] - p, axis=1).min() >= room
 
 
-KIT = {'Warden': [cleaver], 'Warrior': [sword], 'Paladin': [hammer, shield], 'Priest': [priest_staff], 'Mage': [mage_staff], 'Druid': [druid_staff], 'Ranger': [arrow, bow, string]}[NAME]
+KIT = {'Warden': [cleaver], 'Guard': [guard_sword, guard_shield], 'Warrior': [sword], 'Paladin': [hammer, shield], 'Priest': [priest_staff], 'Mage': [mage_staff], 'Druid': [druid_staff], 'Ranger': [arrow, bow, string]}[NAME]
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.ops.import_scene.gltf(filepath=SRC)

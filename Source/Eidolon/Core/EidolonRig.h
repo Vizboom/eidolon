@@ -43,7 +43,7 @@ namespace Eidolon
 		/** For each closed fist, left then right: middle of the handle from the wrist, along the handle to the thumb side, and out along the hand. */
 		Vec Grip[2], Haft[2], Along[2];
 	};
-	extern const RigBind &WarriorRig, &PaladinRig, &PriestRig, &MageRig, &DruidRig, &RangerRig, &WardenRig;
+	extern const RigBind &WarriorRig, &PaladinRig, &PriestRig, &MageRig, &DruidRig, &RangerRig, &WardenRig, &GuardRig;
 	/** The bind of the model called Name, or null. */
 	const RigBind* RigNamed(const char* Name);
 	/** Where each bone is and how far it has turned from the way it was modelled. */

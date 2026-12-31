@@ -259,6 +259,7 @@ AEidolonPaladin::AEidolonPaladin(const FObjectInitializer& ObjectInitializer) : 
 	Anim.bBlunt = true;
 	WeaponReach = 58.f;
 	GetCharacterMovement()->MaxWalkSpeed = Eidolon::PaladinStats.Speed * 100.f;
+	Title = TEXT("Paladin");
 	ModelName = TEXT("Paladin");
 	WeaponName = TEXT("IronHammer");
 	ShieldName = TEXT("WoodShield");
@@ -279,6 +280,35 @@ AEidolonPaladin::AEidolonPaladin(const FObjectInitializer& ObjectInitializer) : 
 	Shape(Hand, Cube, FVector(0.f, 0.f, 0.2f), FVector(0.04f, 0.04f, 0.7f), Leather);
 	Shape(Hand, Cube, FVector(0.f, 0.f, 0.48f), FVector(0.08f, 0.2f, 0.1f), 0x5c5e62);
 	Shape(ArmL, Cube, FVector(0.1f, -0.5f, 0.06f), FVector(0.04f, 0.6f, 0.44f), Leather);
+}
+
+AEidolonGuard::AEidolonGuard(const FObjectInitializer& ObjectInitializer) : Super(ObjectInitializer)
+{
+	Anim.Style = Eidolon::EStyle::One;
+	Title = TEXT("Hall Guard");
+	WeaponReach = 80.f;
+	GetCharacterMovement()->MaxWalkSpeed = Eidolon::GuardStats.Speed * 100.f;
+	ModelName = TEXT("Guard");
+	WeaponName = TEXT("GuardSword");
+	ShieldName = TEXT("GuardShield");
+	Skeleton(0.94f, 0.13f, FVector(0.33f, 1.46f, 0.f), FVector(0.f, 1.56f, 0.f), FVector(0.f, -0.64f, 0.05f), 1.f);
+
+	// Plain shapes, for when his model has not been imported.
+	const uint32 Steel = 0x9aa0a8, Red = 0x7a2430, Linen = 0xd8ccb4, Leather = 0x4a3226;
+	Shape(Torso, Cube, FVector(0.f, 0.32f, 0.f), FVector(0.46f, 0.52f, 0.27f), Steel);
+	Shape(Torso, Cube, FVector(0.f, -0.1f, 0.f), FVector(0.44f, 0.42f, 0.28f), Red);
+	Shape(Head, Ball, FVector(0.f, 0.16f, 0.f), FVector(0.3f, 0.38f, 0.34f), 0xd8a888);
+	Shape(Head, Ball, FVector(0.f, 0.24f, -0.03f), FVector(0.36f, 0.34f, 0.38f), Steel);
+	for (int32 i = 0; i < 2; ++i)
+	{
+		Shape(i ? ArmL : ArmR, Tube, FVector(0.f, -0.2f, 0.f), FVector(0.19f, 0.42f, 0.19f), Linen);
+		Shape(i ? ArmL : ArmR, Tube, FVector(0.f, -0.5f, 0.02f), FVector(0.14f, 0.3f, 0.14f), Leather);
+		Shape(i ? LegL : LegR, Tube, FVector(0.f, -0.25f, 0.f), FVector(0.2f, 0.5f, 0.2f), 0x5a5c60);
+		Shape(i ? LegL : LegR, Tube, FVector(0.f, -0.7f, 0.f), FVector(0.19f, 0.46f, 0.19f), Leather);
+	}
+	Shape(Hand, Cube, FVector(0.f, 0.f, 0.f), FVector(0.04f, 0.04f, 0.24f), Leather);
+	Shape(Hand, Cube, FVector(0.f, 0.f, 0.45f), FVector(0.02f, 0.06f, 0.7f), Steel);
+	Shape(ArmL, Cube, FVector(0.1f, -0.5f, 0.06f), FVector(0.04f, 0.56f, 0.56f), Steel);
 }
 
 AEidolonCompanion::AEidolonCompanion(const FObjectInitializer& ObjectInitializer) : Super(ObjectInitializer)
@@ -321,6 +351,7 @@ AEidolonWarden::AEidolonWarden(const FObjectInitializer& ObjectInitializer) : Su
 	GetCharacterMovement()->MaxWalkSpeed = Eidolon::WardenStats.Speed * 100.f;
 	GetCharacterMovement()->MaxAcceleration = 1500.f;
 	Anim.Style = Eidolon::EStyle::Brute;
+	Title = TEXT("Undercroft Warden");
 	ModelName = TEXT("Warden");
 	WeaponName = TEXT("Cleaver");
 	WeaponReach = 120.f;

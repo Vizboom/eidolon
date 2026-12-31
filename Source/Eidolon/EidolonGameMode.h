@@ -10,6 +10,7 @@ class AEidolonEffects;
 class AEidolonFighter;
 class AEidolonHero;
 class AEidolonPaladin;
+class AEidolonGuard;
 class AEidolonWarden;
 class APlayerController;
 
@@ -29,7 +30,7 @@ public:
 
 	void UseAbility(int32 Slot);
 	void ResetFight();
-	/** 0 is the hero, 1 the warden and 2 the paladin, as in Battle.Units. */
+	/** 0 is the hero, then the enemies, then the paladin, as in Battle.Units. */
 	AEidolonFighter* BodyOf(int32 Index) const;
 	/** Target the enemy under the pointer, or none. */
 	void SelectAtPointer(const APlayerController* Player);
@@ -52,9 +53,14 @@ public:
 	/** Whether pressing it now would work, or be a smart move because of a combo. */
 	bool IsUsable(int32 Slot) const;
 	bool IsTempting(int32 Slot) const;
+	bool IsWardenDead() const;
+	/** Where the paladin is in Battle.Units. */
+	int32 FriendIndex() const { return Bodies.Num() - 1; }
 
 private:
 	void StartBattle();
+	/** The enemy an ability would go for: the one picked, or the nearest. */
+	const Eidolon::Fighter* Goal() const;
 	void StartAt(int32 Index);
 	void GoTo(int32 Index);
 	void BringPaladin();
@@ -62,7 +68,7 @@ private:
 	bool bCastle = false, bTravelled = false;
 	int32 Place = 0;
 	float ApartFor = 0.f;
-	FVector HeroStart = FVector(-1200.f, 0.f, 100.f), PaladinStart = FVector(-1150.f, -220.f, 100.f), WardenStart = FVector(500.f, 0.f, 140.f);
+	FVector HeroStart = FVector(-1200.f, 0.f, 100.f), PaladinStart = FVector(-1150.f, -220.f, 100.f), WardenStart = FVector(1250.f, 0.f, 140.f), GuardStart = FVector(0.f, 180.f, 100.f);
 	void Walk(int32 Index);
 	/** Write where everyone is to the log, for the updater's report. */
 	void Note(const TCHAR* When) const;
@@ -75,6 +81,9 @@ private:
 	UPROPERTY() AEidolonHero* Hero;
 	UPROPERTY() AEidolonWarden* Warden;
 	UPROPERTY() AEidolonPaladin* Paladin;
+	UPROPERTY() TArray<AEidolonGuard*> Guards;
+	/** Everyone in the battle, in the order of Battle.Units. */
+	UPROPERTY() TArray<AEidolonFighter*> Bodies;
 	UPROPERTY() AEidolonEffects* Effects;
 	UPROPERTY() TArray<AEidolonCompanion*> Companions;
 	bool bCooling[static_cast<int32>(Eidolon::EAbility::BarCount)], bWasTempting[static_cast<int32>(Eidolon::EAbility::BarCount)];

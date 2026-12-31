@@ -28,6 +28,8 @@ public:
 	/** Has picked an enemy, so stands ready even before the first blow. */
 	bool bAlert = false;
 	bool bFallen = false;
+	/** What to call it on screen. */
+	FString Title;
 	/** How weighty the current blow is, 0 to 1. Drives its trail and sound. */
 	float SwingImpact = 0.f;
 	/** From the hand to the end of the weapon, for its trail, in centimetres before Size is applied. */
@@ -116,6 +118,16 @@ protected:
 private:
 	/** The ranger practises her aim: seconds until she next raises or lowers her bow. */
 	float Practice = 4.f;
+};
+
+/** A man of the castle guard, with a sword and a round shield. Battle::AddGuard has the numbers. */
+UCLASS()
+class AEidolonGuard : public AEidolonFighter
+{
+	GENERATED_BODY()
+
+public:
+	AEidolonGuard(const FObjectInitializer& ObjectInitializer);
 };
 
 /** The Undercroft warden: big, slow and holding a cleaver. */

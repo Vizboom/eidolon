@@ -17,10 +17,11 @@ namespace Eidolon
 #include "Druid.inl"
 #include "Ranger.inl"
 #include "Warden.inl"
-	const RigBind &WarriorRig = WarriorBind, &PaladinRig = PaladinBind, &PriestRig = PriestBind, &MageRig = MageBind, &DruidRig = DruidBind, &RangerRig = RangerBind, &WardenRig = WardenBind;
+#include "Guard.inl"
+	const RigBind &WarriorRig = WarriorBind, &PaladinRig = PaladinBind, &PriestRig = PriestBind, &MageRig = MageBind, &DruidRig = DruidBind, &RangerRig = RangerBind, &WardenRig = WardenBind, &GuardRig = GuardBind;
 	const RigBind* RigNamed(const char* Name)
 	{
-		const struct { const char* Name; const RigBind* Bind; } All[] = {{"Warrior", &WarriorBind}, {"Paladin", &PaladinBind}, {"Priest", &PriestBind}, {"Mage", &MageBind}, {"Druid", &DruidBind}, {"Ranger", &RangerBind}, {"Warden", &WardenBind}};
+		const struct { const char* Name; const RigBind* Bind; } All[] = {{"Warrior", &WarriorBind}, {"Paladin", &PaladinBind}, {"Priest", &PriestBind}, {"Mage", &MageBind}, {"Druid", &DruidBind}, {"Ranger", &RangerBind}, {"Warden", &WardenBind}, {"Guard", &GuardBind}};
 		for (const auto& One : All) if (std::string(One.Name) == Name) return One.Bind;
 		return nullptr;
 	}
