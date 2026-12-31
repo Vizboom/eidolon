@@ -14,8 +14,8 @@ class UEidolonModel : public UPoseableMeshComponent
 	GENERATED_BODY()
 
 public:
-	/** Put the model called Name, from /Game/Eidolon/Name, on Body with Weapon in Hand. Returns null, changing nothing, if it has not been imported. */
-	static UEidolonModel* Dress(AActor* Wearer, USceneComponent* Body, USceneComponent* Hand, const FString& Name, const FString& Weapon);
+	/** Put the model called Name, from /Game/Eidolon/Name, on Body with Weapon in Hand, and Shield, if it has one, on the left arm. Returns null, changing nothing, if it has not been imported. */
+	static UEidolonModel* Dress(AActor* Wearer, USceneComponent* Body, USceneComponent* Hand, const FString& Name, const FString& Weapon, const FString& Shield = FString());
 	/** Pose every bone, and move Hand to where the weapon is held. */
 	void Pose(const Eidolon::BodyPose& Now);
 
@@ -24,6 +24,8 @@ private:
 	FVector ToModel(const Eidolon::Vec& V) const { return (Left * V.X + Up * V.Y + Ahead * V.Z) * Unit; }
 
 	UPROPERTY() USceneComponent* WeaponHand = nullptr;
+	UPROPERTY() USceneComponent* ShieldHand = nullptr;
+	const Eidolon::RigBind* Bones = &Eidolon::WarriorRig;
 	/** The game's axes and metre as they came out of the import. */
 	FVector Left = FVector::ZeroVector, Up = FVector::ZeroVector, Ahead = FVector::ZeroVector, Origin = FVector::ZeroVector;
 	float Unit = 100.f, Mirror = 1.f;

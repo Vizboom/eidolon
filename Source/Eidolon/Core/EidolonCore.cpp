@@ -383,6 +383,7 @@ namespace Eidolon
 		const bool bTwoHands = Style == EStyle::Two && !bCarry && !(Move && Last == "kick");
 		TwoK = Clamp(TwoK + (bTwoHands ? Dt / (Move ? 0.25f : 0.4f) : -Dt / 0.22f), 0, 1);
 		Out.Two = Style == EStyle::Two ? Smooth(TwoK) : 0.f;
+		Out.One = Style == EStyle::One ? 1.f : 0.f; Out.Wary = G;
 		Out.ArmSwing = S * std::min(1.f, Amt * 1.6f); Out.Jog = Fast * Amt;
 		Out.TorsoX += 0.13f * Out.Jog * Fwd; Out.HeadX -= 0.1f * Out.Jog * Fwd; // leans into a run
 	}

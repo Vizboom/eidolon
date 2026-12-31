@@ -11,7 +11,8 @@
 namespace
 {
 	const FVector HeroStart(-1200.f, 0.f, 100.f), WardenStart(500.f, 0.f, 140.f);
-	const float HeroYaw = 0.f, WardenYaw = 180.f;
+	const FVector PaladinStart(-900.f, -330.f, 100.f);
+	const float HeroYaw = 0.f, WardenYaw = 180.f, PaladinYaw = 130.f;
 	const int32 AbilityCount = static_cast<int32>(Eidolon::EAbility::Count);
 	const FLinearColor Ember(1.f, 0.55f, 0.15f), Blood(0.8f, 0.05f, 0.03f), Gold(1.f, 0.8f, 0.2f);
 }
@@ -33,6 +34,7 @@ APawn* AEidolonGameMode::SpawnDefaultPawnFor_Implementation(AController* NewPlay
 	{
 		World->SpawnActor<AEidolonHall>(FVector::ZeroVector, FRotator::ZeroRotator, Always);
 		Warden = World->SpawnActor<AEidolonWarden>(WardenStart, FRotator(0.f, WardenYaw, 0.f), Always);
+		Paladin = World->SpawnActor<AEidolonPaladin>(PaladinStart, FRotator(0.f, PaladinYaw, 0.f), Always);
 	}
 	if (!Effects)
 	{
@@ -59,6 +61,7 @@ void AEidolonGameMode::ResetFight()
 	if (!Hero || !Warden) return;
 	Hero->ResetBody(HeroStart, HeroYaw);
 	Warden->ResetBody(WardenStart, WardenYaw);
+	if (Paladin) Paladin->ResetBody(PaladinStart, PaladinYaw);
 	Warden->ShowWarning(false);
 	Floaters.Empty();
 	NoticeLeft = 0.f;
@@ -130,6 +133,14 @@ void AEidolonGameMode::Tick(float DeltaSeconds)
 	Hero->bFighting = Battle.InCombat();
 	Hero->bAlert = Me.Target >= 0;
 	Warden->bFighting = Foe.bEngaged;
+	if (Paladin)
+	{
+		// He is not in the battle yet, so he only turns to watch it.
+		const AEidolonFighter* Watched = nullptr;
+		if (Hero->bAlert) Watched = Warden; else Watched = Hero;
+		Paladin->bAlert = Hero->bAlert && Foe.bAlive;
+		Paladin->WantYaw = (Watched->GetActorLocation() - Paladin->GetActorLocation()).Rotation().Yaw;
+	}
 	Warden->ShowWarning(Foe.Cast && Foe.Cast->bCone, FMath::RadiansToDegrees(Foe.CastDir), Foe.Cast ? Foe.Cast->Range : 0.f, Foe.Cast ? Foe.CastT / Foe.Cast->Cast : 0.f);
 
 	WatchCooldowns(Dt);

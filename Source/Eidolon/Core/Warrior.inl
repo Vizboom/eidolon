@@ -1,4 +1,4 @@
-// Written by Art/Tools/warrior.py from the model. Do not edit by hand.
+// Written by Art/Tools/hero.py from the model. Do not edit by hand.
 static const RigBind WarriorBind = {{
 	{-0.0041f, 1.0836f, 0.0277f}, // Hips
 	{-0.0041f, 1.2114f, 0.0352f}, // Spine02

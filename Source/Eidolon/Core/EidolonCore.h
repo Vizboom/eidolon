@@ -52,6 +52,8 @@ namespace Eidolon
 		float HipX, HipDrop, HipYaw, HipRoll;
 		/** Two is how firmly the left hand holds the weapon, Carry is 1 with the weapon resting on the shoulder. ArmSwing runs -1 to 1, forward to back for the left arm. */
 		float Two, Carry, ArmSwing, Jog;
+		/** One is 1 for a fighter with a weapon in the right hand and a shield on the left arm. Wary goes from 0 to 1 as they come on guard. */
+		float One, Wary;
 		/** 1 standing about with nothing to fight. */
 		float Rest;
 		/** The wrists stay locked: the weapon keeps the angle Cock to the leading forearm, laid back from the way the blow travels. Lag turns that round the forearm: 0 is up, positive to his left. */

@@ -6,12 +6,19 @@ import unreal
 
 ART = os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir()), 'Art')
 RESULT = os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir()), 'Saved', 'EidolonImport.txt')
-INTO = '/Game/Eidolon/Warrior'
+HEROES = {'Warrior': ('IronSword',), 'Paladin': ('IronHammer', 'WoodShield')}  # what each one carries
+INTO = HERO = ''
+
+
+def hero(name):
+    """The hero whose files come next."""
+    global INTO, HERO
+    HERO, INTO = name, '/Game/Eidolon/' + name
 
 
 def bring(name, options=None):
     task = unreal.AssetImportTask()
-    task.set_editor_property('filename', os.path.join(ART, 'Warrior', name))
+    task.set_editor_property('filename', os.path.join(ART, HERO, name))
     task.set_editor_property('destination_path', INTO)
     task.set_editor_property('destination_name', name.rsplit('.', 1)[0])
     task.set_editor_property('replace_existing', True)
@@ -88,33 +95,41 @@ def plain(colour, metal, rough):
     return build
 
 
-def run():
+def dress(name, carried):
+    hero(name)
     packing = unreal.TextureCompressionSettings
-    colour = bring('WarriorColour.jpg')
-    normal = bring('WarriorNormal.png')
+    colour = bring(name + 'Colour.jpg')
+    normal = bring(name + 'Normal.png')
     normal.set_editor_property('srgb', False)
     normal.set_editor_property('compression_settings', packing.TC_NORMALMAP)
     normal.set_editor_property('flip_green_channel', True)  # the model's normals point the other way up from Unreal's
-    surface = bring('WarriorSurface.png')
+    surface = bring(name + 'Surface.png')
     surface.set_editor_property('srgb', False)
     surface.set_editor_property('compression_settings', packing.TC_MASKS)
     for texture in (normal, surface):
         unreal.EditorAssetLibrary.save_loaded_asset(texture)
     # Unreal puts the skeleton in a file of its own, and saving the mesh does not save it.
-    skeleton = bring('Warrior.fbx', fbx(True)).get_editor_property('skeleton')
+    skeleton = bring(name + '.fbx', fbx(True)).get_editor_property('skeleton')
     if not skeleton:
-        raise RuntimeError('Unreal imported the warrior without a skeleton')
+        raise RuntimeError('Unreal imported the ' + name + ' without a skeleton')
     unreal.EditorAssetLibrary.save_loaded_asset(skeleton, False)
-    bring('IronSword.fbx', fbx(False))
-    material('M_Warrior', skin(colour, normal, surface))
+    for thing in carried:
+        bring(thing + '.fbx', fbx(False))
+    material('M_' + name, skin(colour, normal, surface))
     material('M_Iron', plain((.23, .235, .245), 1.0, .48))
     material('M_Leather', plain((.055, .033, .021), 0.0, .8))
+    material('M_Wood', plain((.16, .085, .042), 0.0, .7))
 
-    folder = os.path.join(os.path.dirname(ART), 'Content', 'Eidolon', 'Warrior')
-    lost = [name for name in ('Warrior', 'Warrior_Skeleton', 'IronSword', 'WarriorColour', 'WarriorNormal', 'WarriorSurface', 'M_Warrior', 'M_Iron', 'M_Leather')
-            if not os.path.exists(os.path.join(folder, name + '.uasset'))]
+    folder = os.path.join(os.path.dirname(ART), 'Content', 'Eidolon', name)
+    wanted = [name, name + '_Skeleton', name + 'Colour', name + 'Normal', name + 'Surface', 'M_' + name, 'M_Iron', 'M_Leather', 'M_Wood'] + list(carried)
+    lost = [one for one in wanted if not os.path.exists(os.path.join(folder, one + '.uasset'))]
     if lost:
         raise RuntimeError('These were imported but not saved: ' + ', '.join(lost))
+
+
+def run():
+    for name, carried in HEROES.items():
+        dress(name, carried)
 
 
 try:

@@ -11,7 +11,8 @@ namespace Eidolon
 		"LeftUpLeg", "LeftLeg", "LeftFoot", "LeftToeBase", "RightUpLeg", "RightLeg", "RightFoot", "RightToeBase"};
 
 #include "Warrior.inl"
-	const RigBind& WarriorRig = WarriorBind;
+#include "Paladin.inl"
+	const RigBind &WarriorRig = WarriorBind, &PaladinRig = PaladinBind;
 
 	Quat Quat::operator*(const Quat& O) const
 	{
@@ -153,6 +154,15 @@ namespace Eidolon
 			const Vec At = Out.At[BArmR] + Chest * Vec(-0.02f, -0.17f - 0.012f * std::fabs(P.ArmSwing), 0.33f + 0.025f * P.ArmSwing);
 			Held = Held + (At - Held) * P.Carry;
 		}
+		// With a shield: arms easy at his sides, or the shield up in front and the weapon cocked by the shoulder.
+		const float Solo = P.One * P.Ready;
+		const auto Stance = [&](const Vec& Easy, const Vec& Wary) { return Easy + (Wary - Easy) * P.Wary; };
+		if (Solo > 0.f)
+		{
+			const float K = P.ArmSwing * (1.f - 0.6f * P.Wary);
+			const Vec At = Out.At[BArmR] + Chest * Stance(Vec(-0.13f, -0.5f, 0.12f + 0.16f * K), Vec(-0.12f, -0.1f, 0.24f + 0.04f * K));
+			Held = Held + (At - Held) * Solo;
+		}
 		if (Drawn > 0.f)
 		{
 			// Wound up: hands by the shoulder he draws back over.
@@ -178,6 +188,11 @@ namespace Eidolon
 			const Vec Way = Fore * std::cos(P.Cock) + Side * std::sin(P.Cock), Flat = Unit(Vec(Way.Z, 0, -Way.X), Side); // a level cut needs the blade gripped level too
 			Out.WeaponTurn = Align(Vec(0, 0, 1), Vec(0, 1, 0), Way, Side + (Flat * (Dot(Flat, Side) < 0.f ? -1.f : 1.f) - Side) * Level) * Rz(P.Roll);
 			if (Ward > 0.f) Out.WeaponTurn = Mix(Out.WeaponTurn, Rig * Rx(-0.75f - 0.05f * P.ArmSwing), Ward);
+			if (Solo > 0.f)
+			{
+				const Vec Way1 = Unit(Stance(Vec(-0.12f, -0.55f, 0.8f), Vec(0.08f, 0.93f, -0.05f)), Vec(0, 0, 1));
+				Out.WeaponTurn = Mix(Out.WeaponTurn, Chest * Align(Vec(0, 0, 1), Vec(0, 1, 0), Way1, Stance(Vec(0, 1, 0), Vec(0, 0.2f, -1))), Solo);
+			}
 			if (P.Carry > 0.f)
 			{
 				// Resting on the right shoulder: hand in front of the chest, blade up and back over the collar.
@@ -236,6 +251,13 @@ namespace Eidolon
 				const Vec Pump = Out.At[BArmL] + Chest * Vec(0.03f - 0.05f * (1.f - K) * Big + 0.09f * std::max(0.f, K), -0.36f - 0.13f * (1.f - P.Jog) + (0.13f * std::max(0.f, -K) - 0.02f * std::max(0.f, K)) * Big, 0.13f - 0.05f * (1.f - P.Jog) - 0.27f * K * Big);
 				const Vec Hang = Out.At[BArmL] + Vec(0.05f, -0.625f, 0.01f) + Chest * Vec(0, 0, 0.03f);
 				const Vec Free = Flung + (Pump + (Hang - Pump) * P.Rest - Flung) * P.Carry;
+				if (P.One > 0.f)
+				{
+					// The shield arm: bent at his side, or across in front of him.
+					const float Pumped = K * (1.f - 0.7f * P.Wary);
+					Goal[0] = Out.At[BArmL] + Chest * Stance(Vec(0.13f, -0.4f, 0.25f - 0.1f * Pumped), Vec(-0.1f, -0.2f + 0.14f * P.Jog, 0.4f - 0.03f * Pumped));
+					return;
+				}
 				Goal[0] = Free + (Held + Haft * SecondHand - Free) * P.Two;
 				Goal[0] = Goal[0] + Clear(Goal[0]) * (1.f - P.Two);
 			}
@@ -254,12 +276,13 @@ namespace Eidolon
 				const Vec Line = Unit(Goal[i] - Shoulder, Down);
 				const Vec Clean = Natural - Square(Haft, Line, Natural) * (Hold * (1.f - P.Carry) * 0.8f * (i ? 1.f - std::min(1.f, std::max(0.f, P.Lag)) * 1.8f : Bound(1.2f - 1.4f * Dot(Haft, Line), 0.f, 1.f)));
 				Vec Way = Unit(Clean * (1.f - Drawn) + Chest * (i ? Vec(P.Draw > 0.f ? 0.f : -0.45f, -0.1f, 1.f) : Vec(P.Draw > 0.f ? 0.45f : 0.1f, -0.4f, 1.f)) * Drawn + (Chest * (i ? Vec(-0.35f, -0.93f, -0.1f) : Vec(0.6f, -0.3f, -0.8f)) - Clean) * P.Carry, Natural);
+				if (P.One > 0.f) Way = Unit(Way + (Chest * (i ? Stance(Vec(-0.35f, -0.1f, -1), Vec(-0.6f, -0.8f, -0.3f)) : Stance(Vec(0.35f, -0.2f, -1), Vec(0.8f, -0.6f, 0))) - Way) * (i ? Solo : 1.f), Way);
 				// The wrist depends on how the hand turns and the hand on the forearm, so settle them together.
 				Vec Fly = Unit(Goal[i] - Shoulder, Down), Elbow, Wrist;
 				Quat Turn;
 				for (int Pass = 0; Pass < 7; ++Pass)
 				{
-					if (Hold < 1.f) Turn = Align(Bind.Along[i], Bind.Haft[i], Fly, Chest * Vec(-Side * 0.25f * P.Carry, 0.3f + 0.6f * P.Carry, 1));
+					if (Hold < 1.f) Turn = Align(Bind.Along[i], Bind.Haft[i], Fly, P.One > 0.f ? Chest * Vec(0, 1, 0) : Chest * Vec(-Side * 0.25f * P.Carry, 0.3f + 0.6f * P.Carry, 1));
 					if (Hold > 0.f)
 					{
 						Quat Grasp = Align(Bind.Haft[i], Bind.Along[i], Haft, Fly - Haft * Dot(Fly, Haft) + Palm * (0.15f * (1.f - P.Carry)));
@@ -312,5 +335,8 @@ namespace Eidolon
 			for (Vec& G : Goal) G = G - Short;
 		}
 		Out.WeaponAt = Out.At[BHandR] + Out.Turn[BHandR] * Bind.Grip[1];
+		Out.ShieldAt = Out.At[BHandL] + Out.Turn[BHandL] * Bind.Grip[0];
+		const Vec Top = Out.Turn[BHandL] * Bind.Haft[0];
+		Out.ShieldTurn = Align(Vec(0, 1, 0), Vec(0, 0, 1), Top, Cross(Top, Unit(Out.At[BHandL] - Out.At[BForearmL], Vec(0, 0, 1)))) * Ry(-0.2f); // it lies along the forearm, just clear of it
 	}
 }

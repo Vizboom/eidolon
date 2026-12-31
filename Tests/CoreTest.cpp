@@ -144,6 +144,31 @@ static void Wrists()
 		const Vec Back = R.Turn[BChest].Inverse() * (R.WeaponTurn * Vec(0, 0, 1)), Hand = R.WeaponAt - R.At[bLeft ? BArmL : BArmR];
 		Expect(Back.Z < -0.8f && Hand.Y > 0.1f && std::fabs(Hand.X) < 0.15f, ("drawn back over the shoulder: " + N).c_str());
 	}
+	{
+		// The paladin: both hands on what they hold, relaxed or on guard, still or moving, with the shield clear of his body and facing out.
+		Animator A; A.bFootwork = true; A.Style = EStyle::One; Motion M; RigPose R; float Slip = 0, Jump = 0, Near = 9, Facing = 1, Lowest = 9, Room = 9; Vec Was;
+		for (int i = 0; i < 240 * 24; ++i)
+		{
+			const int Part = i / 240 / 4; // 4 s each: idle, walk, idle, guard, run, guard
+			M.Guard = Part > 2 ? 1.f : 0.f; M.Speed = M.Forward = Part == 1 ? 1.6f : Part == 4 ? 7.f : 0.f;
+			SolveRig(PaladinRig, A.Step(1.f / 240, M), R);
+			Slip = std::max(Slip, Length(R.At[BHandL] + R.Turn[BHandL] * PaladinRig.Grip[0] - R.ShieldAt));
+			const Vec Hand = R.At[BHandR], Face = R.ShieldTurn * Vec(0, 0, 1), Out = R.Turn[BChest].Inverse() * (R.ShieldAt - R.At[BChest]);
+			if (i > 0) Jump = std::max(Jump, Length(Hand - Was));
+			Was = Hand;
+			for (float K : {0.f, 0.3f, 0.6f, 0.9f})
+			{
+				const Vec P = R.ShieldTurn.Inverse() * (R.At[BForearmL] + (R.At[BHandL] - R.At[BForearmL]) * K - R.ShieldAt);
+				if (std::fabs(P.X) < 0.24f) Room = std::min(Room, 0.085f - 0.4f * P.X * P.X - P.Z);
+			}
+			Near = std::min(Near, std::sqrt(Out.X * Out.X + Out.Z * Out.Z));
+			Facing = std::min(Facing, Dot(R.Turn[BChest].Inverse() * Face, Part > 2 && i % 960 > 240 ? Vec(0, 0, 1) : Vec(0.7f, 0, 0.7f)));
+			Lowest = std::min(Lowest, (R.WeaponAt + R.WeaponTurn * Vec(0, 0, 0.5f)).Y);
+		}
+		std::printf("paladin: shield at least %.0f cm out, quickest hand %.1f cm in 1/240 s, hammer no lower than %.0f cm, forearm %.1f cm behind the shield\n", static_cast<double>(Near * 100), static_cast<double>(Jump * 100), static_cast<double>(Lowest * 100), static_cast<double>(Room * 100));
+		Expect(Slip < 0.001f && Near > 0.2f && Facing > 0.4f && Room > 0.045f, "the paladin's shield is in front of him, facing out");
+		Expect(Jump < 0.03f && Lowest > 0.1f, "the paladin's hammer moves smoothly and clears the floor");
+	}
 	Expect(Most[1] < 10.f, "the leading wrist stays locked"); Expect(Most[0] < 26.f, "the following wrist stays firm"); Expect(Snap < 20.f, "no wrist flips");
 }
 

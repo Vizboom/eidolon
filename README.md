@@ -2,7 +2,7 @@
 
 A fantasy dungeon crawler for a party of three, being rebuilt in Unreal 4.27. The complete two-dungeon version that plays in a web browser is in [`browser/`](browser/README.md).
 
-A first slice of the move to Unreal: one warrior, one Undercroft warden and one hall. The warden and room are plain stand-in shapes, there is no music yet, and the party of three is still to come.
+A first slice of the move to Unreal: one warrior, one Undercroft warden and one hall, with a paladin looking on. The warden and room are plain stand-in shapes, there is no music yet, and the party of three is still to come.
 
 **Status:** builds and opens in Unreal 4.27 on Windows. The combat rules and swing motion have automated tests; the Unreal layer is checked by playing it.
 
@@ -29,11 +29,13 @@ It finds the copy of the project you played last in your Documents folder, fetch
 
 ## Eidolon's own characters
 
-The warrior is Eidolon's own model, in `Art/Warrior`. The updater brings it into Unreal as `Content/Eidolon/Warrior` the first time, and again whenever the files change. If that fails, the game still runs with plain shapes, and the reason is in `Saved/EidolonImport.txt` and `Documents\eidolon-import-log.txt`.
+The warrior and the paladin are Eidolon's own models, in `Art/Warrior` and `Art/Paladin`. The updater brings them into Unreal under `Content/Eidolon` the first time, and again whenever the files change. If that fails, the game still runs with plain shapes, and the reason is in `Saved/EidolonImport.txt` and `Documents\eidolon-import-log.txt`.
 
-With nothing targeted he is relaxed, with the sword on his shoulder and his left arm free. Target an enemy and he takes up a low two-handed stance. His feet plant and step, so they do not slide; how he paces and steps is in `Animator::Pace` and `Animator::Footwork`.
+The paladin carries a war hammer and a wooden shield. For now he stands in the hall, watches the warrior and comes on guard when an enemy is targeted. He does not fight yet.
 
-It needs no animation clips. `EidolonRig` bends the knees and elbows and keeps both hands on the sword, following the same combat animator as everything else. His wrists are locked while he swings: the sword keeps a fixed angle to his top arm, which leads the cut while the lower hand follows. The angle for each blow is in `Animator::LockWrists`. `Art/Tools/warrior.py` made the files from the original model: it closes the hands into fists, forges the sword and writes `Core/Warrior.inl`.
+With nothing targeted the warrior is relaxed, with the sword on his shoulder and his left arm free. Target an enemy and he takes up a low two-handed stance. His feet plant and step, so they do not slide; how he paces and steps is in `Animator::Pace` and `Animator::Footwork`.
+
+It needs no animation clips. `EidolonRig` bends the knees and elbows and keeps both hands on the sword, following the same combat animator as everything else. His wrists are locked while he swings: the sword keeps a fixed angle to his top arm, which leads the cut while the lower hand follows. The angle for each blow is in `Animator::LockWrists`. Every swing starts drawn back over a shoulder. `Art/Tools/hero.py` made the files from the original models: it closes the hands into fists, makes the weapons and shield, and writes `Core/Warrior.inl` and `Core/Paladin.inl`.
 
 ## Character packs
 

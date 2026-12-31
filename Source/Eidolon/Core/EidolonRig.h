@@ -43,7 +43,7 @@ namespace Eidolon
 		/** For each closed fist, left then right: middle of the handle from the wrist, along the handle to the thumb side, and out along the hand. */
 		Vec Grip[2], Haft[2], Along[2];
 	};
-	extern const RigBind& WarriorRig;
+	extern const RigBind &WarriorRig, &PaladinRig;
 	/** Where each bone is and how far it has turned from the way it was modelled. */
 	struct RigPose
 	{
@@ -52,6 +52,9 @@ namespace Eidolon
 		/** Middle of the right hand's grip. The weapon points along its own z, with its edge along y. */
 		Vec WeaponAt;
 		Quat WeaponTurn;
+		/** Middle of the left hand's grip, for a shield. It faces along its own z, with its top along y. */
+		Vec ShieldAt;
+		Quat ShieldTurn;
 	};
 	/** Needs a pose from an Animator with bFootwork on. */
 	void SolveRig(const RigBind& Bind, const BodyPose& Pose, RigPose& Out);

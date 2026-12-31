@@ -108,13 +108,14 @@ function Update-Eidolon {
 	$art = Get-ChildItem "$folder\Art\*\*" -File | Where-Object { $_.Extension -ne '.py' } | Sort-Object FullName | Get-FileHash -Algorithm MD5 | ForEach-Object { $_.Hash.Substring(0, 6) }
 	$env:EIDOLON_ART = ($art -join '') + (Get-FileHash "$folder\Content\Python\eidolon_import.py" -Algorithm MD5).Hash.Substring(0, 6)
 	$result = "$folder\Saved\EidolonImport.txt"
-	$made = "$folder\Content\Eidolon\Warrior"
+	$made = 'Warrior', 'Paladin' | ForEach-Object { "$folder\Content\Eidolon\$_\$_" }
+	$lacking = @($made | Where-Object { -not (Test-Path "$_.uasset") -or -not (Test-Path "${_}_Skeleton.uasset") }).Count
 	$have = if (Test-Path $result) { (Get-Content $result -Raw) } else { '' }
-	if (($have -ne "ok $env:EIDOLON_ART") -or -not (Test-Path "$made\Warrior.uasset") -or -not (Test-Path "$made\Warrior_Skeleton.uasset")) {
+	if (($have -ne "ok $env:EIDOLON_ART") -or $lacking) {
 		& $say 'Bringing in the new models. The first time can take several minutes.' 'Cyan'
 		if (Test-Path $result) { Remove-Item $result }
 		# A mesh without its skeleton came from an import that went wrong, and cannot be repaired by importing over it.
-		if ((Test-Path "$made\Warrior.uasset") -and -not (Test-Path "$made\Warrior_Skeleton.uasset")) { Remove-Item "$made\Warrior.uasset" }
+		foreach ($one in $made) { if ((Test-Path "$one.uasset") -and -not (Test-Path "${one}_Skeleton.uasset")) { Remove-Item "$one.uasset" } }
 		$editor = $build -replace 'Build\\BatchFiles\\Build\.bat$', 'Binaries\Win64\UE4Editor-Cmd.exe'
 		$importLog = "$HOME\Documents\eidolon-import-log.txt"
 		& $editor $project "-run=pythonscript" "-script=eidolon_import.py" -unattended -nosplash -nopause *> $importLog

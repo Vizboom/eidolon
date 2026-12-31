@@ -48,7 +48,7 @@ protected:
 	void Shape(USceneComponent* Joint, UStaticMesh* Kind, const FVector& Centre, const FVector& Size, uint32 Colour, const FVector& Turn = FVector::ZeroVector);
 
 	/** Which of Eidolon's own characters to wear if it has been imported, and what it holds. Comes before any pack. */
-	FString ModelName, WeaponName;
+	FString ModelName, WeaponName, ShieldName;
 	/** Which free character pack to wear if it is in the project: a key in the [Eidolon.Art] section of DefaultGame.ini. */
 	FString ArtKey;
 	/** Height to fit the pack's model to, in centimetres. */
@@ -78,6 +78,16 @@ private:
 	TArray<FLinearColor> Colours;
 	float Hip = 94.f, YawSpeed = 0.f, Fall = 0.f, DashLeft = 0.f;
 	FVector DashGoal = FVector::ZeroVector, LastVelocity = FVector::ZeroVector, Lean = FVector::ZeroVector;
+};
+
+/** The paladin, with a hammer and shield. Stands by in the hall for now: he watches the hero and comes on guard, but does not fight yet. */
+UCLASS()
+class AEidolonPaladin : public AEidolonFighter
+{
+	GENERATED_BODY()
+
+public:
+	AEidolonPaladin(const FObjectInitializer& ObjectInitializer);
 };
 
 /** The Undercroft warden: big, slow and holding a cleaver. */

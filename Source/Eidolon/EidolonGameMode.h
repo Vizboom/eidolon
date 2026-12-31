@@ -8,6 +8,7 @@
 class AEidolonEffects;
 class AEidolonFighter;
 class AEidolonHero;
+class AEidolonPaladin;
 class AEidolonWarden;
 class APlayerController;
 
@@ -52,6 +53,7 @@ private:
 
 	UPROPERTY() AEidolonHero* Hero;
 	UPROPERTY() AEidolonWarden* Warden;
+	UPROPERTY() AEidolonPaladin* Paladin;
 	UPROPERTY() AEidolonEffects* Effects;
 	bool bCooling[static_cast<int32>(Eidolon::EAbility::Count)], bWasTempting[static_cast<int32>(Eidolon::EAbility::Count)];
 };

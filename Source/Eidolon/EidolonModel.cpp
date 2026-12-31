@@ -23,9 +23,29 @@ namespace
 	}
 	/** The turn that points a model's own ahead and up along Unreal's X and Z. */
 	FQuat Straighten(const FVector& Ahead, const FVector& Up) { return FRotationMatrix::MakeFromXZ(Ahead, Up).ToQuat().Inverse(); }
+	/** Put something in a hand. */
+	void Hold(AActor* Wearer, USceneComponent* Hand, const FString& Folder, const FString& Name)
+	{
+		UStaticMesh* Thing = FindAsset<UStaticMesh>(Folder, Name);
+		if (!Thing) return;
+		UStaticMeshComponent* Held = NewObject<UStaticMeshComponent>(Wearer);
+		Held->SetStaticMesh(Thing);
+		Held->SetupAttachment(Hand);
+		// It is modelled round the hand that holds it, so its middle lies towards its point, or towards the face of a shield.
+		Held->SetRelativeRotation(Straighten(NearestAxis(Thing->GetBounds().Origin), FVector(0.f, 0.f, 1.f)));
+		Held->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		const TArray<FName> Slots = Held->GetMaterialSlotNames();
+		for (int32 i = 0; i < Slots.Num(); ++i)
+		{
+			FString Kind = i == 0 ? TEXT("Iron") : TEXT("Leather");
+			for (const TCHAR* Known : {TEXT("Iron"), TEXT("Leather"), TEXT("Wood")}) if (Slots[i].ToString().StartsWith(Known)) Kind = Known;
+			if (UMaterialInterface* Look = FindAsset<UMaterialInterface>(Folder, TEXT("M_") + Kind)) Held->SetMaterial(i, Look);
+		}
+		Held->RegisterComponent();
+	}
 }
 
-UEidolonModel* UEidolonModel::Dress(AActor* Wearer, USceneComponent* Body, USceneComponent* Hand, const FString& Name, const FString& Weapon)
+UEidolonModel* UEidolonModel::Dress(AActor* Wearer, USceneComponent* Body, USceneComponent* Hand, const FString& Name, const FString& Weapon, const FString& Shield)
 {
 	if (Name.IsEmpty()) return nullptr;
 	const FString Folder = FString(TEXT("/Game/Eidolon")) / Name;
@@ -39,6 +59,7 @@ UEidolonModel* UEidolonModel::Dress(AActor* Wearer, USceneComponent* Body, UScen
 
 	UEidolonModel* Model = NewObject<UEidolonModel>(Wearer);
 	Model->SetSkeletalMesh(Mesh);
+	if (Name == TEXT("Paladin")) Model->Bones = &Eidolon::PaladinRig;
 	if (!Model->Measure())
 	{
 		UE_LOG(LogTemp, Error, TEXT("Eidolon: %s does not have the bones the game expects"), *Name);
@@ -53,29 +74,25 @@ UEidolonModel* UEidolonModel::Dress(AActor* Wearer, USceneComponent* Body, UScen
 	if (UMaterialInterface* Skin = FindAsset<UMaterialInterface>(Folder, TEXT("M_") + Name)) Model->SetMaterial(0, Skin);
 	Model->RegisterComponent();
 
-	if (UStaticMesh* Blade = FindAsset<UStaticMesh>(Folder, Weapon))
+	Hold(Wearer, Hand, Folder, Weapon);
+	if (!Shield.IsEmpty())
 	{
-		UStaticMeshComponent* Held = NewObject<UStaticMeshComponent>(Wearer);
-		Held->SetStaticMesh(Blade);
-		Held->SetupAttachment(Hand);
-		// A weapon is modelled round the hand that holds it, so its middle lies towards its point.
-		Held->SetRelativeRotation(Straighten(NearestAxis(Blade->GetBounds().Origin), FVector(0.f, 0.f, 1.f)));
-		Held->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-		if (UMaterialInterface* Iron = FindAsset<UMaterialInterface>(Folder, TEXT("M_Iron"))) Held->SetMaterial(0, Iron);
-		if (UMaterialInterface* Leather = FindAsset<UMaterialInterface>(Folder, TEXT("M_Leather"))) Held->SetMaterial(1, Leather);
-		Held->RegisterComponent();
+		Model->ShieldHand = NewObject<USceneComponent>(Wearer);
+		Model->ShieldHand->SetupAttachment(Body);
+		Model->ShieldHand->RegisterComponent();
+		Hold(Wearer, Model->ShieldHand, Folder, Shield);
 	}
 	return Model;
 }
 
 bool UEidolonModel::Measure()
 {
-	const FReferenceSkeleton& Bones = SkeletalMesh->GetRefSkeleton();
-	const TArray<FTransform>& Local = Bones.GetRefBonePose();
+	const FReferenceSkeleton& Joints = SkeletalMesh->GetRefSkeleton();
+	const TArray<FTransform>& Local = Joints.GetRefBonePose();
 	TArray<FTransform> Whole;
 	for (int32 i = 0; i < Local.Num(); ++i)
 	{
-		const int32 Parent = Bones.GetParentIndex(i);
+		const int32 Parent = Joints.GetParentIndex(i);
 		Whole.Add(Parent == INDEX_NONE ? Local[i] : Local[i] * Whole[Parent]);
 	}
 	TArray<FVector> At;
@@ -83,14 +100,14 @@ bool UEidolonModel::Measure()
 	BindScale.Reset();
 	for (int32 i = 0; i < Eidolon::BoneCount; ++i)
 	{
-		const int32 Index = Bones.FindBoneIndex(FName(Eidolon::BoneNames[i]));
+		const int32 Index = Joints.FindBoneIndex(FName(Eidolon::BoneNames[i]));
 		if (Index == INDEX_NONE) return false;
 		At.Add(Whole[Index].GetLocation());
 		BindTurn.Add(Whole[Index].GetRotation());
 		BindScale.Add(Whole[Index].GetScale3D());
 	}
 	// Work out the axes and scale from the skeleton itself, so it does not matter how the importer turned it.
-	const Eidolon::Vec* Bind = Eidolon::WarriorRig.At;
+	const Eidolon::Vec* Bind = Bones->At;
 	const FVector Across = At[Eidolon::BArmL] - At[Eidolon::BArmR];
 	Left = NearestAxis(Across);
 	Up = NearestAxis(At[Eidolon::BHead] - At[Eidolon::BHips]);
@@ -104,7 +121,7 @@ bool UEidolonModel::Measure()
 void UEidolonModel::Pose(const Eidolon::BodyPose& Now)
 {
 	Eidolon::RigPose Rig;
-	Eidolon::SolveRig(Eidolon::WarriorRig, Now, Rig);
+	Eidolon::SolveRig(*Bones, Now, Rig);
 	for (int32 i = 0; i < Eidolon::BoneCount; ++i) // parents come before their children
 	{
 		const Eidolon::Quat& Q = Rig.Turn[i];
@@ -114,8 +131,13 @@ void UEidolonModel::Pose(const Eidolon::BodyPose& Now)
 	}
 	RefreshBoneTransforms(nullptr);
 
-	if (!WeaponHand) return;
 	const FTransform& World = GetComponentTransform();
-	const FVector Point = World.TransformVectorNoScale(ToModel(Rig.WeaponTurn * Eidolon::Vec(0.f, 0.f, 1.f))), Edge = World.TransformVectorNoScale(ToModel(Rig.WeaponTurn * Eidolon::Vec(0.f, 1.f, 0.f)));
-	WeaponHand->SetWorldLocationAndRotation(World.TransformPosition(Origin + ToModel(Rig.WeaponAt)), FRotationMatrix::MakeFromXZ(Point, Edge).ToQuat());
+	const auto Bring = [&](USceneComponent* To, const Eidolon::Vec& At, const Eidolon::Quat& Turn)
+	{
+		if (!To) return;
+		const FVector Point = World.TransformVectorNoScale(ToModel(Turn * Eidolon::Vec(0.f, 0.f, 1.f))), Edge = World.TransformVectorNoScale(ToModel(Turn * Eidolon::Vec(0.f, 1.f, 0.f)));
+		To->SetWorldLocationAndRotation(World.TransformPosition(Origin + ToModel(At)), FRotationMatrix::MakeFromXZ(Point, Edge).ToQuat());
+	};
+	Bring(WeaponHand, Rig.WeaponAt, Rig.WeaponTurn);
+	Bring(ShieldHand, Rig.ShieldAt, Rig.ShieldTurn);
 }
