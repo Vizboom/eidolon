@@ -245,7 +245,9 @@ namespace Eidolon
 		const float Drive = !bBash ? 0.f : ActT < Dur[0] ? -Ease(ActT / std::max(0.01f, Dur[0] * 0.85f)) : Past < 0.f ? 1.f + 2.f * std::min(0.f, Past / Dur[1]) : Past < Dur[2] ? 1.f : 1.f - Ease((Past - Dur[2]) / Dur[3]);
 		Shove = bBash ? Drive : Lerp(Shove, 0, std::min(1.f, Dt * 10.f));
 		Hail = Lerp(Hail, bCall && Past < Dur[2] ? 1.f : 0.f, std::min(1.f, Dt * (bCall ? 14.f : 7.f)));
-		Out.Shove = Shove; Out.Hail = Hail;
+		const bool bAcross = Move && (Last == "slash" || Last == "backhand") && ActT > (Last == "slash" ? Dur[0] * 0.4f : 0.f) && Past < (Last == "slash" ? Dur[2] + Dur[3] * 0.45f : 0.f);
+		Open = Lerp(Open, bAcross ? 1.f : 0.f, std::min(1.f, Dt * (bAcross ? 16.f : 8.f)));
+		Out.Shove = Shove; Out.Hail = Hail; Out.Open = Open;
 		Out.Lag = Lag; Out.Cock = Cock; Out.Lead = Lead; Out.Roll = Roll;
 		const bool bLevel = Move && (Last == "sweep" || Last == "whirl");
 		Out.Level = Lerp(Out.Level, bLevel && (CurPhase > 0 || ActT <= Dur[0]) ? 1.f : 0.f, std::min(1.f, Dt * (bLevel ? 26.f : 7.f)));

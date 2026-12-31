@@ -57,6 +57,8 @@ namespace Eidolon
 		float One, Wary;
 		/** Shove drives the shield out in front, or draws it in below 0. Hail holds the weapon up high to call an enemy over. */
 		float Shove, Hail;
+		/** 1 with the shield swung aside, to let the weapon across in front of him. */
+		float Open;
 		/** 1 standing about with nothing to fight. */
 		float Rest;
 		/** The wrists stay locked: the weapon keeps the angle Cock to the leading forearm, laid back from the way the blow travels. Lag turns that round the forearm: 0 is up, positive to his left. */
@@ -129,7 +131,7 @@ namespace Eidolon
 		Tread Feet[2] = {};
 		float Cycle = 0, Cadence = 1, Duty = 0.6f, Drop = 0, Fast = 0, CarryK = 0, TwoK = 1, Lag = 0, LagFrom = 0, Cock = 1, CockFrom = 1, Roll = 0, RollFrom = 0, Shoulders = 0, Draw = 0, DrawFrom = 0, Lead = 0, Give = 0, GiveV = 0;
 		bool bAloft = false;
-		float Shove = 0, Hail = 0;
+		float Shove = 0, Hail = 0, Open = 0;
 		int WristSwing = 0;
 		bool bPlaced = false, bPacing = false, bCarry = false;
 	};

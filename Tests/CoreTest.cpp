@@ -436,6 +436,25 @@ static void Tank()
 		std::printf("paladin: the bash drives the shield %.0f cm further out, the challenge lifts his hand %.0f cm over the base of his skull\n", static_cast<double>((Out - Rest) * 100), static_cast<double>(Up * 100));
 		Expect(Out > Rest + 0.15f, "a bash drives the shield out"); Expect(Up > 0.1f, "a challenge raises the hammer");
 	}
+	{ // a long run of blows, standing and moving: the hammer never goes through his own shield
+		int Through = 0, Steps = 0; std::string Where;
+		for (float Speed : {0.f, 4.f, 7.f})
+		{
+			Animator A; A.bFootwork = A.bBlunt = true; A.Style = EStyle::One; Motion M; M.Guard = 1; M.Speed = M.Forward = Speed; RigPose R; for (int i = 0; i < 480; ++i) A.Step(1.f / 240, M);
+			for (int n = 0; n < 60; ++n)
+			{
+				if (n % 7 == 5) A.Strike("bash", false, 0.72f); else A.Strike("", false, 0.72f);
+				for (int i = 0; i < (n % 2 ? 210 : 300); ++i, ++Steps)
+				{
+					SolveRig(PaladinRig, A.Step(1.f / 240, M), R);
+					const Quat In = R.ShieldTurn.Inverse(); const Vec P = In * (R.WeaponAt + R.WeaponTurn * Vec(0, 0, 0.5f) - R.ShieldAt), Q = In * (R.WeaponAt - R.WeaponTurn * Vec(0, 0, 0.1f) - R.ShieldAt);
+					if ((P.Z - 0.06f) * (Q.Z - 0.06f) > 0) continue;
+					const Vec Cut = Q + (P - Q) * ((0.06f - Q.Z) / (P.Z - Q.Z)); if (std::fabs(Cut.X) < 0.24f && Cut.Y > -0.4f && Cut.Y < 0.28f) { ++Through; Where += (Where.size() < 60 ? A.LastMove() + std::to_string(A.Phase()) + " " : ""); }
+				}
+			}
+		}
+		std::printf("paladin: hammer through his own shield in %d of %d steps %s\n", Through, Steps, Where.c_str()); Expect(Through < Steps / 1000, "his hammer misses his own shield");
+	}
 	struct Case { const char* Name; bool bDodge, bWarrior; int Wardens; };
 	for (const Case& C : {Case{"careful", true, true, 1}, Case{"standing in everything", false, true, 1}, Case{"hero does nothing", false, false, 1}, Case{"two wardens", true, true, 2}})
 	{
