@@ -45,6 +45,8 @@ It needs no animation clips. `EidolonRig` bends the knees and elbows and keeps b
 
 The picture is graded differently outdoors, indoors and underground, with bloom, a vignette and stronger ambient occlusion. Haze catches the light round torches and in beams from the windows, and the three nearest torches cast shadows. Torches and chandeliers have moving flames, there are dust, mist, drips, falling leaves and a breeze in the planting, and the undercroft has puddles. A hit lights up whoever takes it, throws blood and can stain the floor, the screen edge reddens when you are hurt, and your target has a red outline.
 
+**Ray tracing** is on, for reflections, shadows, ambient occlusion and bounced light. It needs Windows 10 (1809 or later) and a graphics card that supports it, such as an NVIDIA RTX; without one the game runs as before. G turns it off and on. The project now uses DirectX 12, and the first opening after this change compiles shaders for a long while. If the editor will not start, set `DefaultGraphicsRHI` to `DefaultGraphicsRHI_DX11` and `r.RayTracing` to `False` in `Config/DefaultEngine.ini`.
+
 The mood of each place is the `Grades` table in `EidolonAtmosphere.cpp`. The materials are made by `Content/Python/eidolon_import.py`.
 
 ## Character packs
@@ -59,7 +61,7 @@ Clips are picked by name. What was found and chosen is written to `Saved/Eidolon
 
 ## Controls
 
-WASD move, Tab targets the nearest enemy and then the next one, left click targets the one you point at (click empty space to let go outside a fight), hold the right mouse button to turn the camera, wheel zoom, Space jump, T goes on to the next room of the castle, R starts the fight again at the door of the great hall. The zoom stays where you leave it, and only the outer walls bring the camera closer.
+WASD move, Tab targets the nearest enemy and then the next one, left click targets the one you point at (click empty space to let go outside a fight), hold the right mouse button to turn the camera, wheel zoom, Space jump, G turns ray tracing off and on, T goes on to the next room of the castle, R starts the fight again at the door of the great hall. The zoom stays where you leave it, and only the outer walls bring the camera closer.
 
 | Key | Ability | |
 | --- | --- | --- |

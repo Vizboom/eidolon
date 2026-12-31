@@ -28,6 +28,7 @@ public:
 	/** Told apart by how far they reach, as Art/Tools/castle.py sets them. */
 	static bool IsTorch(const UPointLightComponent* Light);
 	static bool IsChandelier(const UPointLightComponent* Light);
+	static bool IsCandle(const UPointLightComponent* Light);
 	const TArray<UPointLightComponent*>& GetLights() const { return Lights; }
 
 protected:

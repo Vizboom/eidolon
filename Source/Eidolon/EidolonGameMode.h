@@ -41,6 +41,8 @@ public:
 	void HeroJumped();
 	/** On to the next room of the castle. */
 	void Travel();
+	/** Off and on again, to compare the look and the speed. */
+	void ToggleRayTracing();
 
 	bool IsTravelNotice() const { return bTravelled; }
 
@@ -66,7 +68,7 @@ private:
 	void GoTo(int32 Index);
 	void BringPaladin();
 	/** Whether the castle is there, or only the plain hall that stands in for it. */
-	bool bCastle = false, bTravelled = false;
+	bool bCastle = false, bTravelled = false, bRaysOff = false;
 	int32 Place = 0;
 	float ApartFor = 0.f;
 	FVector HeroStart = FVector(-1200.f, 0.f, 100.f), PaladinStart = FVector(-1150.f, -220.f, 100.f), WardenStart = FVector(1250.f, 0.f, 140.f), GuardStart = FVector(0.f, 180.f, 100.f);

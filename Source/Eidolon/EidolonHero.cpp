@@ -117,6 +117,7 @@ void AEidolonHero::SetupPlayerInputComponent(UInputComponent* Input)
 	Input->BindKey(EKeys::LeftMouseButton, IE_Pressed, this, &AEidolonHero::Select);
 	Input->BindKey(EKeys::Tab, IE_Pressed, this, &AEidolonHero::SelectNext);
 	Input->BindKey(EKeys::T, IE_Pressed, this, &AEidolonHero::Travel);
+	Input->BindKey(EKeys::G, IE_Pressed, this, &AEidolonHero::ToggleRays);
 	Input->BindAction("Restart", IE_Pressed, this, &AEidolonHero::RestartFight);
 	for (int32 i = 0; i < static_cast<int32>(Eidolon::EAbility::Count); ++i)
 		Input->BindAction<FEidolonAbilityDelegate>(*FString::Printf(TEXT("Ability%d"), i + 1), IE_Pressed, this, &AEidolonHero::UseAbility, i);
@@ -132,4 +133,5 @@ void AEidolonHero::Leap()
 void AEidolonHero::Select() { if (AEidolonGameMode* Game = GetWorld()->GetAuthGameMode<AEidolonGameMode>()) Game->SelectAtPointer(Cast<APlayerController>(GetController())); }
 void AEidolonHero::SelectNext() { if (AEidolonGameMode* Game = GetWorld()->GetAuthGameMode<AEidolonGameMode>()) Game->SelectNext(GetControlRotation().Yaw); }
 void AEidolonHero::RestartFight() { if (AEidolonGameMode* Game = GetWorld()->GetAuthGameMode<AEidolonGameMode>()) Game->ResetFight(); }
+void AEidolonHero::ToggleRays() { if (AEidolonGameMode* Game = GetWorld()->GetAuthGameMode<AEidolonGameMode>()) Game->ToggleRayTracing(); }
 void AEidolonHero::Travel() { if (AEidolonGameMode* Game = GetWorld()->GetAuthGameMode<AEidolonGameMode>()) Game->Travel(); }

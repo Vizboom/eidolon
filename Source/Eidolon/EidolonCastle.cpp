@@ -31,6 +31,26 @@ namespace
 	}
 	FVector Corner(const float (&At)[3]) { return FVector(At[0], At[1], At[2]); }
 	const int32 ShadowedTorches = 3;
+	/** Lamps the concept art has and the layout table does not: a candle on each long table of the great hall, and the glow of the undercroft's drains. */
+	const float MoreLights[][8] = {
+		{4100.00f, -480.00f, 1700.00f, 450.00f, 2.20f, 1.00f, 0.62f, 0.30f},
+		{4100.00f, 480.00f, 1700.00f, 450.00f, 2.20f, 1.00f, 0.62f, 0.30f},
+		{6600.00f, -480.00f, 1700.00f, 450.00f, 2.20f, 1.00f, 0.62f, 0.30f},
+		{6600.00f, 480.00f, 1700.00f, 450.00f, 2.20f, 1.00f, 0.62f, 0.30f},
+		{237.50f, 20000.00f, -6555.00f, 600.00f, 1.80f, 0.35f, 0.90f, 0.12f},
+		{-887.50f, 20000.00f, -6555.00f, 600.00f, 1.80f, 0.35f, 0.90f, 0.12f},
+		{-2012.50f, 20000.00f, -6555.00f, 600.00f, 1.80f, 0.35f, 0.90f, 0.12f},
+		{-3137.50f, 20000.00f, -6555.00f, 600.00f, 1.80f, 0.35f, 0.90f, 0.12f},
+		{825.00f, 17025.00f, -6855.00f, 600.00f, 1.80f, 0.35f, 0.90f, 0.12f},
+		{75.00f, 17025.00f, -6855.00f, 600.00f, 1.80f, 0.35f, 0.90f, 0.12f},
+		{900.00f, 25720.00f, -6955.00f, 600.00f, 1.80f, 0.35f, 0.90f, 0.12f},
+		{-100.00f, 25720.00f, -6955.00f, 600.00f, 1.80f, 0.35f, 0.90f, 0.12f},
+		{-1100.00f, 25720.00f, -6955.00f, 600.00f, 1.80f, 0.35f, 0.90f, 0.12f},
+		{-2100.00f, 25720.00f, -6955.00f, 600.00f, 1.80f, 0.35f, 0.90f, 0.12f},
+		{5666.67f, 20000.00f, -7455.00f, 600.00f, 1.80f, 0.35f, 0.90f, 0.12f},
+		{4600.00f, 20000.00f, -7455.00f, 600.00f, 1.80f, 0.35f, 0.90f, 0.12f},
+		{3533.33f, 20000.00f, -7455.00f, 600.00f, 1.80f, 0.35f, 0.90f, 0.12f},
+	};
 }
 
 AEidolonCastle::AEidolonCastle()
@@ -43,8 +63,8 @@ AEidolonCastle::AEidolonCastle()
 	Sun->SetupAttachment(RootComponent);
 	Sun->SetMobility(EComponentMobility::Movable);
 	Sun->SetRelativeRotation(FVector(34.f, 52.f, -50.f).Rotation());
-	Sun->SetIntensity(3.2f);
-	Sun->SetLightColor(FLinearColor(1.f, 0.86f, 0.72f));
+	Sun->SetIntensity(2.2f); // dimmed and greyed by cloud
+	Sun->SetLightColor(FLinearColor(0.95f, 0.87f, 0.82f));
 	Sun->bUsedAsAtmosphereSunLight = true;
 	Sun->DynamicShadowDistanceMovableLight = 15000.f;
 	USkyAtmosphereComponent* Sky = CreateDefaultSubobject<USkyAtmosphereComponent>(TEXT("Sky"));
@@ -53,7 +73,8 @@ AEidolonCastle::AEidolonCastle()
 	Haze->SetupAttachment(RootComponent);
 	Haze->FogDensity = 0.009f;
 	Haze->FogHeightFalloff = 0.05f;
-	Haze->FogInscatteringColor = FLinearColor(0.25f, 0.27f, 0.31f);
+	Haze->FogInscatteringColor = FLinearColor(0.2f, 0.22f, 0.25f);
+	Haze->FogCutoffDistance = 90000.f; // leaves the clouds, which are further off, clear
 	Haze->bEnableVolumetricFog = true; // so that lights have halos
 	Haze->VolumetricFogScatteringDistribution = 0.35f;
 	Haze->VolumetricFogExtinctionScale = 0.8f;
@@ -108,6 +129,7 @@ EEidolonZone AEidolonCastle::ZoneOf(const FVector& At)
 }
 
 bool AEidolonCastle::IsTorch(const UPointLightComponent* Light) { return Light->AttenuationRadius > 1040.f && Light->AttenuationRadius < 1300.f; }
+bool AEidolonCastle::IsCandle(const UPointLightComponent* Light) { return FMath::IsNearlyEqual(Light->AttenuationRadius, 450.f, 1.f); }
 bool AEidolonCastle::IsChandelier(const UPointLightComponent* Light) { return FMath::IsNearlyEqual(Light->AttenuationRadius, 2300.f, 1.f); }
 
 void AEidolonCastle::Dress(UStaticMeshComponent* Piece, const TCHAR* Variant) const
@@ -176,7 +198,7 @@ void AEidolonCastle::BeginPlay()
 		const int32 Kind = static_cast<int32>(P[0]);
 		if (Beds.IsValidIndex(Kind)) Beds[Kind]->AddInstance(Place * FTransform(FQuat(P[4], P[5], P[6], P[7]), FVector(P[1], P[2], P[3]), FVector(P[8], P[9], P[10])));
 	}
-	for (const auto& L : CastleLights)
+	const auto Hang = [this](const float (&L)[8])
 	{
 		UPointLightComponent* Light = NewObject<UPointLightComponent>(this);
 		Light->SetMobility(EComponentMobility::Movable);
@@ -186,16 +208,19 @@ void AEidolonCastle::BeginPlay()
 		Light->bUseInverseSquaredFalloff = false;
 		Light->LightFalloffExponent = 3.f;
 		Light->SetAttenuationRadius(L[3]);
-		Light->SetIntensity(L[4]);
-		Light->SetLightColor(FLinearColor(L[5], L[6], L[7]));
+		// Torches and chandeliers a little brighter than the table says, for warm pools in dark rooms.
+		const float Strength = L[3] > 1040.f && L[3] != 1600.f && L[3] != 2100.f && L[3] != 3200.f ? L[4] * 1.2f : L[4];
+		Light->SetIntensity(Strength);
+		const bool bWindow = FMath::IsNearlyEqual(L[3], 1600.f, 1.f);
+		const FLinearColor Colour = bWindow ? FLinearColor(0.55f, 0.7f, 1.f) : FLinearColor(L[5], L[6], L[7]); // cold daylight against warm flame
+		Light->SetLightColor(Colour);
 		Light->SetCastShadows(false);
 		Light->MaxDrawDistance = 9000.f;
 		Light->MaxDistanceFadeRange = 2000.f;
-		const bool bWindow = FMath::IsNearlyEqual(L[3], 1600.f, 1.f);
 		Light->VolumetricScatteringIntensity = bWindow ? 2.5f : 1.6f;
 		Light->RegisterComponent();
 		Lights.Add(Light);
-		Power.Add(L[4]);
+		Power.Add(Strength);
 		if (bWindow)
 		{
 			// A beam slanting in towards the middle of the room, seen in the haze.
@@ -210,14 +235,16 @@ void AEidolonCastle::BeginPlay()
 			Beam->OuterConeAngle = 20.f;
 			Beam->SetAttenuationRadius(1800.f);
 			Beam->SetIntensity(2.f);
-			Beam->SetLightColor(FLinearColor(L[5], L[6], L[7]));
+			Beam->SetLightColor(Colour);
 			Beam->SetCastShadows(false);
 			Beam->VolumetricScatteringIntensity = 6.f;
 			Beam->MaxDrawDistance = 6000.f;
 			Beam->MaxDistanceFadeRange = 1500.f;
 			Beam->RegisterComponent();
 		}
-	}
+	};
+	for (const auto& L : CastleLights) Hang(L);
+	for (const auto& L : MoreLights) Hang(L);
 }
 
 void AEidolonCastle::Tick(float DeltaSeconds)
@@ -230,11 +257,11 @@ void AEidolonCastle::Tick(float DeltaSeconds)
 	// Less daylight reaches indoors, and next to none underground.
 	const FVector At = Viewer->GetActorLocation();
 	const EEidolonZone Zone = ZoneOf(At);
-	const float Daylight = Zone == EEidolonZone::Under ? 0.22f : Zone == EEidolonZone::Indoors ? 0.28f : 0.9f;
+	const float Daylight = Zone == EEidolonZone::Under ? 0.16f : Zone == EEidolonZone::Indoors ? 0.2f : 0.75f;
 	Dimness += (Daylight - Dimness) * 0.08f;
 	Ambient->SetIntensity(Dimness);
 	// The sky's picture also lights and shines off things indoors, so warm it there to stop stone and steel looking blue.
-	const float Inside = FMath::Clamp((0.9f - Dimness) / 0.62f, 0.f, 1.f);
+	const float Inside = FMath::Clamp((0.75f - Dimness) / 0.55f, 0.f, 1.f);
 	Ambient->SetLightColor(FMath::Lerp(FLinearColor::White, Zone == EEidolonZone::Under ? FLinearColor(0.75f, 0.82f, 0.6f) : FLinearColor(1.f, 0.78f, 0.6f), Inside));
 	Haze->SetFogDensity(FMath::Lerp(0.009f, Zone == EEidolonZone::Under ? 0.022f : 0.016f, Inside));
 	if ((ShadowIn -= 0.04f) <= 0.f)

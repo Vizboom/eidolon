@@ -9,6 +9,7 @@ class UDecalComponent;
 class UInstancedStaticMeshComponent;
 class UMaterialInterface;
 class UPostProcessComponent;
+class UStaticMeshComponent;
 
 /** The look of the picture and everything that hangs in the air: colour grade, flames, smoke, dust, mist, drips, leaves, blood and the outline round the target.
     Its materials are made by Content/Python/eidolon_import.py. Whatever is missing is simply not drawn. */
@@ -46,6 +47,8 @@ private:
 	static int32 Due(float Rate, float Dt) { return FMath::FloorToInt(Rate * Dt + FMath::FRand()); }
 
 	UPROPERTY() UPostProcessComponent* Film;
+	/** A great ball of cloud round the camera, over the castle. */
+	UPROPERTY() UStaticMeshComponent* Clouds;
 	UPROPERTY() TArray<UInstancedStaticMeshComponent*> Sprites;
 	UPROPERTY() TArray<UDecalComponent*> Stains;
 	UPROPERTY() UMaterialInterface* StainLook;

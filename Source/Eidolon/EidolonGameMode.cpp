@@ -10,6 +10,8 @@
 #include "Engine/World.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
+#include "HAL/IConsoleManager.h"
+#include "RHI.h"
 
 namespace
 {
@@ -91,6 +93,7 @@ APawn* AEidolonGameMode::SpawnDefaultPawnFor_Implementation(AController* NewPlay
 	Hero->GetCapsuleComponent()->IgnoreActorWhenMoving(Paladin, true);
 	Paladin->GetCapsuleComponent()->IgnoreActorWhenMoving(Hero, true);
 	StartBattle();
+	UE_LOG(LogTemp, Display, TEXT("Eidolon: ray tracing %s"), GRHISupportsRayTracing ? TEXT("available") : TEXT("not available"));
 	Note(TEXT("at the start"));
 	NoteIn = 5.f;
 	return Hero;
@@ -132,6 +135,21 @@ void AEidolonGameMode::BringPaladin()
 	Paladin->SetActorLocation(Hero->GetActorLocation() + FVector(0.f, 0.f, 5.f), false, nullptr, ETeleportType::TeleportPhysics);
 	Paladin->SetActorLocation(Paladin->GetActorLocation() - Hero->GetActorRightVector() * 170.f - Hero->GetActorForwardVector() * 60.f, true, nullptr, ETeleportType::TeleportPhysics);
 	ApartFor = 0.f;
+}
+
+void AEidolonGameMode::ToggleRayTracing()
+{
+	bTravelled = false;
+	NoticeLeft = 2.5f;
+	IConsoleVariable* Force = IConsoleManager::Get().FindConsoleVariable(TEXT("r.RayTracing.ForceAllRayTracingEffects"));
+	if (!GRHISupportsRayTracing || !Force)
+	{
+		Notice = TEXT("Ray tracing is not available on this PC");
+		return;
+	}
+	bRaysOff = !bRaysOff;
+	Force->Set(bRaysOff ? 0 : -1, ECVF_SetByConsole); // -1 leaves each effect as the config has it
+	Notice = bRaysOff ? TEXT("Ray tracing off") : TEXT("Ray tracing on");
 }
 
 void AEidolonGameMode::StartBattle()

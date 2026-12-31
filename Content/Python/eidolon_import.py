@@ -211,6 +211,57 @@ def puddles(made):
     return join(made, 'Multiply', patches, level)
 
 
+def window_height(made):
+    """1 where the pale windows are: high on the side walls of the great hall and the throne room, above every torch."""
+    where = node(made, 'WorldPosition')
+
+    def part(r=False, g=False, b=False):
+        return wire(where, node(made, 'ComponentMask', r=r, g=g, b=b, a=False))
+
+    def over(source, limit):
+        return wire(join(made, 'Multiply', join(made, 'Subtract', source, value(made, limit)), value(made, 1.0)), node(made, 'Clamp'))
+
+    def under(source, limit):
+        return wire(join(made, 'Subtract', value(made, limit), source), node(made, 'Clamp'))
+
+    across = wire(part(g=True), node(made, 'Abs'))
+    inside = join(made, 'Multiply', over(across, 1350.0), under(across, 1850.0))
+    along = join(made, 'Multiply', over(part(r=True), 3500.0), under(part(r=True), 12500.0))
+    return join(made, 'Multiply', join(made, 'Multiply', inside, along), over(part(b=True), 2000.0))
+
+
+def clouds(made):
+    """A heavy evening sky: broken grey cloud over a pale horizon, warm where the sun is going down behind the castle."""
+    prop = unreal.MaterialProperty
+    made.set_editor_property('blend_mode', unreal.BlendMode.BLEND_TRANSLUCENT)  # so that it throws no shadow and stops no ray of daylight
+    made.set_editor_property('shading_model', unreal.MaterialShadingModel.MSM_UNLIT)
+    made.set_editor_property('two_sided', True)
+    way = join(made, 'Multiply', node(made, 'CameraVectorWS'), value(made, -1.0))
+
+    def part(r=False, g=False, b=False):
+        return wire(way, node(made, 'ComponentMask', r=r, g=g, b=b, a=False))
+
+    up = wire(part(b=True), node(made, 'Clamp'))
+    flat = join(made, 'Divide', part(r=True, g=True), join(made, 'Add', up, value(made, .22)))
+    layers = []
+    for size, speed in ((.22, .0015), (.61, .004)):
+        noise = node(made, 'TextureSample', texture=unreal.load_asset('/Game/Eidolon/Castle/RockColour'), sampler_type=unreal.MaterialSamplerType.SAMPLERTYPE_COLOR)
+        drift = join(made, 'Multiply', node(made, 'Time'), value(made, speed))
+        wire(join(made, 'Add', join(made, 'Multiply', flat, value(made, size)), drift), noise, 'UVs')
+        layers.append((noise, 'R'))
+    thick = join(made, 'Add', join(made, 'Multiply', layers[0], value(made, .67)), join(made, 'Multiply', layers[1], value(made, .33)))
+    cover = wire(join(made, 'Multiply', join(made, 'Subtract', thick, value(made, .445)), value(made, 11.0)), node(made, 'Clamp'))
+    clear = mix(made, rgb(made, .42, .39, .37), rgb(made, .11, .15, .22), wire(join(made, 'Multiply', up, value(made, 2.5)), node(made, 'Clamp')))
+    heavy = mix(made, rgb(made, .3, .29, .29), rgb(made, .06, .07, .09), wire(join(made, 'Multiply', join(made, 'Subtract', thick, value(made, .5)), value(made, 8.0)), node(made, 'Clamp')))
+    sky = mix(made, clear, heavy, cover)
+    towards = wire(way, node(made, 'DotProduct'), 'A')
+    wire(rgb(made, .91, -.4, .1), towards, 'B')
+    glow = node(made, 'Power', const_exponent=7.0)
+    wire(wire(towards, node(made, 'Clamp')), glow, 'Base')
+    output(join(made, 'Add', sky, join(made, 'Multiply', glow, rgb(made, .75, .42, .2))), prop.MP_EMISSIVE_COLOR)
+    output(value(made, 1.0), prop.MP_OPACITY)
+
+
 def water(made):
     """Dark, glossy, with two sets of ripples crossing."""
     prop = unreal.MaterialProperty
@@ -271,7 +322,9 @@ def castle_look(slot, colour=None, normal=None, surface=None, wind=False):
         if slot == 'Glow':
             made.set_editor_property('shading_model', unreal.MaterialShadingModel.MSM_UNLIT)
             glow = times(paint, (number(5.0, -700, -100), ''), -450, -300)
-            lib.connect_material_property(glow[0], glow[1], prop.MP_EMISSIVE_COLOR)
+            # The high windows of the great hall and the throne room show cold daylight, not lamplight.
+            high = window_height(made)
+            lib.connect_material_property(mix(made, glow, rgb(made, 1.6, 2.3, 3.4), high), '', prop.MP_EMISSIVE_COLOR)
             return
 
         flow = None
@@ -293,14 +346,14 @@ def castle_look(slot, colour=None, normal=None, surface=None, wind=False):
         packed = sample(surface, 600, kind.SAMPLERTYPE_MASKS)
         rough = packed, 'G'
         if slot == 'Slab':  # worn smooth, so torches shine off it
-            rough = join(made, 'Multiply', rough, value(made, .7)), ''
+            rough = join(made, 'Multiply', rough, value(made, .6)), ''
         if slot == 'Filth':  # standing water on the undercroft's floors
             wet = puddles(made)
             base = mix(made, base, join(made, 'Multiply', base, value(made, .45)), wet), ''
             rough = mix(made, rough, value(made, .04), wet), ''
             bumps = mix(made, bumps, rgb(made, 0, 0, 1), wet), ''
         if slot == 'Muck':
-            output(join(made, 'Multiply', base, value(made, .12)), prop.MP_EMISSIVE_COLOR)
+            output(join(made, 'Multiply', base, value(made, .35)), prop.MP_EMISSIVE_COLOR)
         lib.connect_material_property(base[0], base[1], prop.MP_BASE_COLOR)
         lib.connect_material_property(bumps[0], bumps[1], prop.MP_NORMAL)
         lib.connect_material_property(packed, 'R', prop.MP_AMBIENT_OCCLUSION)
@@ -333,7 +386,7 @@ def castle():
             wanted.append('M_' + slot + 'Wind')
         wanted += [slot + 'Colour', slot + 'Normal', slot + 'Surface', 'M_' + slot]
     for slot in ('Glow', 'Water'):
-        material('M_' + slot, castle_look(slot), 2 if slot == 'Water' else 1)
+        material('M_' + slot, castle_look(slot), 2)
         wanted.append('M_' + slot)
     for piece in [one for one in files if one.endswith('.fbx')]:
         bring(piece, fbx(False, True))
@@ -421,6 +474,7 @@ def effects():
         'M_Blood': sprite((.11, .003, .002), False, .95, 55.0, 5.0),
         'M_Puff': sprite((.16, .13, .1), False, .3, 0.0, 40.0),
         'M_Stain': stain,
+        'M_Clouds': clouds,
         'M_Outline': outline,
     }
     for name, build in looks.items():

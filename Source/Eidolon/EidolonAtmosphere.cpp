@@ -6,6 +6,7 @@
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Components/PostProcessComponent.h"
+#include "Components/StaticMeshComponent.h"
 #include "EidolonCastle.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
@@ -31,9 +32,9 @@ namespace
 	/** The grade for outdoors, indoors and underground. */
 	struct FGrade { float Exposure, Saturation, Contrast, Vignette, Bloom; FVector Gain; };
 	const FGrade Grades[3] = {
-		{0.f, 0.92f, 1.06f, 0.45f, 0.65f, FVector(1.f, 0.98f, 0.95f)},
-		{0.1f, 0.95f, 1.1f, 0.55f, 0.85f, FVector(1.05f, 0.98f, 0.91f)},
-		{0.2f, 0.86f, 1.1f, 0.6f, 0.9f, FVector(0.97f, 1.01f, 0.9f)}};
+		{-0.1f, 0.82f, 1.12f, 0.5f, 0.7f, FVector(0.97f, 0.98f, 1.02f)},
+		{0.05f, 0.9f, 1.14f, 0.6f, 0.95f, FVector(1.05f, 0.98f, 0.91f)},
+		{0.15f, 0.85f, 1.14f, 0.62f, 1.f, FVector(0.97f, 1.01f, 0.9f)}};
 }
 
 AEidolonAtmosphere::AEidolonAtmosphere()
@@ -45,6 +46,15 @@ AEidolonAtmosphere::AEidolonAtmosphere()
 	Film->SetupAttachment(RootComponent);
 	Film->bUnbound = true;
 
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> BallAt(TEXT("/Engine/BasicShapes/Sphere.Sphere"));
+	Clouds = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Clouds"));
+	Clouds->SetupAttachment(RootComponent);
+	Clouds->SetStaticMesh(BallAt.Object);
+	Clouds->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Clouds->SetCastShadow(false);
+	Clouds->bReceivesDecals = false;
+	Clouds->SetRelativeScale3D(FVector(2000.f)); // a kilometre to every side
+	Clouds->SetVisibility(false);
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> CardAt(TEXT("/Engine/BasicShapes/Plane.Plane"));
 	for (int32 i = 0; i < KindCount; ++i)
 	{
@@ -71,6 +81,7 @@ void AEidolonAtmosphere::BeginPlay()
 		for (int32 n = 0; n < Room[i]; ++n) Sprites[i]->AddInstance(FTransform(FQuat::Identity, FVector::ZeroVector, FVector::ZeroVector));
 	}
 	StainLook = FindLook(TEXT("M_Stain"));
+	if (UMaterialInterface* Sky = FindLook(TEXT("M_Clouds"))) Clouds->SetMaterial(0, Sky);
 
 	FPostProcessSettings& S = Film->Settings;
 	S.bOverride_AutoExposureMinBrightness = S.bOverride_AutoExposureMaxBrightness = S.bOverride_AutoExposureBias = true;
@@ -155,6 +166,10 @@ void AEidolonAtmosphere::Burn(const FVector& View, float Dt)
 			for (int32 i = Due(1.6f, Dt); i > 0; --i) Emit(KEmber, Wick, FVector(FMath::FRandRange(-25.f, 25.f), FMath::FRandRange(-25.f, 25.f), FMath::FRandRange(60.f, 130.f)), FMath::FRandRange(0.8f, 1.8f), FMath::FRandRange(2.f, 4.f), 0.f, 0.f, 60.f);
 			for (int32 i = Due(2.5f, Dt); i > 0; --i) Emit(KSmoke, Wick + FVector(0.f, 0.f, 35.f), FVector(FMath::FRandRange(-8.f, 8.f), FMath::FRandRange(-8.f, 8.f), FMath::FRandRange(35.f, 55.f)), 2.4f, 18.f, 28.f);
 		}
+		else if (AEidolonCastle::IsCandle(Light) && Far < FMath::Square(3000.f))
+		{
+			if (FMath::FRand() < Dt * 12.f) Emit(KFlame, At - FVector(0.f, 0.f, 30.f) + FMath::VRand(), FVector(0.f, 0.f, 8.f), 0.22f, 11.f);
+		}
 		else if (AEidolonCastle::IsChandelier(Light) && Far < FMath::Square(5000.f))
 		{
 			// Nine candles round the lower hoop and five round the upper, as Art/Tools/castle.py's source places them.
@@ -215,6 +230,9 @@ void AEidolonAtmosphere::Tick(float DeltaSeconds)
 	const FRotationMatrix Look(Eye->GetCameraRotation());
 	const FVector Ahead = Look.GetUnitAxis(EAxis::X), Right = Look.GetUnitAxis(EAxis::Y);
 	Grade(Player->GetActorLocation(), Dt);
+	Clouds->SetWorldLocation(View);
+	const UMaterialInterface* Sky = Clouds->GetMaterial(0);
+	Clouds->SetVisibility(Keep && Sky && Sky->GetName() == TEXT("M_Clouds"));
 	if (Keep)
 	{
 		Burn(View, Dt);

@@ -40,6 +40,7 @@ private:
 	void Leap();
 	void RestartFight();
 	void Travel();
+	void ToggleRays();
 	void Select();
 	void SelectNext();
 
