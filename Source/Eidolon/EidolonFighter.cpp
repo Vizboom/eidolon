@@ -587,10 +587,10 @@ void AEidolonBoss::BeginPlay()
 	Super::BeginPlay();
 	if (HeapName.IsEmpty()) return;
 	const FString Folder = FString(TEXT("/Game/Eidolon")) / HeapName;
-	UStaticMesh* Mesh = LoadObject<UStaticMesh>(nullptr, *(Folder / HeapName + TEXT(".") + HeapName));
-	if (!Mesh) return;
+	UStaticMesh* Lump = LoadObject<UStaticMesh>(nullptr, *(Folder / HeapName + TEXT(".") + HeapName));
+	if (!Lump) return;
 	Heap = NewObject<UStaticMeshComponent>(this);
-	Heap->SetStaticMesh(Mesh);
+	Heap->SetStaticMesh(Lump);
 	Heap->SetupAttachment(Body);
 	Heap->SetRelativeRotation(FRotator(0.f, -90.f, 0.f)); // it was modelled facing sideways, as Unreal sees it
 	Heap->SetCollisionEnabled(ECollisionEnabled::NoCollision);
