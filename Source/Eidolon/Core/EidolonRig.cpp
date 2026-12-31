@@ -80,8 +80,9 @@ namespace Eidolon
 		const float* V = P.Row.V;
 		// Between blows a two-handed fighter squares up behind his weapon.
 		const float Ward = P.Ready * P.Two;
-		const float Level = P.Level * (1.f - P.Carry);
-		const float Yaw = P.TorsoY + (0.12f - 0.06f * P.ArmSwing - P.TorsoY) * Ward;
+		const float Drawn = std::fabs(P.Draw), Level = P.Level * (1.f - P.Carry) * (1.f - Drawn);
+		// Nor does he coil further than lets both hands reach the shoulder he draws back over.
+		const float Squared = P.TorsoY + (0.12f - 0.06f * P.ArmSwing - P.TorsoY) * Ward, Yaw = Squared + (Bound(Squared, -0.35f, 0.4f) - Squared) * Drawn;
 		const Quat Rig = Rx(P.RigPitch) * Ry(V[13]) * Rz(P.RigRoll), Twist = Ry(Yaw) * Rx(P.TorsoX) * Rz(P.TorsoZ);
 		const Vec RigAt(P.HipX, -P.HipDrop - std::min(0.f, V[11]) * 0.6f, P.RigZ);
 		const auto Place = [&](int Bone, int Parent, const Quat& Turn) { Out.At[Bone] = Out.At[Parent] + Out.Turn[Parent] * (B[Bone] - B[Parent]); Out.Turn[Bone] = Turn; };
@@ -152,6 +153,12 @@ namespace Eidolon
 			const Vec At = Out.At[BArmR] + Chest * Vec(-0.02f, -0.17f - 0.012f * std::fabs(P.ArmSwing), 0.33f + 0.025f * P.ArmSwing);
 			Held = Held + (At - Held) * P.Carry;
 		}
+		if (Drawn > 0.f)
+		{
+			// Wound up: hands by the shoulder he draws back over.
+			const Vec At = P.Draw > 0.f ? Out.At[BArmL] + Chest * Vec(-0.03f, 0.2f, 0.13f) : Out.At[BArmR] + Chest * Vec(-0.02f, 0.27f, 0.05f);
+			Held = Held + (At - Held) * Drawn;
+		}
 		Held.Y += (RigAt.Y + 1.1f - Held.Y) * Level;
 
 		// Wrists are locked, so the leading forearm decides where the sword points.
@@ -160,7 +167,7 @@ namespace Eidolon
 		{
 			const Quat Lean = Between(Vec(0, 0, 1), Chest.Inverse() * Fore);
 			const Vec Up = Chest * (Lean * Vec(0, 1, 0)), Left = Chest * (Lean * Vec(1, 0, 0));
-			float Lag = P.Lag;
+			float Lag = P.Lag + ((P.Draw > 0.f ? 0.8f : 0.f) - P.Lag) * Drawn;
 			if (Level > 0.f)
 			{
 				// Of the ways the blade can lie at that angle to the arm, take the one that is flat to the ground.
@@ -218,7 +225,7 @@ namespace Eidolon
 			for (int Pass = 0; Pass < 14; ++Pass)
 			{
 				Held = Held + Clear(Held);
-				Held = Held + (Clear(Held + Haft * SecondHand) + Before(Held + Haft * SecondHand) * std::min(1.f, (13 - Pass) * 0.12f)) * P.Two; // reach has the last word
+				Held = Held + (Clear(Held + Haft * SecondHand) + Before(Held + Haft * SecondHand) * (1.f - Drawn) * std::min(1.f, (13 - Pass) * 0.12f)) * P.Two; // reach has the last word
 				Held = Held + Within(Held, 1);
 				Held = Held + Within(Held + Haft * SecondHand, 0) * P.Two;
 			}
@@ -246,7 +253,7 @@ namespace Eidolon
 				// Both elbows go to the side away from the blade, so that neither forearm has to twist.
 				const Vec Line = Unit(Goal[i] - Shoulder, Down);
 				const Vec Clean = Natural - Square(Haft, Line, Natural) * (Hold * (1.f - P.Carry) * 0.8f * (i ? 1.f - std::min(1.f, std::max(0.f, P.Lag)) * 1.8f : Bound(1.2f - 1.4f * Dot(Haft, Line), 0.f, 1.f)));
-				Vec Way = Unit(Clean + (Chest * (i ? Vec(-0.35f, -0.93f, -0.1f) : Vec(0.6f, -0.3f, -0.8f)) - Clean) * P.Carry, Natural);
+				Vec Way = Unit(Clean * (1.f - Drawn) + Chest * (i ? Vec(P.Draw > 0.f ? 0.f : -0.45f, -0.1f, 1.f) : Vec(P.Draw > 0.f ? 0.45f : 0.1f, -0.4f, 1.f)) * Drawn + (Chest * (i ? Vec(-0.35f, -0.93f, -0.1f) : Vec(0.6f, -0.3f, -0.8f)) - Clean) * P.Carry, Natural);
 				// The wrist depends on how the hand turns and the hand on the forearm, so settle them together.
 				Vec Fly = Unit(Goal[i] - Shoulder, Down), Elbow, Wrist;
 				Quat Turn;
@@ -287,7 +294,8 @@ namespace Eidolon
 				Out.Turn[Hand] = Turn;
 			}
 		};
-		Vec Fore = Unit(Wanted - Out.At[BArmR], Vec(0, 0, 1));
+		const Vec Toward = Unit(Wanted - Out.At[BArmR], Vec(0, 0, 1));
+		Vec Fore = Unit(Toward + (Chest * Vec(P.Draw > 0.f ? 0.3f : 0.f, 0.5f, -0.85f) - Toward) * Drawn, Toward);
 		for (int Round = 0; Round < 12; ++Round)
 		{
 			Settle(Fore);

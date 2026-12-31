@@ -60,6 +60,8 @@ namespace Eidolon
 		float Lead;
 		/** How far round the blade is gripped, so that its edge leads. */
 		float Roll;
+		/** The wind-up: 1 with the blade drawn back over his left shoulder, -1 over his right. */
+		float Draw;
 		/** 1 while a blow should travel flat at the height of the waist. */
 		float Level;
 	};
@@ -118,7 +120,7 @@ namespace Eidolon
 		/** A foot is planted, or U of the way through a step from where it left the floor. */
 		struct Tread { float X, Y, Z, Pitch, Yaw, FromX, FromY, FromZ, FromPitch, FromYaw, TanX, TanZ, ToX, ToZ, High, U, Time; bool bStep, bAimed; };
 		Tread Feet[2] = {};
-		float Cycle = 0, Cadence = 1, Duty = 0.6f, Drop = 0, Fast = 0, CarryK = 0, TwoK = 1, Lag = 0, LagFrom = 0, Cock = 1, CockFrom = 1, Roll = 0, RollFrom = 0, Shoulders = 0, Lead = 0, Give = 0, GiveV = 0;
+		float Cycle = 0, Cadence = 1, Duty = 0.6f, Drop = 0, Fast = 0, CarryK = 0, TwoK = 1, Lag = 0, LagFrom = 0, Cock = 1, CockFrom = 1, Roll = 0, RollFrom = 0, Shoulders = 0, Draw = 0, DrawFrom = 0, Lead = 0, Give = 0, GiveV = 0;
 		bool bAloft = false;
 		int WristSwing = 0;
 		bool bPlaced = false, bPacing = false, bCarry = false;
