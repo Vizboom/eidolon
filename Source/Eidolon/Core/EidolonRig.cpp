@@ -130,7 +130,7 @@ namespace Eidolon
 			// The collar bone follows a raised arm part of the way.
 			const Vec Rest = Chest * Vec(Side, 0, 0);
 			const Vec Way = Unit(Goal[i] - (Out.At[BChest] + Chest * (B[Collar + 1] - B[BChest])), Rest);
-			const Quat Shrug = Mix(Quat(), Between(Rest, Unit(Rest + Way * 0.35f + Chest * Vec(0, 0.12f, 0), Rest)), 0.8f);
+			const Quat Shrug = Mix(Quat(), Between(Rest, Unit(Rest + Way * (0.35f + 0.3f * P.Two) + Chest * Vec(0, 0.12f, 0), Rest)), 0.8f);
 			Place(Collar, BChest, Shrug * Chest);
 			Out.At[Collar + 1] = Out.At[Collar] + Out.Turn[Collar] * (B[Collar + 1] - B[Collar]);
 		}
@@ -138,7 +138,7 @@ namespace Eidolon
 		// Arms fold in the wind-up and whip out straight into the blow.
 		const float Stretch = 0.78f + std::max(0.22f * P.Reach, 0.18f * P.Ready);
 		Vec Held = Out.At[BArmR] + (Goal[1] - Out.At[BArmR]) * Stretch;
-		Held = Held + Rig * Vec(0.f, 0.f, 0.36f) * (P.Ready * P.Two); // between blows, keep the sword well out in front
+		Held = Held + Rig * Vec(0.06f, 0.02f, 0.5f) * (P.Ready * P.Two); // between blows, keep the sword well out in front
 		Held = Held + Chest * Vec(-0.05f * P.ArmSwing, -0.035f * std::fabs(P.ArmSwing), 0.02f * P.ArmSwing) * (P.Two * P.Ready); // and let it ride the stride
 		Vec Fist = Out.WeaponTurn * Vec(0, -1, 0); // a fist keeps its place round the handle, give or take what the forearm needs
 		if (P.Carry > 0.f)
@@ -165,10 +165,27 @@ namespace Eidolon
 			const float K = std::sqrt(L.X * L.X / (0.27f * 0.27f) + L.Z * L.Z / (0.23f * 0.23f));
 			return K >= 1.f ? Vec() : Chest * (Vec(L.X, 0, L.Z + 0.02f) * (1.f / std::max(K, 0.15f) - 1.f));
 		};
-		for (int Pass = 0; Pass < 8; ++Pass)
+		// The left arm has to come round the front of the body to reach the handle, so its hand may not go back past the belly.
+		const auto Before = [&](const Vec& Point)
+		{
+			const Vec L = Chest.Inverse() * (Point - Out.At[BChest]);
+			const float Low = Bound((0.2f - L.Y) / 0.15f, 0.f, 1.f) * Bound((0.3f - L.X) / 0.15f, 0.f, 1.f);
+			Vec Push(0, 0, std::max(0.f, 0.27f - L.Z) * Low);
+			// Nor may the arm lie across the chest on its way there.
+			const Vec S = Chest.Inverse() * (Out.At[BArmL] - Out.At[BChest]);
+			for (float K : {0.4f, 0.55f, 0.7f})
+			{
+				const Vec M = S + (L - S) * K;
+				if (M.Y > 0.12f) continue;
+				const float Side = Bound(M.X / 0.26f, -1.f, 1.f), Front = 0.18f * std::sqrt(1.f - Side * Side) * Bound((0.12f - M.Y) / 0.08f, 0.f, 1.f);
+				Push.Z = std::max(Push.Z, (Front - M.Z) / K);
+			}
+			return Chest * Push;
+		};
+		for (int Pass = 0; Pass < 14; ++Pass)
 		{
 			Held = Held + Clear(Held);
-			Held = Held + Clear(Held + Haft * SecondHand) * P.Two;
+			Held = Held + (Clear(Held + Haft * SecondHand) + Before(Held + Haft * SecondHand) * std::min(1.f, (13 - Pass) * 0.12f)) * P.Two; // reach has the last word
 			Held = Held + Within(Held, 1);
 			Held = Held + Within(Held + Haft * SecondHand, 0) * P.Two;
 		}
@@ -176,47 +193,63 @@ namespace Eidolon
 		{
 			// The free left arm: thrown out for balance, or pumping with the stride.
 			const float K = P.ArmSwing, Big = 0.75f + 0.25f * P.Jog;
-			const Vec Pump = Out.At[BArmL] + Chest * Vec(0.03f - 0.05f * (1.f - K) * Big, -0.36f - 0.13f * (1.f - P.Jog) + (0.13f * std::max(0.f, -K) - 0.02f * std::max(0.f, K)) * Big, 0.13f - 0.05f * (1.f - P.Jog) - 0.27f * K * Big);
+			const Vec Pump = Out.At[BArmL] + Chest * Vec(0.03f - 0.05f * (1.f - K) * Big + 0.09f * std::max(0.f, K), -0.36f - 0.13f * (1.f - P.Jog) + (0.13f * std::max(0.f, -K) - 0.02f * std::max(0.f, K)) * Big, 0.13f - 0.05f * (1.f - P.Jog) - 0.27f * K * Big);
 			const Vec Hang = Out.At[BArmL] + Vec(0.05f, -0.625f, 0.01f) + Chest * Vec(0, 0, 0.03f);
 			const Vec Thrown = Out.At[BArmL] + (Goal[0] - Out.At[BArmL]) * 0.85f, Free = Thrown + (Pump + (Hang - Pump) * P.Rest - Thrown) * P.Carry;
 			Goal[0] = Free + (Held + Haft * SecondHand - Free) * P.Two;
 			Goal[0] = Goal[0] + Clear(Goal[0]) * (1.f - P.Two);
 		}
 
-		for (int i = 0; i < 2; ++i)
+		// Angled wrists shorten an arm. If either hand falls short of the handle, bring the handle to it and settle again.
+		for (int Try = 0; Try < 4; ++Try)
 		{
-			const int Upper = i ? BArmR : BArmL, Fore = Upper + 1, Hand = Upper + 2;
-			const float Side = i ? -1.f : 1.f, UL = Length(B[Fore] - B[Upper]), FL = Length(B[Hand] - B[Fore]);
-			const Vec Shoulder = Out.At[Upper], Down(0, -1, 0);
-			const float Hold = i ? 1.f : P.Two;
-			const Vec Natural = Chest * ElbowWay(Unit(Chest.Inverse() * (Goal[i] - Shoulder), Down), Side);
-			const Vec Way = Unit(Natural + (Chest * (i ? Vec(-0.35f, -0.93f, -0.1f) : Vec(0.3f, -0.3f, -0.9f)) - Natural) * P.Carry, Natural);
-			// The wrist depends on how the hand turns and the hand on the forearm, so settle them together.
-			Vec Fly = Unit(Goal[i] - Shoulder, Down), Elbow, Wrist;
-			Quat Turn;
-			for (int Pass = 0; Pass < 5; ++Pass)
+			for (int i = 0; i < 2; ++i)
 			{
-				if (Hold < 1.f) Turn = Align(Bind.Along[i], Bind.Haft[i], Fly, Chest * Vec(-Side * 0.25f * P.Carry, 0.3f + 0.6f * P.Carry, 1));
-				if (Hold > 0.f)
+				const int Upper = i ? BArmR : BArmL, Fore = Upper + 1, Hand = Upper + 2;
+				const float Side = i ? -1.f : 1.f, UL = Length(B[Fore] - B[Upper]), FL = Length(B[Hand] - B[Fore]);
+				const Vec Shoulder = Out.At[Upper], Down(0, -1, 0);
+				const float Hold = i ? 1.f : P.Two;
+				const Vec Natural = Chest * ElbowWay(Unit(Chest.Inverse() * (Goal[i] - Shoulder), Down), Side);
+				Vec Way = Unit(Natural + (Chest * (i ? Vec(-0.35f, -0.93f, -0.1f) : Vec(0.6f, -0.3f, -0.8f)) - Natural) * P.Carry, Natural);
+				// The wrist depends on how the hand turns and the hand on the forearm, so settle them together.
+				Vec Fly = Unit(Goal[i] - Shoulder, Down), Elbow, Wrist;
+				Quat Turn;
+				for (int Pass = 0; Pass < 7; ++Pass)
 				{
-					Quat Grasp = Align(Bind.Haft[i], Bind.Along[i], Haft, Fist + (Fly - Haft * Dot(Fly, Haft)) * 1.2f);
-					// The handle lies slantwise across the palm, which keeps the wrist nearly straight.
-					const Vec Points = Grasp * Bind.Along[i];
-					const float Off = std::acos(Bound(Dot(Points, Fly), -1.f, 1.f));
-					Grasp = Mix(Quat(), Between(Points, Fly), std::min(0.6f, 0.6f / std::max(0.01f, Off))) * Grasp;
-					Turn = Hold < 1.f ? Mix(Turn, Grasp, Hold) : Grasp;
+					if (Hold < 1.f) Turn = Align(Bind.Along[i], Bind.Haft[i], Fly, Chest * Vec(-Side * 0.25f * P.Carry, 0.3f + 0.6f * P.Carry, 1));
+					if (Hold > 0.f)
+					{
+						Quat Grasp = Align(Bind.Haft[i], Bind.Along[i], Haft, Fist + (Fly - Haft * Dot(Fly, Haft)) * 1.2f);
+						// The handle lies slantwise across the palm, which keeps the wrist nearly straight.
+						const Vec Points = Grasp * Bind.Along[i];
+						const float Off = std::acos(Bound(Dot(Points, Fly), -1.f, 1.f));
+						Grasp = Mix(Quat(), Between(Points, Fly), std::min(0.6f, 0.6f / std::max(0.01f, Off))) * Grasp;
+						Turn = Hold < 1.f ? Mix(Turn, Grasp, Hold) : Grasp;
+					}
+					Wrist = Goal[i] - Turn * Bind.Grip[i];
+					Elbow = Bend(Shoulder, Wrist, UL, FL, Way);
+					// Lift the elbow away from the ribs until the whole arm misses the body.
+					Vec Push;
+					for (const Vec& Point : {Shoulder + (Elbow - Shoulder) * 0.75f, Elbow, Elbow + (Wrist - Elbow) * 0.35f, Elbow + (Wrist - Elbow) * 0.7f})
+					{
+						const Vec L = Chest.Inverse() * (Point - Out.At[BChest]);
+						const float K = std::sqrt(L.X * L.X / (0.28f * 0.28f) + L.Z * L.Z / (0.235f * 0.235f));
+						if (K < 1.f && L.Y < 0.1f) Push = Push + Chest * (Vec(L.X + Side * 0.08f, 0.03f, L.Z + 0.06f) * ((1.f - K) * 14.f));
+					}
+					Way = Unit(Way + Push, Way);
+					Fly = Unit(Fly + Unit(Wrist - Elbow, Down), Down);
 				}
-				Wrist = Goal[i] - Turn * Bind.Grip[i];
-				Elbow = Bend(Shoulder, Wrist, UL, FL, Way);
-				Fly = Unit(Fly + Unit(Wrist - Elbow, Down), Down);
+				const Vec BindWay = ElbowWay(Unit(B[Hand] - B[Upper], Down), Side), Down1 = Unit(Elbow - Shoulder, Down), Down2 = Unit(Wrist - Elbow, Down);
+				Out.Turn[Upper] = Align(Unit(B[Fore] - B[Upper], Down), BindWay, Down1, Way);
+				Out.At[Fore] = Elbow;
+				const Quat Plain = Align(Unit(B[Hand] - B[Fore], Down), BindWay, Down2, Way), Full = Align(Unit(B[Hand] - B[Fore], Down), Bind.Haft[i], Down2, Turn * Bind.Haft[i]);
+				Out.Turn[Fore] = Mix(Plain, Full, 0.5f); // the forearm takes half the twist of the wrist
+				Out.At[Hand] = Wrist;
+				Out.Turn[Hand] = Turn;
 			}
-			const Vec BindWay = ElbowWay(Unit(B[Hand] - B[Upper], Down), Side), Down1 = Unit(Elbow - Shoulder, Down), Down2 = Unit(Wrist - Elbow, Down);
-			Out.Turn[Upper] = Align(Unit(B[Fore] - B[Upper], Down), BindWay, Down1, Way);
-			Out.At[Fore] = Elbow;
-			const Quat Plain = Align(Unit(B[Hand] - B[Fore], Down), BindWay, Down2, Way), Full = Align(Unit(B[Hand] - B[Fore], Down), Bind.Haft[i], Down2, Turn * Bind.Haft[i]);
-			Out.Turn[Fore] = Mix(Plain, Full, 0.5f); // the forearm takes half the twist of the wrist
-			Out.At[Hand] = Wrist;
-			Out.Turn[Hand] = Turn;
+			const Vec Short = (Goal[0] - Out.At[BHandL] - Out.Turn[BHandL] * Bind.Grip[0] + Goal[1] - Out.At[BHandR] - Out.Turn[BHandR] * Bind.Grip[1]) * P.Two;
+			if (Length(Short) < 0.004f) break;
+			for (Vec& G : Goal) G = G - Short;
 		}
 		Out.WeaponAt = Out.At[BHandR] + Out.Turn[BHandR] * Bind.Grip[1];
 	}

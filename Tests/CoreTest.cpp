@@ -98,7 +98,7 @@ static void Footing()
 
 static void Body()
 {
-	const float Dt = 1.f / 120; float Slip = 0, Sunk = 0, Jump = 0, Inside = 0; std::string SlipAt, SunkAt, JumpAt, InsideAt;
+	const float Dt = 1.f / 120; float Slip = 0, Sunk = 0, Jump = 0, Inside = 0, Through = 0; std::string ThroughAt, SlipAt, SunkAt, JumpAt, InsideAt;
 	for (const char* Name : {"", "slash", "backhand", "chop", "thrust", "rise", "cleave", "recleave", "overhead", "sweep", "kick", "whirl"})
 		for (float Speed : {0.f, 3.f, 7.f, -4.f})
 		{
@@ -117,13 +117,15 @@ static void Body()
 				if (bBoth) Worst(Length(Left - Haft * Dot(Left, Haft)), Slip, SlipAt);
 				Worst(std::max(-R.At[BToeL].Y, -R.At[BToeR].Y), Sunk, SunkAt);
 				for (int H : {BHandL, BHandR}) { const Vec L = R.Turn[BChest].Inverse() * (R.At[H] + R.Turn[H] * WarriorRig.Grip[H == BHandR] - R.At[BChest]); if (L.Y < 0.05f) Worst(1.f - std::sqrt(L.X * L.X / 0.0576f + L.Z * L.Z / 0.04f), Inside, InsideAt); }
+				if (bBoth) for (float K : {0.f, 0.25f, 0.5f, 0.75f, 1.f}) { const Vec L = R.Turn[BChest].Inverse() * (R.At[BForearmL] + (R.At[BHandL] - R.At[BForearmL]) * K - R.At[BChest]); if (L.Y < 0.05f) Worst(1.f - std::sqrt(L.X * L.X / 0.0484f + L.Z * L.Z / 0.0324f), Through, ThroughAt); }
 				const bool bLetGo = A.LastMove() == "kick" || A.LastMove() == "whirl";
 				if (!bFirst && !bLetGo) for (int B = 0; B < BoneCount; ++B) Worst(Length(R.At[B] - Prev.At[B]) - Length(R.WeaponAt - Prev.WeaponAt), Jump, JumpAt);
 				Prev = R; bFirst = false;
 			}
 		}
 	std::printf("body: hand slips %.1f cm (%s), feet sink %.1f cm (%s), fists inside body %.2f (%s), a limb outruns the weapon by %.1f cm (%s)\n", static_cast<double>(Slip * 100), SlipAt.c_str(), static_cast<double>(Sunk * 100), SunkAt.c_str(), static_cast<double>(Inside), InsideAt.c_str(), static_cast<double>(Jump * 100), JumpAt.c_str());
-	Expect(Slip < 0.03f, "both hands stay on the handle"); Expect(Sunk < 0.03f, "feet stay above the floor"); Expect(Jump < 0.09f, "no limb jumps"); Expect(Inside < 0.25f, "fists stay outside the body");
+	std::printf("lower arm inside body %.2f (%s)\n", static_cast<double>(Through), ThroughAt.c_str());
+	Expect(Through < 0.1f, "the lower arm stays out of the body"); Expect(Slip < 0.03f, "both hands stay on the handle"); Expect(Sunk < 0.03f, "feet stay above the floor"); Expect(Jump < 0.09f, "no limb jumps"); Expect(Inside < 0.25f, "fists stay outside the body");
 }
 
 static void Abilities()
