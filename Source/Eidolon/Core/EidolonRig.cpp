@@ -93,20 +93,20 @@ namespace Eidolon
 		const float Ward = P.Ready * P.Two;
 		const float Drawn = std::fabs(P.Draw), Level = P.Level * (1.f - P.Carry) * (1.f - Drawn);
 		// Nor does he coil further than lets both hands reach the shoulder he draws back over.
-		const float Squared = P.TorsoY + (0.12f - 0.06f * P.ArmSwing - P.TorsoY) * Ward, Yaw = Squared + (Bound(Squared, -0.35f, 0.4f) - Squared) * Drawn;
+		const float Squared = P.TorsoY + (0.12f - 0.06f * P.ArmSwing - P.TorsoY) * Ward, Aside = P.bArcher ? -0.3f - 0.85f * P.Aim : 0.f, Yaw = Squared + (Bound(Squared, -0.35f, 0.4f) - Squared) * Drawn + Aside; // an archer stands side-on
 		const Quat Rig = Rx(P.RigPitch) * Ry(V[13]) * Rz(P.RigRoll), Twist = Ry(Yaw) * Rx(P.TorsoX) * Rz(P.TorsoZ);
 		const Vec RigAt(P.HipX, -P.HipDrop - std::min(0.f, V[11]) * 0.6f, P.RigZ);
 		const auto Place = [&](int Bone, int Parent, const Quat& Turn) { Out.At[Bone] = Out.At[Parent] + Out.Turn[Parent] * (B[Bone] - B[Parent]); Out.Turn[Bone] = Turn; };
 
 		// Hips and spine. The twist is shared out from the hips to the chest.
-		const Quat HipTurn = Ry(Yaw * 0.35f + P.HipYaw - P.ArmSwing * (0.08f + 0.1f * P.Jog)) * Rx(P.TorsoX * 0.25f) * Rz(P.TorsoZ * 0.3f + P.HipRoll);
+		const Quat HipTurn = Ry(Yaw * (P.bArcher ? 0.6f : 0.35f) + P.HipYaw - P.ArmSwing * (0.08f + 0.1f * P.Jog)) * Rx(P.TorsoX * 0.25f) * Rz(P.TorsoZ * 0.3f + P.HipRoll);
 		Out.At[BHips] = RigAt + Rig * (B[BHips] - Vec(0, P.TorsoDrop, 0));
 		Out.Turn[BHips] = Rig * HipTurn;
 		Place(BSpine1, BHips, Rig * Mix(HipTurn, Twist, 0.33f));
 		Place(BSpine2, BSpine1, Rig * Mix(HipTurn, Twist, 0.67f));
 		const Quat Chest = Rig * Twist;
 		Place(BChest, BSpine2, Chest);
-		const Quat Look = Rx(P.HeadX) * Ry(P.HeadY - (Yaw - P.TorsoY) * 0.8f);
+		const Quat Look = Rx(P.HeadX) * Ry(P.HeadY - (Yaw - Aside - P.TorsoY) * 0.8f - Aside * (0.85f + 0.1f * P.Aim));
 		Place(BNeck, BChest, Chest * Mix(Quat(), Look, 0.4f));
 		Place(BHead, BNeck, Chest * Look);
 
@@ -138,11 +138,33 @@ namespace Eidolon
 		const auto Reach = [&](int i) { const int U = i ? BArmR : BArmL; return Length(B[U + 1] - B[U]) + Length(B[U + 2] - B[U + 1]) + Length(Bind.Grip[i]) * 1.f; };
 		const Quat ArmTurn[2] = {Ry(V[8]) * Rx(V[7]) * Rz(V[9]), Ry(V[4]) * Rx(V[3]) * Rz(V[5])};
 		Vec Goal[2];
+		// An archer's bow and string: the middle of the grip, the way the arrow points, the way the top limb points, and where the string is held.
+		Vec Aim, Limb;
+		const auto Bow = [&](const Vec& Shoulder)
+		{
+			const float K = P.Aim, W = P.ArmSwing * (1.f - K);
+			// At rest it hangs low across her, arrow on the string and pointing at the ground. To shoot it comes up level with her eye.
+			Aim = Unit(Vec(0.15f, -0.6f, 0.78f) * (1.f - K) + Vec(0, 0.02f, 1) * K, Vec(0, 0, 1));
+			Limb = Square(Vec(-0.75f, 0.9f, 0.f) * (1.f - K) + Vec(-0.1f, 1, 0) * K, Aim, Vec(0, 1, 0));
+			const Vec Off = Limb * 0.052f + Cross(Limb, Aim) * 0.019f; // the arrow lies over her hand, against the left side of the bow
+			const Vec Jaw = Rig.Inverse() * (Out.At[BHead] - RigAt) + Vec(-0.05f, 0.012f, 0.105f), S = Rig.Inverse() * (Shoulder - RigAt);
+			// The bow arm goes out straight along the line of the arrow.
+			const Vec From = Jaw - Off - S; const float Long = Reach(0) * 0.95f, B1 = Dot(From, Aim), Far = -B1 + std::sqrt(std::max(0.f, B1 * B1 - Dot(From, From) + Long * Long));
+			const Vec Low = Rig.Inverse() * (Out.At[BHips] - RigAt) + Vec(0.14f, 0.06f + 0.012f * std::fabs(W) + 0.1f * P.Loft, 0.38f + 0.03f * W);
+			const Vec High = Jaw + Aim * Far - Off;
+			const Vec At = Low + (High - Low) * K + Vec(0, 0, 0.08f) * (4.f * K * (1.f - K));
+			const Vec Slack = At + Limb * 0.052f - Aim * 0.146f, Full = High + Off - Aim * Far;
+			const Vec Tug = Slack + (Full - Slack) * P.Pull;
+			Aim = Rig * Unit(At + Off - Tug, Aim); Limb = Rig * Limb;
+			Limb = Square(Limb, Aim, Limb);
+			Goal[0] = RigAt + Rig * At; Goal[1] = RigAt + Rig * Tug;
+		};
 		for (int i = 0; i < 2; ++i)
 		{
 			const float Side = i ? -1.f : 1.f;
 			const int Collar = i ? BShoulderR : BShoulderL;
 			Goal[i] = Waist + Chest * (Vec(Side * StandInShoulder, StandInShoulderY - StandInHip, 0) + ArmTurn[i] * Vec(0, -0.64f, 0.05f));
+			if (P.bArcher) Bow(i ? Out.At[BArmL] : Out.At[BChest] + Chest * (B[BArmL] - B[BChest]));
 			// The collar bone follows a raised arm part of the way.
 			const Vec Rest = Chest * Vec(Side, 0, 0);
 			const Vec Way = Unit(Goal[i] - (Out.At[BChest] + Chest * (B[Collar + 1] - B[BChest])), Rest);
@@ -245,6 +267,7 @@ namespace Eidolon
 		const Vec Wanted = Held, Flung = Out.At[BArmL] + (Goal[0] - Out.At[BArmL]) * 0.85f;
 		const auto Settle = [&](const Vec& Fore)
 		{
+			if (P.bArcher) { Haft = Limb; Palm = Vec(); return; } // both fists close round something upright: the bow, and the string
 			Point(Fore);
 			Held = Wanted;
 			for (int Pass = 0; Pass < 14; ++Pass)
@@ -281,7 +304,7 @@ namespace Eidolon
 				const int Upper = i ? BArmR : BArmL, Fore = Upper + 1, Hand = Upper + 2;
 				const float Side = i ? -1.f : 1.f, UL = Length(B[Fore] - B[Upper]), FL = Length(B[Hand] - B[Fore]);
 				const Vec Shoulder = Out.At[Upper], Down(0, -1, 0);
-				const float Hold = i ? 1.f : P.Two;
+				const float Hold = i || P.bArcher ? 1.f : P.Two;
 				const Vec Natural = Chest * ElbowWay(Unit(Chest.Inverse() * (Goal[i] - Shoulder), Down), Side);
 				// Both elbows go to the side away from the blade, so that neither forearm has to twist.
 				const Vec Line = Unit(Goal[i] - Shoulder, Down);
@@ -289,6 +312,7 @@ namespace Eidolon
 				Vec Way = Unit(Clean * (1.f - Drawn) + Chest * (i ? Vec(P.Draw > 0.f ? 0.f : -0.45f, -0.1f, 1.f) : Vec(P.Draw > 0.f ? 0.45f : 0.1f, -0.4f, 1.f)) * Drawn + (Chest * (i ? Vec(-0.35f, -0.93f, -0.1f) : Vec(0.2f, -0.5f, -0.85f)) - Clean) * P.Carry, Natural);
 				if (!i && Ward > 0.f) Way = Unit(Way + (Chest * Vec(0.35f, -0.9f, -0.5f) - Way) * (Ward * (1.f - Drawn)), Way); // on guard the left elbow hangs by his ribs, under the handle
 				if (P.One > 0.f) Way = Unit(Way + (Chest * (i ? Stance(Vec(-0.35f, -0.1f, -1), Vec(-0.6f, -0.8f, -0.3f)) : Stance(Vec(0.12f, -0.4f, -1), Vec(0.35f, -0.9f, -0.1f)) + Vec(1.f, 0.4f, 0) * std::max(0.f, P.Shove) + Vec(0.2f, 0, -0.6f) * P.Open) - Way) * (i ? Solo : 1.f), Way);
+				if (P.bArcher) Way = Unit(i ? Chest * Vec(-0.55f, -0.75f, -0.45f) * (1.f - P.Aim) + Rig * Vec(-0.45f, -0.12f, -1.f) * P.Aim : Chest * Vec(0.55f, -0.7f, -0.45f) * (1.f - P.Aim) + Rig * Vec(1.f, -0.45f, 0.f) * P.Aim, Natural);
 				// The wrist depends on how the hand turns and the hand on the forearm, so settle them together.
 				Vec Fly = Unit(Goal[i] - Shoulder, Down), Elbow, Wrist;
 				Quat Turn;
@@ -334,6 +358,7 @@ namespace Eidolon
 				Out.Turn[Hand] = Turn;
 			}
 		};
+		if (P.bArcher) Bow(Out.At[BArmL]);
 		const Vec Toward = Unit(Wanted - Out.At[BArmR], Vec(0, 0, 1));
 		Vec Fore = Unit(Toward + (Chest * Vec(P.Draw > 0.f ? 0.3f : 0.f, 0.5f, -0.85f) - Toward) * Drawn, Toward);
 		for (int Round = 0; Round < 12; ++Round)
@@ -355,5 +380,11 @@ namespace Eidolon
 		Out.ShieldAt = Out.At[BHandL] + Out.Turn[BHandL] * Bind.Grip[0];
 		const Vec Top = Out.Turn[BHandL] * Bind.Haft[0];
 		Out.ShieldTurn = Align(Vec(0, 1, 0), Vec(0, 0, 1), Top, Cross(Top, Unit(Out.At[BHandL] - Out.At[BForearmL], Vec(0, 0, 1)))) * Ry(-0.2f); // it lies along the forearm, just clear of it
+		if (P.bArcher)
+		{
+			const Vec Way = Unit(Out.ShieldAt + Limb * 0.052f + Cross(Limb, Aim) * 0.019f - Out.WeaponAt, Aim);
+			Out.ShieldTurn = Align(Vec(0, 0, 1), Vec(0, 1, 0), Aim, Limb);
+			Out.WeaponTurn = Align(Vec(0, 0, 1), Vec(0, 1, 0), Way, Limb);
+		}
 	}
 }

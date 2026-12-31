@@ -278,6 +278,35 @@ static void Gait()
 			}
 }
 
+/** An archer's hands stay on her bow and string, she draws to the jaw, and nothing jumps on the way. */
+static void Archery()
+{
+	for (float Speed : {0.f, 1.6f, 7.f})
+	{
+		Animator A; A.bFootwork = A.bArcher = A.bBlunt = true; A.Style = EStyle::One;
+		Motion M; M.Speed = M.Forward = Speed;
+		RigPose R, Prev; float Off = 0, Fast = 0, Slack = 0, Full = 0, Bend = 0;
+		for (int i = 0; i < 1800; ++i)
+		{
+			M.Guard = i > 600 && i < 1200 ? 1.f : 0.f;
+			const BodyPose& P = A.Step(1.f / 120, M); SolveRig(RangerRig, P, R);
+			const Vec Arrow = R.WeaponTurn * Vec(0, 0, 1), Limb = R.ShieldTurn * Vec(0, 1, 0);
+			const float Draw = Length(R.ShieldAt - R.WeaponAt);
+			if (i > 300)
+			{
+				Off = std::max(Off, Length(R.ShieldAt + Limb * 0.052f - R.WeaponAt - Arrow * Dot(R.ShieldAt + Limb * 0.052f - R.WeaponAt, Arrow)));
+				for (int B : {BHandL, BHandR, BForearmL, BForearmR, BHead}) Fast = std::max(Fast, Length((R.At[B] - R.At[BChest]) - (Prev.At[B] - Prev.At[BChest])) * 120);
+				Bend = std::max(Bend, std::fabs(Dot(Arrow, Limb)));
+			}
+			if (i == 600) Slack = Draw;
+			if (i == 1190) Full = Draw;
+			Prev = R;
+		}
+		std::printf("archery at %.0f: string %.0f cm from the bow, drawn to %.0f, arrow %.1f cm off its rest, arms up to %.1f m/s\n", static_cast<double>(Speed), static_cast<double>(Slack * 100), static_cast<double>(Full * 100), static_cast<double>(Off * 100), static_cast<double>(Fast));
+		Expect(Slack > 0.12f && Slack < 0.2f && Full > 0.5f && Full < 0.7f, "the bow draws from slack to the jaw"); Expect(Off < 0.03f, "the arrow stays on her hand"); Expect(Fast < 3.5f, "nothing jumps as she draws"); Expect(Bend < 0.25f, "the bow stands across the arrow");
+	}
+}
+
 /** A jump: he gathers, stretches, tucks, reaches for the floor and takes the weight, with nothing snapping and no foot through the floor. */
 static void Jumping()
 {
@@ -559,7 +588,7 @@ static void Tank()
 
 int main()
 {
-	Parity(); Swings(); Body(); Edges(); Wrists(); Footing(); Gait(); Jumping(); Bearing(); LeftArm(); Abilities(); Sounds(); Tank();
+	Parity(); Swings(); Body(); Edges(); Wrists(); Footing(); Gait(); Archery(); Jumping(); Bearing(); LeftArm(); Abilities(); Sounds(); Tank();
 	{ // damage lands at contact, not when the arm starts moving
 		Battle B; B.Reset(0, 0, 0); B.AddWarden(2, 0, 3.14f); float Swing = -1, Hit = -1; B.OnEvent = [&](const Event& E) { if (E.Source == 0 && E.Type == EEvent::Swing && Swing < 0) Swing = B.Time; if (E.Source == 0 && E.Type == EEvent::Hit && Hit < 0) Hit = B.Time; };
 		B.Units[0].Target = 1; B.Units[0].bAuto = true; for (int i = 0; i < 200; ++i) B.Step(0.01f); Expect(Swing >= 0 && std::fabs(Hit - Swing - ContactTime(EStyle::Two)) < 0.02f, "damage lands on contact");

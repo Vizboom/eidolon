@@ -108,9 +108,14 @@ public:
 	/** Before BeginPlay: which model to wear and what it holds. */
 	void Become(const FString& Who, const FString& Right, const FString& Left);
 	const FString& GetWho() const { return ModelName; }
+	virtual void Tick(float DeltaSeconds) override;
 
 protected:
 	virtual void BeginPlay() override;
+
+private:
+	/** The ranger practises her aim: seconds until she next raises or lowers her bow. */
+	float Practice = 4.f;
 };
 
 /** The Undercroft warden: big, slow and holding a cleaver. */

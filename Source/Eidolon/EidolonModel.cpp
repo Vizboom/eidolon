@@ -90,6 +90,18 @@ UEidolonModel* UEidolonModel::Dress(AActor* Wearer, USceneComponent* Body, UScen
 		Model->ShieldHand->SetupAttachment(Body);
 		Model->ShieldHand->RegisterComponent();
 		Hold(Wearer, Model->ShieldHand, Folder, Shield);
+		if (UStaticMesh* String = Shield == TEXT("Longbow") ? FindAsset<UStaticMesh>(Folder, TEXT("BowString")) : nullptr)
+		{
+			for (UStaticMeshComponent** Half : {&Model->StringUp, &Model->StringDown})
+			{
+				*Half = NewObject<UStaticMeshComponent>(Wearer);
+				(*Half)->SetStaticMesh(String);
+				(*Half)->SetupAttachment(Body);
+				(*Half)->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+				if (UMaterialInterface* Look = FindAsset<UMaterialInterface>(Folder, TEXT("M_Leather"))) (*Half)->SetMaterial(0, Look);
+				(*Half)->RegisterComponent();
+			}
+		}
 	}
 	return Model;
 }
@@ -149,4 +161,19 @@ void UEidolonModel::Pose(const Eidolon::BodyPose& Now)
 	};
 	Bring(WeaponHand, Rig.WeaponAt, Rig.WeaponTurn);
 	Bring(ShieldHand, Rig.ShieldAt, Rig.ShieldTurn);
+	DrawString();
+}
+
+void UEidolonModel::DrawString()
+{
+	if (!StringUp || !StringDown || !WeaponHand || !ShieldHand) return;
+	const FTransform Bow = ShieldHand->GetComponentTransform();
+	const FVector Fingers = WeaponHand->GetComponentTransform().GetLocation();
+	for (UStaticMeshComponent* Half : {StringUp, StringDown})
+	{
+		// The ends of the bow are 76.8 cm above and below her hand and 14.3 cm behind it, as Art/Tools/hero.py made it.
+		const FVector Way = Bow.TransformPosition(FVector(-14.3f, 0.f, Half == StringUp ? 76.8f : -76.8f)) - Fingers;
+		Half->SetWorldLocationAndRotation(Fingers, FRotationMatrix::MakeFromZ(Way).ToQuat());
+		Half->SetWorldScale3D(FVector(1.f, 1.f, Way.Size() / 100.f)); // it is a metre long
+	}
 }

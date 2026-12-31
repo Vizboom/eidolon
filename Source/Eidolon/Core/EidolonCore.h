@@ -61,6 +61,9 @@ namespace Eidolon
 		float Shove, Hail;
 		/** The arms in a jump: thrown up at 1, swung down and back at -1. */
 		float Loft;
+		/** An archer, with a bow in the left hand and the string in the right. Aim lifts the bow from low across the body, 0, to level with the eye, 1, then Pull draws the string from slack to the jaw. */
+		bool bArcher;
+		float Aim, Pull;
 		/** 1 with the shield swung aside, to let the weapon across in front of him. */
 		float Open;
 		/** 1 standing about with nothing to fight. */
@@ -87,6 +90,8 @@ namespace Eidolon
 		bool bFootwork = false;
 		/** Holds something with no point to it, so never thrusts. */
 		bool bBlunt = false;
+		/** Carries a bow. Coming on guard is taking aim. Use with style One. */
+		bool bArcher = false;
 		Rng Random;
 
 		/** Start a blow. Leave Name empty to let the last one flow into the next. bQuick is for abilities that land at once. */
@@ -140,7 +145,7 @@ namespace Eidolon
 		int Ahead = 0;
 		bool bSprang = false; // jumped, rather than stepping off an edge
 		bool bAloft = false;
-		float Shove = 0, Hail = 0, Open = 0;
+		float Shove = 0, Hail = 0, Open = 0, Sight = 0;
 		int WristSwing = 0;
 		bool bPlaced = false, bPacing = false, bCarry = false;
 	};

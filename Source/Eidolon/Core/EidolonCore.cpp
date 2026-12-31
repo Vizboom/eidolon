@@ -160,6 +160,12 @@ namespace Eidolon
 		Amt = Lerp(Amt, std::min(1.f, Mv.Speed / 3.f), std::min(1.f, Dt * 12.f));
 		Run = Lerp(Run, Clamp(Mv.Speed / 7.f, 0, 1.2f), std::min(1.f, Dt * 9.f));
 		GuardK = Lerp(GuardK, Mv.Guard, std::min(1.f, Dt * 6.f));
+		if (bArcher)
+		{
+			// A bow takes about a second and a half to raise and draw, and a little less to ease down.
+			Sight = Clamp(Sight + (Mv.Guard > 0.5f ? Dt / 1.5f : -Dt / 1.2f), 0, 1);
+			const float K = std::min(1.f, Sight / 0.55f); GuardK = K * K * (3.f - 2.f * K);
+		}
 		if (!Mv.bAlive) { Move = nullptr; bHold = false; }
 		const float S = std::sin(Walk), A = Amt, Stride = 0.3f + 0.6f * Run, Br = std::sin(T * 1.8f) * 0.02f, G = GuardK * (1.f - A * 0.7f), Idle = 1.f - A;
 		if (!bFootwork && A > 0.3f && (S > 0) != (Was > 0)) bFoot = true;
@@ -329,6 +335,12 @@ namespace Eidolon
 		const float Lunge = bLunge ? Move->Key[1].V[10] : V[10], Hips = V[10] * (1.f - Amt * 0.75f) * 0.8f;
 		const float Stern = Style == EStyle::One ? 1.f : 0.f; // the paladin holds himself like a man on parade: upright, feet together, nothing idle
 		float HomeX[2] = {0.14f - 0.03f * Stern + 0.05f * G, -0.14f + 0.03f * Stern - (0.09f - 0.04f * Stern) * G}, HomeZ[2] = {0.11f - 0.01f * Stern + (0.24f - 0.08f * Stern) * G + std::max(0.f, Lunge) * 0.85f, 0.09f + 0.01f * Stern - (0.33f - 0.12f * Stern) * G + std::max(0.f, Lunge - 0.25f) * 0.7f}, HomeYaw[2] = {0.16f + 0.06f * Stern * (1.f - G), -0.2f - 0.45f * G};
+		if (bArcher)
+		{
+			// She stands side-on, left foot towards the mark: a little at rest, and squarely across it to shoot.
+			HomeX[0] = 0.12f - 0.05f * G; HomeX[1] = -0.12f + 0.05f * G; HomeZ[0] = 0.15f + 0.08f * G; HomeZ[1] = 0.03f - 0.23f * G;
+			HomeYaw[0] = 0.1f - 0.5f * G; HomeYaw[1] = -0.55f - 0.75f * G;
+		}
 		if (Spin != 0.f) for (int i = 0; i < 2; ++i)
 		{
 			const float X = HomeX[i], Z = HomeZ[i], C = std::cos(Spin), N = std::sin(Spin);
@@ -468,11 +480,11 @@ namespace Eidolon
 		Crouch = Lerp(Crouch, bAir ? 0.f : Mv.Crouch, std::min(1.f, Dt * 26.f));
 		GiveV += (-Give * 260.f - GiveV * 21.f) * Dt;
 		Give = Clamp(Give + GiveV * Dt, -0.03f, 0.16f);
-		float Need = Lerp(0.045f, 0.018f + 0.037f * std::min(1.f, Fast), std::min(1.f, Amt * 2.f)) - 0.012f * Stern * (1.f - Amt) + (0.1f - 0.055f * Stern) * G * (1.f - 0.75f * Amt) + Give + Bob * Lerp(-0.012f, 0.02f, std::min(1.f, Fast)) + std::sin(T * 1.8f) * 0.004f;
+		float Need = Lerp(0.045f, 0.018f + 0.037f * std::min(1.f, Fast), std::min(1.f, Amt * 2.f)) - 0.012f * Stern * (1.f - Amt) + (bArcher ? -0.02f : 0.1f - 0.055f * Stern) * G * (1.f - 0.75f * Amt) + Give + Bob * Lerp(-0.012f, 0.02f, std::min(1.f, Fast)) + std::sin(T * 1.8f) * 0.004f;
 		// At rest his weight settles on one leg, then the other, and he looks about him. On guard he stays light on both feet.
 		Out.Rest = Lerp(Out.Rest, (1.f - Amt) * (1.f - G) * (Move ? 0.f : 1.f), std::min(1.f, Dt * 7.f));
 		const float Lean = std::tanh(2.5f * std::sin(T * 0.42f)) * (1.f - 0.85f * Stern), About = std::sin(T * (0.37f - 0.1f * Stern)) * (1.f - 0.25f * Stern);
-		Need += G * (1.f - Amt) * 0.02f * (1.f - 0.7f * Stern) * std::sin(T * 3.1f) + Out.Rest * 0.012f;
+		Need += bArcher ? 0.f : G * (1.f - Amt) * 0.02f * (1.f - 0.7f * Stern) * std::sin(T * 3.1f) + Out.Rest * 0.012f;
 		Out.HipX = -0.01f + std::cos(Walk) * -0.025f * Amt - Lean * 0.045f * Out.Rest + std::sin(T * 1.55f) * 0.012f * (1.f - 0.7f * Stern) * G * (1.f - Amt);
 		Out.HeadY += Out.Rest * 0.5f * About * About * About;
 		Out.HeadX += Out.Rest * 0.05f * std::sin(T * 0.29f);
@@ -503,6 +515,7 @@ namespace Eidolon
 		TwoK = Clamp(TwoK + (bTwoHands ? Dt / (Move ? 0.25f : 0.4f) : -Dt / 0.22f), 0, 1);
 		Out.Two = Style == EStyle::Two ? Smooth(TwoK) : 0.f;
 		Out.One = Style == EStyle::One ? 1.f : 0.f; Out.Wary = G;
+		Out.bArcher = bArcher; Out.Aim = G; Out.Pull = Smooth((Sight - 0.4f) / 0.6f);
 		Out.ArmSwing = S * std::min(1.f, Amt * 1.6f); Out.Jog = Fast * Amt;
 		const float Aloft = Move || Out.Ready < 0.5f ? 0.f : 1.f; // a blow has first call on his body
 		Stoop = Lerp(Stoop, bAir ? Lerp(-0.1f * Push + 0.2f * Tuck + 0.12f * Reach, 0.06f, Leap) : (0.3f * Crouch + 0.34f * Taken) * Soft, std::min(1.f, Dt * 16.f));

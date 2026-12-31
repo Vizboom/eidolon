@@ -54,6 +54,7 @@ namespace Eidolon
 		/** Middle of the right hand's grip. The weapon points along its own z, with its edge along y. */
 		Vec WeaponAt;
 		Quat WeaponTurn;
+		/** An archer's right hand holds the string, with the arrow's nock at WeaponAt, and her bow is where a shield would be. */
 		/** Middle of the left hand's grip, for a shield. It faces along its own z, with its top along y. */
 		Vec ShieldAt;
 		Quat ShieldTurn;

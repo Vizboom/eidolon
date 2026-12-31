@@ -29,7 +29,7 @@ It finds the copy of the project you played last in your Documents folder, fetch
 
 ## Eidolon's own characters
 
-The six heroes are Eidolon's own models, in `Art/Warrior`, `Art/Paladin`, `Art/Priest`, `Art/Mage`, `Art/Druid` and `Art/Ranger`. The last four stand just inside the garden gates, where the game begins, and do not fight yet (`AEidolonCompanion`). The updater brings them into Unreal under `Content/Eidolon` the first time, and again whenever the files change. If that fails, the game still runs with plain shapes, and the reason is in `Saved/EidolonImport.txt` and `Documents\eidolon-import-log.txt`.
+The six heroes are Eidolon's own models, in `Art/Warrior`, `Art/Paladin`, `Art/Priest`, `Art/Mage`, `Art/Druid` and `Art/Ranger`. The last four stand just inside the garden gates, where the game begins, and do not fight yet (`AEidolonCompanion`). The ranger practises her draw while she waits. The updater brings them into Unreal under `Content/Eidolon` the first time, and again whenever the files change. If that fails, the game still runs with plain shapes, and the reason is in `Saved/EidolonImport.txt` and `Documents\eidolon-import-log.txt`.
 
 The paladin carries a war hammer and a wooden shield. He follows you, joins in once a fight starts, and holds the enemy's attention: his blows count five times over, and he taunts anything that goes for someone else. He turns the enemy away from you, steps out of its wide attacks, and bashes with his shield when a heavy blow is coming, which cuts the damage he takes by 40% for five seconds. His health is at the top left. How he decides is in `Battle::Escort` in `Core/EidolonCore.cpp`.
 
@@ -78,6 +78,8 @@ Damage lands when the weapon does. A key pressed up to 0.4 s early is remembered
 | `Source/Eidolon/EidolonEffects.*` | Weapon trails, sparks, shockwaves and sound; sounds are made in `Core/EidolonSound.*` |
 | `Source/Eidolon/EidolonCastle.*` | The gardens, the castle and the undercroft: puts the pieces, plants and lights in place |
 | `Art/Castle`, `Art/Tools/castle.mjs`, `Art/Tools/castle.py` | The castle's pieces and surfaces, and the tools that make them from the browser game's layout |
+| `Art/Designs` | Design pictures for the enemies and the castle that are still to be modelled; the game does not read them |
+| `Art/Tools/painted.py` | Turns paintings of stone, slate, wood, cloth and grass into the castle's repeating surfaces, in the same style as the heroes |
 | `Source/Eidolon/EidolonHall.*`, `EidolonHUD.*` | The plain room used if the castle has not been imported, and the on-screen bars |
 | `Tests/run.sh` | Tests the core without Unreal: motion against a recording of the browser game, then 1,000 whole fights, alone and with the paladin |
 | `Tools/export.mjs` | Copies the numbers again after a change to the browser game: `node Tools/export.mjs` |

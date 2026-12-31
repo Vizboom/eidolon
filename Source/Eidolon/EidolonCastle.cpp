@@ -36,22 +36,22 @@ AEidolonCastle::AEidolonCastle()
 	PrimaryActorTick.bCanEverTick = true;
 	RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
 
-	// A low, warm sun over the gardens.
+	// A low sun through thin cloud at the end of the day.
 	UDirectionalLightComponent* Sun = CreateDefaultSubobject<UDirectionalLightComponent>(TEXT("Sun"));
 	Sun->SetupAttachment(RootComponent);
 	Sun->SetMobility(EComponentMobility::Movable);
 	Sun->SetRelativeRotation(FVector(34.f, 52.f, -50.f).Rotation());
-	Sun->SetIntensity(4.2f);
-	Sun->SetLightColor(FLinearColor(1.f, 0.84f, 0.66f));
+	Sun->SetIntensity(3.2f);
+	Sun->SetLightColor(FLinearColor(1.f, 0.86f, 0.72f));
 	Sun->bAtmosphereSunLight = true;
 	Sun->DynamicShadowDistanceMovableLight = 15000.f;
 	USkyAtmosphereComponent* Sky = CreateDefaultSubobject<USkyAtmosphereComponent>(TEXT("Sky"));
 	Sky->SetupAttachment(RootComponent);
 	UExponentialHeightFogComponent* Haze = CreateDefaultSubobject<UExponentialHeightFogComponent>(TEXT("Haze"));
 	Haze->SetupAttachment(RootComponent);
-	Haze->FogDensity = 0.004f;
+	Haze->FogDensity = 0.009f;
 	Haze->FogHeightFalloff = 0.05f;
-	Haze->FogInscatteringColor = FLinearColor(0.35f, 0.3f, 0.26f);
+	Haze->FogInscatteringColor = FLinearColor(0.25f, 0.27f, 0.31f);
 	static ConstructorHelpers::FObjectFinder<UTextureCube> Daylight(TEXT("/Engine/MapTemplates/Sky/DaylightAmbientCubemap.DaylightAmbientCubemap"));
 	Ambient = CreateDefaultSubobject<USkyLightComponent>(TEXT("Ambient"));
 	Ambient->SetupAttachment(RootComponent);

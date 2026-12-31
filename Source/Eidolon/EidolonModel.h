@@ -6,6 +6,7 @@
 #include "EidolonModel.generated.h"
 
 class AActor;
+class UStaticMeshComponent;
 
 /** One of Eidolon's own characters, posed bone by bone from the combat animator. */
 UCLASS()
@@ -21,10 +22,14 @@ public:
 
 private:
 	bool Measure();
+	/** Stretch the two halves of a bow's string from her fingers to the ends of the bow. */
+	void DrawString();
 	FVector ToModel(const Eidolon::Vec& V) const { return (Left * V.X + Up * V.Y + Ahead * V.Z) * Unit; }
 
 	UPROPERTY() USceneComponent* WeaponHand = nullptr;
 	UPROPERTY() USceneComponent* ShieldHand = nullptr;
+	UPROPERTY() UStaticMeshComponent* StringUp = nullptr;
+	UPROPERTY() UStaticMeshComponent* StringDown = nullptr;
 	const Eidolon::RigBind* Bones = &Eidolon::WarriorRig;
 	/** The game's axes and metre as they came out of the import. */
 	FVector Left = FVector::ZeroVector, Up = FVector::ZeroVector, Ahead = FVector::ZeroVector, Origin = FVector::ZeroVector;

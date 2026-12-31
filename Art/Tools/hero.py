@@ -262,12 +262,12 @@ def druid_staff():  # a gnarled branch whose top divides into roots
 
 
 def arrow():
-    """Points along -Y; held a little behind its middle."""
-    bm = bmesh.new(); rod(bm, [(y, 0, 0, .0042) for y in np.linspace(-.30, .46, 12)], 2, 8)
-    skin(bm, [ring(bm, y, [(w, 0), (0, h), (-w, 0), (0, -h)]) for y, w, h in ((.45, .0045, .0045), (.462, .014, .0032), (.53, .0006, .0006))], 0)
+    """Points along -Y; the origin is its nock, where the string goes."""
+    bm = bmesh.new(); rod(bm, [(y, 0, 0, .0042) for y in np.linspace(-.008, .74, 12)], 2, 8)
+    skin(bm, [ring(bm, y, [(w, 0), (0, h), (-w, 0), (0, -h)]) for y, w, h in ((.73, .0045, .0045), (.742, .014, .0032), (.81, .0006, .0006))], 0)
     for k in range(3):  # feathers
         a = k * math.tau / 3; c, s = math.cos(a), math.sin(a)
-        prof = [(-.285, .004), (-.292, .020), (-.262, .021), (-.20, .004)]; faces = [[bm.verts.new((r_ * c - e * s, -y, r_ * s + e * c)) for y, r_ in prof] for e in (-.0007, .0007)]
+        prof = [(.045, .004), (.038, .020), (.068, .021), (.13, .004)]; faces = [[bm.verts.new((r_ * c - e * s, -y, r_ * s + e * c)) for y, r_ in prof] for e in (-.0007, .0007)]
         bm.faces.new(faces[0]).material_index = 1; bm.faces.new(faces[1][::-1]).material_index = 1
         for i in range(4): bm.faces.new((faces[0][i], faces[1][i], faces[1][(i + 1) % 4], faces[0][(i + 1) % 4])).material_index = 1
     return finish(bm, 'WoodArrow', [iron(), leather(), wood()])
@@ -279,11 +279,15 @@ def bow():
     rod(bm, [(curve(z), 0, z, .0145 - .0085 * (abs(z) / half) ** 1.3) for z in np.linspace(-half, half, 65)], 1, 10)
     rod(bm, [(curve(z), 0, z, .0163 + .0009 * (i % 2)) for i, z in enumerate(np.linspace(-.075, .075, 19))], 0)
     for s in (-1, 1): rod(bm, [(curve(z), 0, z, .0085) for z in np.linspace(s * .755, s * .775, 5)], 0, 8)
-    rod(bm, [(curve(.765) - .006, 0, z, .0013) for z in np.linspace(-.768, .768, 5)], 0, 6)
     return finish(bm, 'Longbow', [leather(), wood()])
 
 
-KIT = {'Warrior': [sword], 'Paladin': [hammer, shield], 'Priest': [priest_staff], 'Mage': [mage_staff], 'Druid': [druid_staff], 'Ranger': [arrow, bow]}[NAME]
+def string():
+    """Half of a bow's string, one metre long up Z from the hand. The game stretches one to each end of the bow."""
+    bm = bmesh.new(); rod(bm, [(0, 0, z, .0013) for z in np.linspace(0, 1, 3)], 0, 6); return finish(bm, 'BowString', [leather()])
+
+
+KIT = {'Warrior': [sword], 'Paladin': [hammer, shield], 'Priest': [priest_staff], 'Mage': [mage_staff], 'Druid': [druid_staff], 'Ranger': [arrow, bow, string]}[NAME]
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.ops.import_scene.gltf(filepath=SRC)

@@ -161,6 +161,12 @@ TEXTURES = [
 def make(i): f, a, k = TEXTURES[i]; f(*a, **k)
 
 
+def painted(i):
+    """Whether painted.py makes this one from a painting instead."""
+    from painted import PAINTED
+    f, a, _ = TEXTURES[i]; return (a[0] if a else 'Muck') in PAINTED
+
+
 # ------------------------------------------------------------ geometry
 def to_unreal(p): return np.stack([-p[..., 2], p[..., 0], p[..., 1]], -1) * 100
 
@@ -271,6 +277,6 @@ def table(d, e, bounds, grown):
 if __name__ == '__main__':
     os.makedirs(OUT, exist_ok=True)
     with ProcessPoolExecutor(3) as pool:
-        jobs = [] if '--meshes' in sys.argv else [pool.submit(make, i) for i in range(len(TEXTURES))]
+        jobs = [] if '--meshes' in sys.argv else [pool.submit(make, i) for i in range(len(TEXTURES)) if not painted(i)]
         if '--textures' not in sys.argv: build()
         for j in jobs: j.result()

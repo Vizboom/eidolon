@@ -135,10 +135,11 @@ void AEidolonFighter::ResetBody(const FVector& Where, float Yaw)
 {
 	const float Size = Anim.Scale;
 	const Eidolon::EStyle Style = Anim.Style;
-	const bool bBlunt = Anim.bBlunt;
+	const bool bBlunt = Anim.bBlunt, bArcher = Anim.bArcher;
 	Anim = Eidolon::Animator();
 	Anim.bFootwork = Model != nullptr;
 	Anim.bBlunt = bBlunt;
+	Anim.bArcher = bArcher;
 	Anim.Style = Style; Anim.Scale = Size; Anim.Random.State = static_cast<unsigned>(FMath::Rand()) + 1u;
 	DashLeft = YawSpeed = Fall = 0.f;
 	JumpAfter = JumpIn = 0.f;
@@ -292,7 +293,18 @@ void AEidolonCompanion::Become(const FString& Who, const FString& Right, const F
 	ModelName = Who;
 	WeaponName = Right;
 	ShieldName = Left;
+	Anim.bArcher = Left == TEXT("Longbow");
 	Anim.Random.State = static_cast<unsigned>(FMath::Rand()) + 1u; // so that they do not breathe in step
+}
+
+void AEidolonCompanion::Tick(float DeltaSeconds)
+{
+	if (Anim.bArcher && (Practice -= DeltaSeconds) <= 0.f)
+	{
+		bAlert = !bAlert;
+		Practice = bAlert ? 5.f : 7.f;
+	}
+	Super::Tick(DeltaSeconds);
 }
 
 void AEidolonCompanion::BeginPlay()
