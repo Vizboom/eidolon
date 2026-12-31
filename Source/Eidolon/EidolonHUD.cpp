@@ -24,6 +24,21 @@ void AEidolonHUD::Bar(float X, float Y, float W, float H, float Fill, const FLin
 	Centred(Label, X + W / 2.f, Y + H / 2.f, FLinearColor::White);
 }
 
+void AEidolonHUD::Wound(float Strength)
+{
+	const int32 Bands = 16;
+	const float W = Canvas->ClipX, H = Canvas->ClipY, Thick = H * 0.011f;
+	for (int32 i = 0; i < Bands; ++i)
+	{
+		const FLinearColor Red(0.45f, 0.f, 0.f, Strength * 0.6f * FMath::Square(1.f - float(i) / Bands));
+		const float In = i * Thick;
+		DrawRect(Red, In, In, W - 2.f * In, Thick);
+		DrawRect(Red, In, H - In - Thick, W - 2.f * In, Thick);
+		DrawRect(Red, In, In + Thick, Thick, H - 2.f * (In + Thick));
+		DrawRect(Red, W - In - Thick, In + Thick, Thick, H - 2.f * (In + Thick));
+	}
+}
+
 void AEidolonHUD::DrawHUD()
 {
 	Super::DrawHUD();
@@ -31,6 +46,14 @@ void AEidolonHUD::DrawHUD()
 	if (!Game || !Canvas || Game->Battle.Units.size() < 3 || !Game->BodyOf(Game->FriendIndex())) return;
 	const Eidolon::Fighter &Me = Game->Battle.Units[0], &Friend = Game->Battle.Units[Game->FriendIndex()];
 	const float W = Canvas->ClipX, H = Canvas->ClipY, Mid = W / 2.f;
+
+	// A pulse for each blow taken, and a steady throb when near death.
+	const float Health = Me.Health / Me.Stats.Health;
+	if (Health < LastHealth - 0.005f) Hurt = FMath::Min(1.f, Hurt + (LastHealth - Health) * 5.f);
+	LastHealth = Health;
+	Hurt = FMath::Max(0.f, Hurt - GetWorld()->GetDeltaSeconds() * 1.8f);
+	const float Low = Me.bAlive && Health < 0.35f ? (0.35f - Health) / 0.35f * (0.75f + 0.25f * FMath::Sin(GetWorld()->GetTimeSeconds() * 5.f)) + 0.15f : 0.f;
+	if (FMath::Max(Hurt, Low) > 0.01f) Wound(FMath::Min(1.f, FMath::Max(Hurt, Low)));
 
 	Bar(Mid - 200.f, H - 150.f, 400.f, 18.f, Me.Health / Me.Stats.Health, FLinearColor(0.1f, 0.5f, 0.12f), FString::Printf(TEXT("%d / %d"), FMath::RoundToInt(Me.Health), FMath::RoundToInt(Me.Stats.Health)));
 	Bar(Mid - 200.f, H - 126.f, 400.f, 14.f, Me.Rage / 100.f, FLinearColor(0.6f, 0.06f, 0.05f), FString::Printf(TEXT("%d rage"), FMath::RoundToInt(Me.Rage)));

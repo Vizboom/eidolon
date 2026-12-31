@@ -38,6 +38,10 @@ public:
 	bool IsWearingArt() const { return Art != nullptr; }
 	/** Shove the body along Way, in centimetres a second. */
 	void Push(const FVector& Way, float Speed);
+	/** Light up for an instant on being hit. */
+	void Flash(const FLinearColor& Colour) { FlashColour = Colour; FlashLeft = 1.f; }
+	/** Whether to draw a line round him. */
+	void SetOutlined(bool bOn);
 	/** Where the weapon was built, for effects. */
 	USceneComponent* GetHand() const { return Hand; }
 
@@ -83,6 +87,9 @@ private:
 	void ApplyPose(const Eidolon::BodyPose& Pose);
 	bool HoldsWithBothHands() const;
 	TArray<FLinearColor> Colours;
+	FLinearColor FlashColour = FLinearColor::Black;
+	float FlashLeft = 0.f;
+	bool bOutlined = false;
 	float Hip = 94.f, YawSpeed = 0.f, Fall = 0.f, DashLeft = 0.f;
 	/** Seconds until he starts to gather for a jump, and until he leaves the ground. */
 	float JumpAfter = 0.f, JumpIn = 0.f;

@@ -41,6 +41,12 @@ With nothing targeted the warrior is relaxed, with the sword on his shoulder and
 
 It needs no animation clips. `EidolonRig` bends the knees and elbows and keeps both hands on the sword, following the same combat animator as everything else. His wrists are locked while he swings: the sword keeps a fixed angle to his top arm, which leads the cut while the lower hand follows. The angle for each blow is in `Animator::LockWrists`. Every swing starts drawn back over a shoulder. `Art/Tools/hero.py` made the files from the original models: it closes the hands into fists, makes the weapons and shield, and writes the `.inl` file in `Core` that fits the skeleton to each character.
 
+## Graphics
+
+The picture is graded differently outdoors, indoors and underground, with bloom, a vignette and stronger ambient occlusion. Haze catches the light round torches and in beams from the windows, and the three nearest torches cast shadows. Torches and chandeliers have moving flames, there are dust, mist, drips, falling leaves and a breeze in the planting, and the undercroft has puddles. A hit lights up whoever takes it, throws blood and can stain the floor, the screen edge reddens when you are hurt, and your target has a red outline.
+
+The mood of each place is the `Grades` table in `EidolonAtmosphere.cpp`. The materials are made by `Content/Python/eidolon_import.py`.
+
 ## Character packs
 
 Every fighter now has a model of its own. If one has not been imported, that fighter wears one of Epic's free character packs when it is in the project, and plain shapes when it is not. You do not need any. The packs may be used in an Unreal game but not handed out as files, so this repository does not include them.
@@ -80,6 +86,7 @@ Damage lands when the weapon does. A key pressed up to 0.4 s early is remembered
 | `Source/Eidolon/EidolonHero.*` | The player's hero, camera and controls |
 | `Source/Eidolon/EidolonGameMode.*` | Runs the battle and turns its events into swings, flinches and numbers |
 | `Source/Eidolon/EidolonEffects.*` | Weapon trails, sparks, shockwaves and sound; sounds are made in `Core/EidolonSound.*` |
+| `Source/Eidolon/EidolonAtmosphere.*` | Colour grade, flames, smoke, dust, mist, blood and the target outline |
 | `Source/Eidolon/EidolonCastle.*` | The gardens, the castle and the undercroft: puts the pieces, plants and lights in place |
 | `Art/Castle`, `Art/Tools/castle.mjs`, `Art/Tools/castle.py` | The castle's pieces and surfaces, and the tools that make them from the browser game's layout |
 | `Art/Designs` | Design pictures for the enemies and the castle that are still to be modelled; the game does not read them |

@@ -4,6 +4,7 @@
 #include "Engine/SkeletalMesh.h"
 #include "Engine/StaticMesh.h"
 #include "GameFramework/Actor.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "Misc/PackageName.h"
 
@@ -86,7 +87,8 @@ UEidolonModel* UEidolonModel::Dress(AActor* Wearer, USceneComponent* Body, UScen
 	Model->SetRelativeScale3D(FVector(100.f / Model->Unit));
 	Model->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	Model->SetBoundsScale(2.f);
-	if (UMaterialInterface* Skin = FindAsset<UMaterialInterface>(Folder, TEXT("M_") + Name)) Model->SetMaterial(0, Skin);
+	Model->bReceivesDecals = false; // or blood on the floor would paint his boots
+	if (UMaterialInterface* Look = FindAsset<UMaterialInterface>(Folder, TEXT("M_") + Name)) Model->Skin = Model->CreateDynamicMaterialInstance(0, Look);
 	Model->RegisterComponent();
 
 	Hold(Wearer, Hand, Folder, Weapon);
@@ -110,6 +112,11 @@ UEidolonModel* UEidolonModel::Dress(AActor* Wearer, USceneComponent* Body, UScen
 		}
 	}
 	return Model;
+}
+
+void UEidolonModel::Glow(const FLinearColor& Colour)
+{
+	if (Skin) Skin->SetVectorParameterValue(TEXT("Flash"), Colour);
 }
 
 bool UEidolonModel::Measure()

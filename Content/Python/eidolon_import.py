@@ -57,14 +57,64 @@ def fbx(skeletal, painted=False):
     return ui
 
 
-def material(name, build):
-    """Made once. Delete the material in the Content Browser to have it made again."""
-    if unreal.EditorAssetLibrary.does_asset_exist(INTO + '/' + name):
-        return
-    made = unreal.AssetToolsHelpers.get_asset_tools().create_asset(name, INTO, unreal.Material, unreal.MaterialFactoryNew())
+def material(name, build, version=1):
+    """Made once, and again only when its version here goes up. Delete it in the Content Browser to have it made again."""
+    path = INTO + '/' + name
+    if unreal.EditorAssetLibrary.does_asset_exist(path):
+        made = unreal.load_asset(path)
+        if int(unreal.EditorAssetLibrary.get_metadata_tag(made, 'EidolonVersion') or 1) >= version:
+            return
+        unreal.MaterialEditingLibrary.delete_all_material_expressions(made)
+    else:
+        made = unreal.AssetToolsHelpers.get_asset_tools().create_asset(name, INTO, unreal.Material, unreal.MaterialFactoryNew())
     build(made)
+    unreal.EditorAssetLibrary.set_metadata_tag(made, 'EidolonVersion', str(version))
     unreal.MaterialEditingLibrary.recompile_material(made)
     unreal.EditorAssetLibrary.save_loaded_asset(made)
+
+
+def node(made, kind, **values):
+    one = unreal.MaterialEditingLibrary.create_material_expression(made, getattr(unreal, 'MaterialExpression' + kind), -600, 0)
+    for key, value in values.items():
+        one.set_editor_property(key, value)
+    return one
+
+
+def wire(a, b, into='', out=''):
+    connect = unreal.MaterialEditingLibrary.connect_material_expressions
+    if not (connect(a, out, b, into) or (into == 'UVs' and connect(a, out, b, 'Coordinates'))):
+        raise RuntimeError('Could not wire %s into %s of %s' % (a.get_name(), into or 'the input', b.get_name()))
+    return b
+
+
+def join(made, kind, a, b):
+    """Multiply, Add or Subtract of two nodes, each given as a node or (node, output)."""
+    one = node(made, kind)
+    for what, into in ((a, 'A'), (b, 'B')):
+        source, out = what if isinstance(what, tuple) else (what, '')
+        wire(source, one, into, out)
+    return one
+
+
+def mix(made, a, b, alpha):
+    one = node(made, 'LinearInterpolate')
+    for what, into in ((a, 'A'), (b, 'B'), (alpha, 'Alpha')):
+        source, out = what if isinstance(what, tuple) else (what, '')
+        wire(source, one, into, out)
+    return one
+
+
+def value(made, number):
+    return node(made, 'Constant', r=float(number))
+
+
+def rgb(made, r, g, b):
+    return node(made, 'Constant3Vector', constant=unreal.LinearColor(r, g, b, 1.0))
+
+
+def output(source, where, out=''):
+    if not unreal.MaterialEditingLibrary.connect_material_property(source, out, where):
+        raise RuntimeError('Could not connect %s to %s' % (source.get_name(), where))
 
 
 def skin(colour, normal, surface):
@@ -83,6 +133,9 @@ def skin(colour, normal, surface):
         packed = sample(surface, 0, kind.SAMPLERTYPE_MASKS)
         lib.connect_material_property(packed, 'G', prop.MP_ROUGHNESS)
         lib.connect_material_property(packed, 'B', prop.MP_METALLIC)
+        # Black until the game lights it for an instant on a hit.
+        flash = node(made, 'VectorParameter', parameter_name='Flash', default_value=unreal.LinearColor(0.0, 0.0, 0.0, 0.0))
+        output(flash, prop.MP_EMISSIVE_COLOR)
     return build
 
 
@@ -127,9 +180,9 @@ def dress(name, carried):
     unreal.EditorAssetLibrary.save_loaded_asset(skeleton, False)
     for thing in carried:
         bring(thing + '.fbx', fbx(False))
-    material('M_' + name, skin(*looks))
+    material('M_' + name, skin(*looks), 2)
     for thing in painted:
-        material('M_' + thing, skin(*pictures(thing)))
+        material('M_' + thing, skin(*pictures(thing)), 2)
     material('M_Iron', plain((.23, .235, .245), 1.0, .48))
     material('M_Leather', plain((.055, .033, .021), 0.0, .8))
     material('M_Wood', plain((.16, .085, .042), 0.0, .7))
@@ -142,21 +195,61 @@ def dress(name, carried):
         raise RuntimeError('These were imported but not saved: ' + ', '.join(lost))
 
 
-def castle_look(slot, colour=None, normal=None, surface=None):
+def across_floor(made, size):
+    """Where a point is across the floor, repeating every size centimetres."""
+    flat = wire(node(made, 'WorldPosition'), node(made, 'ComponentMask', r=True, g=True, b=False, a=False))
+    return join(made, 'Multiply', flat, value(made, 1.0 / size))
+
+
+def puddles(made):
+    """1 where water lies: patches of noise, on level ground only."""
+    noise = node(made, 'TextureSample', texture=unreal.load_asset(INTO + '/RockColour'), sampler_type=unreal.MaterialSamplerType.SAMPLERTYPE_COLOR)
+    wire(across_floor(made, 900.0), noise, 'UVs')
+    patches = wire(join(made, 'Multiply', join(made, 'Subtract', (noise, 'R'), value(made, .52)), value(made, 14.0)), node(made, 'Clamp'))
+    up = wire(node(made, 'VertexNormalWS'), node(made, 'ComponentMask', r=False, g=False, b=True, a=False))
+    level = wire(join(made, 'Multiply', join(made, 'Subtract', up, value(made, .8)), value(made, 6.0)), node(made, 'Clamp'))
+    return join(made, 'Multiply', patches, level)
+
+
+def water(made):
+    """Dark, glossy, with two sets of ripples crossing."""
+    prop = unreal.MaterialProperty
+    ripples = []
+    for tiling, speed_x, speed_y in ((3.0, .012, .02), (5.0, -.018, .007)):
+        where = node(made, 'TextureCoordinate', u_tiling=tiling, v_tiling=tiling)
+        flow = wire(where, node(made, 'Panner', speed_x=speed_x, speed_y=speed_y), 'Coordinate')
+        ripple = node(made, 'TextureSample', texture=unreal.load_asset(INTO + '/RockNormal'), sampler_type=unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL)
+        wire(flow, ripple, 'UVs')
+        ripples.append((ripple, 'RGB'))
+    output(mix(made, rgb(made, 0, 0, 1), join(made, 'Add', *ripples), value(made, .18)), prop.MP_NORMAL)
+    output(rgb(made, .012, .045, .05), prop.MP_BASE_COLOR)
+    output(value(made, .04), prop.MP_ROUGHNESS)
+
+
+def sway(made):
+    """A breeze: leaves and flowers rock a few centimetres, neighbours nearly together."""
+    where = node(made, 'WorldPosition')
+    along = join(made, 'Add', wire(where, node(made, 'ComponentMask', r=True, g=False, b=False, a=False)), wire(where, node(made, 'ComponentMask', r=False, g=True, b=False, a=False)))
+    phase = join(made, 'Add', join(made, 'Multiply', along, value(made, 1.0 / 700.0)), join(made, 'Multiply', node(made, 'Time'), value(made, .28)))
+    wave = wire(phase, node(made, 'Sine'))
+    output(join(made, 'Multiply', wave, rgb(made, 6.0, 3.5, 0.8)), unreal.MaterialProperty.MP_WORLD_POSITION_OFFSET)
+
+
+def castle_look(slot, colour=None, normal=None, surface=None, wind=False):
     """Stone, wood and cloth tinted by the colour painted on the mesh. Its root was stored, so it is squared here."""
     lib, prop, kind = unreal.MaterialEditingLibrary, unreal.MaterialProperty, unreal.MaterialSamplerType
 
     def build(made):
-        def node(what, x, y):
+        def place(what, x, y):
             return lib.create_material_expression(made, what, x, y)
 
         def number(value, x, y):
-            one = node(unreal.MaterialExpressionConstant, x, y)
+            one = place(unreal.MaterialExpressionConstant, x, y)
             one.set_editor_property('r', value)
             return one
 
         def times(a, b, x, y):
-            one = node(unreal.MaterialExpressionMultiply, x, y)
+            one = place(unreal.MaterialExpressionMultiply, x, y)
             lib.connect_material_expressions(a[0], a[1], one, 'A')
             lib.connect_material_expressions(b[0], b[1], one, 'B')
             return one, ''
@@ -167,13 +260,13 @@ def castle_look(slot, colour=None, normal=None, surface=None):
             made.set_editor_property('used_with_instanced_static_meshes', True)
         if slot in ('Timber', 'Stuff'):
             made.set_editor_property('used_with_instanced_static_meshes', True)
+        if wind:
+            made.set_editor_property('used_with_instanced_static_meshes', True)
+            sway(made)
         if slot == 'Water':
-            tint = node(unreal.MaterialExpressionConstant3Vector, -400, -200)
-            tint.set_editor_property('constant', unreal.LinearColor(.02, .06, .07, 1.0))
-            lib.connect_material_property(tint, '', prop.MP_BASE_COLOR)
-            lib.connect_material_property(number(.06, -400, 0), '', prop.MP_ROUGHNESS)
+            water(made)
             return
-        paint = node(unreal.MaterialExpressionVertexColor, -900, -300), ''
+        paint = place(unreal.MaterialExpressionVertexColor, -900, -300), ''
         paint = times(paint, paint, -700, -300)
         if slot == 'Glow':
             made.set_editor_property('shading_model', unreal.MaterialShadingModel.MSM_UNLIT)
@@ -181,19 +274,37 @@ def castle_look(slot, colour=None, normal=None, surface=None):
             lib.connect_material_property(glow[0], glow[1], prop.MP_EMISSIVE_COLOR)
             return
 
+        flow = None
+        if slot == 'Muck':  # creeps down the drain
+            flow = node(made, 'Panner', speed_x=0.004, speed_y=0.025)
+            wire(node(made, 'TextureCoordinate'), flow, 'Coordinate')
+
         def sample(texture, y, sampler):
-            one = node(unreal.MaterialExpressionTextureSample, -900, y)
+            one = place(unreal.MaterialExpressionTextureSample, -900, y)
             one.set_editor_property('texture', texture)
             one.set_editor_property('sampler_type', sampler)
+            if flow:
+                wire(flow, one, 'UVs')
             return one
         # The textures under painted things are grey, half as bright as white.
         strength = 3.4 if slot in ('Ground', 'Leaf') else 2.2 if slot in PAINTED else 1.0
         base = times(times((sample(colour, 0, kind.SAMPLERTYPE_COLOR), 'RGB'), paint, -450, -200), (number(strength, -450, 0), ''), -250, -200)
-        lib.connect_material_property(base[0], base[1], prop.MP_BASE_COLOR)
-        lib.connect_material_property(sample(normal, 300, kind.SAMPLERTYPE_NORMAL), 'RGB', prop.MP_NORMAL)
+        bumps = sample(normal, 300, kind.SAMPLERTYPE_NORMAL), 'RGB'
         packed = sample(surface, 600, kind.SAMPLERTYPE_MASKS)
+        rough = packed, 'G'
+        if slot == 'Slab':  # worn smooth, so torches shine off it
+            rough = join(made, 'Multiply', rough, value(made, .7)), ''
+        if slot == 'Filth':  # standing water on the undercroft's floors
+            wet = puddles(made)
+            base = mix(made, base, join(made, 'Multiply', base, value(made, .45)), wet), ''
+            rough = mix(made, rough, value(made, .04), wet), ''
+            bumps = mix(made, bumps, rgb(made, 0, 0, 1), wet), ''
+        if slot == 'Muck':
+            output(join(made, 'Multiply', base, value(made, .12)), prop.MP_EMISSIVE_COLOR)
+        lib.connect_material_property(base[0], base[1], prop.MP_BASE_COLOR)
+        lib.connect_material_property(bumps[0], bumps[1], prop.MP_NORMAL)
         lib.connect_material_property(packed, 'R', prop.MP_AMBIENT_OCCLUSION)
-        lib.connect_material_property(packed, 'G', prop.MP_ROUGHNESS)
+        lib.connect_material_property(rough[0], rough[1], prop.MP_ROUGHNESS)
         lib.connect_material_property(packed, 'B', prop.MP_METALLIC)
     return build
 
@@ -207,16 +318,22 @@ def castle():
     packing = unreal.TextureCompressionSettings
     files = sorted(os.listdir(os.path.join(ART, 'Castle')))
     wanted = []
+    looks = {}  # all the pictures first, since some materials borrow another's
     for slot in [one[:-len('Colour.jpg')] for one in files if one.endswith('Colour.jpg')]:
         colour, normal, surface = bring(slot + 'Colour.jpg'), bring(slot + 'Normal.jpg'), bring(slot + 'Surface.jpg')
         for texture, how in ((normal, packing.TC_NORMALMAP), (surface, packing.TC_MASKS)):
             texture.set_editor_property('srgb', False)
             texture.set_editor_property('compression_settings', how)
             unreal.EditorAssetLibrary.save_loaded_asset(texture)
-        material('M_' + slot, castle_look(slot, colour, normal, surface))
+        looks[slot] = colour, normal, surface
+    for slot, (colour, normal, surface) in looks.items():
+        material('M_' + slot, castle_look(slot, colour, normal, surface), 2 if slot in ('Slab', 'Filth', 'Muck') else 1)
+        if slot in ('Leaf', 'Stuff'):  # the same again for plants, which move
+            material('M_' + slot + 'Wind', castle_look(slot, colour, normal, surface, True))
+            wanted.append('M_' + slot + 'Wind')
         wanted += [slot + 'Colour', slot + 'Normal', slot + 'Surface', 'M_' + slot]
     for slot in ('Glow', 'Water'):
-        material('M_' + slot, castle_look(slot))
+        material('M_' + slot, castle_look(slot), 2 if slot == 'Water' else 1)
         wanted.append('M_' + slot)
     for piece in [one for one in files if one.endswith('.fbx')]:
         bring(piece, fbx(False, True))
@@ -227,10 +344,98 @@ def castle():
         raise RuntimeError('These were imported but not saved: ' + ', '.join(lost))
 
 
+def sprite(colour, glows, strength, hardness=0.0, soft=30.0):
+    """A round speck that faces the camera. The game says how much of it has faded."""
+    def build(made):
+        prop = unreal.MaterialProperty
+        made.set_editor_property('blend_mode', unreal.BlendMode.BLEND_ADDITIVE if glows else unreal.BlendMode.BLEND_TRANSLUCENT)
+        made.set_editor_property('shading_model', unreal.MaterialShadingModel.MSM_UNLIT)
+        made.set_editor_property('two_sided', True)
+        made.set_editor_property('used_with_instanced_static_meshes', True)
+        spot = node(made, 'SphereMask', attenuation_radius=0.5, hardness_percent=hardness)
+        wire(node(made, 'TextureCoordinate'), spot, 'A')
+        wire(node(made, 'Constant2Vector', r=0.5, g=0.5), spot, 'B')
+        fade = node(made, 'PerInstanceCustomData', data_index=0, const_default_value=1.0)
+        cover = join(made, 'Multiply', join(made, 'Multiply', spot, fade), value(made, strength))
+        near = wire(cover, node(made, 'DepthFade', fade_distance_default=soft), 'Opacity')
+        output(rgb(made, *colour), prop.MP_EMISSIVE_COLOR)
+        output(near, prop.MP_OPACITY)
+    return build
+
+
+def stain(made):
+    """Blood soaked into the floor, with a ragged edge."""
+    prop = unreal.MaterialProperty
+    made.set_editor_property('material_domain', unreal.MaterialDomain.MD_DEFERRED_DECAL)
+    made.set_editor_property('blend_mode', unreal.BlendMode.BLEND_TRANSLUCENT)
+    where = node(made, 'TextureCoordinate')
+    spot = node(made, 'SphereMask', attenuation_radius=0.5, hardness_percent=20.0)
+    wire(where, spot, 'A')
+    wire(node(made, 'Constant2Vector', r=0.5, g=0.5), spot, 'B')
+    noise = node(made, 'TextureSample', texture=unreal.load_asset('/Game/Eidolon/Castle/RockColour'), sampler_type=unreal.MaterialSamplerType.SAMPLERTYPE_COLOR)
+    wire(where, noise, 'UVs')
+    ragged = join(made, 'Multiply', join(made, 'Subtract', (noise, 'R'), value(made, .45)), value(made, 8.0))
+    cover = wire(join(made, 'Multiply', spot, join(made, 'Add', ragged, spot)), node(made, 'Clamp'))
+    output(rgb(made, .09, .004, .003), prop.MP_BASE_COLOR)
+    output(value(made, .18), prop.MP_ROUGHNESS)
+    output(join(made, 'Multiply', cover, value(made, .85)), prop.MP_OPACITY)
+
+
+def outline(made):
+    """A red line round whatever the game marks, which is the enemy you have picked."""
+    made.set_editor_property('material_domain', unreal.MaterialDomain.MD_POST_PROCESS)
+    made.set_editor_property('blendable_location', unreal.BlendableLocation.BL_AFTER_TONEMAPPING)
+
+    def scene(what, at=None):
+        one = node(made, 'SceneTexture', scene_texture_id=what)
+        if at:
+            wire(at, one, 'UVs')
+        return one
+
+    screen = node(made, 'ScreenPosition')
+    marked = unreal.SceneTextureId.PPI_CUSTOM_STENCIL
+    middle = scene(marked)
+    around = None
+    for x, y in ((2.5, 0.0), (-2.5, 0.0), (0.0, 2.5), (0.0, -2.5)):
+        step = join(made, 'Multiply', (middle, 'InvSize'), node(made, 'Constant2Vector', r=x, g=y))
+        here = wire(scene(marked, join(made, 'Add', screen, step)), node(made, 'ComponentMask', r=True, g=False, b=False, a=False), out='Color')
+        around = join(made, 'Add', around, here) if around else here
+    inside = wire((middle), node(made, 'ComponentMask', r=True, g=False, b=False, a=False), out='Color')
+    edge = join(made, 'Multiply', wire(around, node(made, 'Clamp')), wire(wire(inside, node(made, 'Clamp')), node(made, 'OneMinus')))
+    picture = scene(unreal.SceneTextureId.PPI_POST_PROCESS_INPUT0)
+    colour = wire(picture, node(made, 'ComponentMask', r=True, g=True, b=True, a=False), out='Color')
+    output(mix(made, colour, rgb(made, 1.0, .12, .05), edge), unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+
+
+def effects():
+    """The materials for everything in the air, for blood on the floor and for the line round the target."""
+    hero('Fx')
+    looks = {
+        'M_Flame': sprite((7.0, 2.4, .5), True, .8, 0.0, 12.0),
+        'M_Ember': sprite((9.0, 3.0, .6), True, 1.0, 30.0, 5.0),
+        'M_Smoke': sprite((.035, .03, .028), False, .22, 0.0, 40.0),
+        'M_Dust': sprite((.5, .42, .3), True, .35, 0.0, 30.0),
+        'M_Mist': sprite((.055, .075, .045), False, .14, 0.0, 180.0),
+        'M_Drip': sprite((.25, .35, .4), True, .5, 20.0, 5.0),
+        'M_Leaves': sprite((.09, .075, .02), False, .95, 75.0, 5.0),
+        'M_Blood': sprite((.11, .003, .002), False, .95, 55.0, 5.0),
+        'M_Puff': sprite((.16, .13, .1), False, .3, 0.0, 40.0),
+        'M_Stain': stain,
+        'M_Outline': outline,
+    }
+    for name, build in looks.items():
+        material(name, build)
+    folder = os.path.join(os.path.dirname(ART), 'Content', 'Eidolon', 'Fx')
+    lost = [one for one in looks if not os.path.exists(os.path.join(folder, one + '.uasset'))]
+    if lost:
+        raise RuntimeError('These were made but not saved: ' + ', '.join(lost))
+
+
 def run():
     for name, carried in HEROES.items():
         dress(name, carried)
     castle()
+    effects()
 
 
 try:

@@ -5,6 +5,7 @@
 #include "Core/EidolonCore.h"
 #include "EidolonGameMode.generated.h"
 
+class AEidolonAtmosphere;
 class AEidolonCompanion;
 class AEidolonEffects;
 class AEidolonFighter;
@@ -85,6 +86,7 @@ private:
 	/** Everyone in the battle, in the order of Battle.Units. */
 	UPROPERTY() TArray<AEidolonFighter*> Bodies;
 	UPROPERTY() AEidolonEffects* Effects;
+	UPROPERTY() AEidolonAtmosphere* Air;
 	UPROPERTY() TArray<AEidolonCompanion*> Companions;
 	bool bCooling[static_cast<int32>(Eidolon::EAbility::BarCount)], bWasTempting[static_cast<int32>(Eidolon::EAbility::BarCount)];
 };

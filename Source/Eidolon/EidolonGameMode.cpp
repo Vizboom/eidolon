@@ -1,6 +1,7 @@
 #include "EidolonGameMode.h"
 
 #include "Components/CapsuleComponent.h"
+#include "EidolonAtmosphere.h"
 #include "EidolonCastle.h"
 #include "EidolonEffects.h"
 #include "EidolonHall.h"
@@ -42,9 +43,11 @@ APawn* AEidolonGameMode::SpawnDefaultPawnFor_Implementation(AController* NewPlay
 	if (!Warden)
 	{
 		bCastle = AEidolonCastle::IsImported();
+		Air = World->SpawnActor<AEidolonAtmosphere>(FVector::ZeroVector, FRotator::ZeroRotator, Always);
 		if (bCastle)
 		{
-			World->SpawnActor<AEidolonCastle>(FVector::ZeroVector, FRotator::ZeroRotator, Always);
+			AEidolonCastle* Castle = World->SpawnActor<AEidolonCastle>(FVector::ZeroVector, FRotator::ZeroRotator, Always);
+			if (Air) Air->Watch(Castle);
 			WardenStart = FVector(6000.f, 0.f, 1665.f); // the far side of the crossing
 			GuardStart = FVector(4700.f, 180.f, 1640.f); // past the end of the tables, one either side of the carpet
 			StartAt(0);
@@ -157,6 +160,7 @@ void AEidolonGameMode::ResetFight()
 	Paladin->ResetBody(PaladinStart, PaladinYaw);
 	Warden->ShowWarning(false);
 	Floaters.Empty();
+	if (Air) Air->ClearStains();
 	NoticeLeft = 0.f;
 	StartBattle();
 }
@@ -274,6 +278,7 @@ void AEidolonGameMode::Tick(float DeltaSeconds)
 	Paladin->WantYaw = FMath::RadiansToDegrees(Friend.Dir);
 	Paladin->bFighting = Hero->bFighting;
 	Paladin->bAlert = Hero->bAlert;
+	for (int32 i = 1; i < Bodies.Num(); ++i) Bodies[i]->SetOutlined(Me.Target == i && Battle.Units[i].bAlive);
 	Warden->ShowWarning(Foe.Cast && Foe.Cast->bCone, FMath::RadiansToDegrees(Foe.CastDir), Foe.Cast ? Foe.Cast->Range : 0.f, Foe.Cast ? Foe.CastT / Foe.Cast->Cast : 0.f);
 
 	if (NoteIn > 0.f && (NoteIn -= DeltaSeconds) <= 0.f) Note(TEXT("after five seconds"));
@@ -373,7 +378,11 @@ void AEidolonGameMode::Happened(const Eidolon::Event& Event)
 		break;
 	case Eidolon::EEvent::CastDone:
 		From->Anim.Strike();
-		if (From == Warden) Effects->Shockwave(Floor + From->GetActorForwardVector() * 150.f, 320.f, FLinearColor(0.7f, 0.6f, 0.45f));
+		if (From == Warden)
+		{
+			Effects->Shockwave(Floor + From->GetActorForwardVector() * 150.f, 320.f, FLinearColor(0.7f, 0.6f, 0.45f));
+			if (Air) Air->Puff(Floor + From->GetActorForwardVector() * 150.f, 320.f);
+		}
 		break;
 	case Eidolon::EEvent::CastStop: From->Anim.CancelWindUp(); break;
 	case Eidolon::EEvent::Interrupt:
@@ -383,6 +392,11 @@ void AEidolonGameMode::Happened(const Eidolon::Event& Event)
 	case Eidolon::EEvent::Death:
 		if (!To) break;
 		To->bFallen = true;
+		if (Air)
+		{
+			Air->Stain(To->GetActorLocation(), To == Warden ? 150.f : 95.f, To);
+			Air->Puff(To->GetActorLocation() - FVector(0.f, 0.f, To->GetCapsuleComponent()->GetScaledCapsuleHalfHeight()), 150.f);
+		}
 		To->GetCapsuleComponent()->SetCollisionResponseToChannel(ECC_Pawn, ECR_Ignore); // lies on the floor, but can be walked over
 		if (To == Warden)
 		{
@@ -416,6 +430,12 @@ void AEidolonGameMode::Landed(const Eidolon::Event& Event, AEidolonFighter* From
 
 	const FVector Edge = To->GetActorLocation() - Way.GetSafeNormal2D() * To->GetCapsuleComponent()->GetScaledCapsuleRadius() * 0.7f + FVector(0.f, 0.f, 25.f);
 	Effects->Burst(Edge, Way, Impact, To == Hero ? Blood : Event.bCrit || Event.Ability == Eidolon::EAbility::Hammer ? Gold : Ember);
+	To->Flash(Event.bCrit ? FLinearColor(1.4f, 1.f, 0.4f) : To == Hero ? FLinearColor(0.9f, 0.05f, 0.02f) : FLinearColor(0.7f, 0.55f, 0.45f));
+	if (Air)
+	{
+		Air->Splash(Edge, Way, Impact);
+		if (Impact > 0.35f) Air->Stain(Edge + Way.GetSafeNormal2D() * 70.f, 25.f + Impact * 55.f, To);
+	}
 	if (Impact > 0.7f)
 	{
 		const AEidolonFighter* Centre = Event.Ability == Eidolon::EAbility::Whirlwind ? From : To;

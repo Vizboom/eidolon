@@ -123,6 +123,19 @@ void AEidolonFighter::Push(const FVector& Way, float Speed)
 	GetCharacterMovement()->AddImpulse(Way.GetSafeNormal2D() * Speed, true);
 }
 
+void AEidolonFighter::SetOutlined(bool bOn)
+{
+	if (bOn == bOutlined) return;
+	bOutlined = bOn;
+	TArray<UPrimitiveComponent*> Parts;
+	GetComponents<UPrimitiveComponent>(Parts);
+	for (UPrimitiveComponent* Part : Parts)
+	{
+		Part->SetCustomDepthStencilValue(1);
+		Part->SetRenderCustomDepth(bOn && Part->IsVisible());
+	}
+}
+
 bool AEidolonFighter::StartJump(float After)
 {
 	if (JumpIn > 0.f || JumpAfter > 0.f || bFallen || IsDashing() || !GetCharacterMovement()->IsMovingOnGround()) return false;
@@ -144,6 +157,8 @@ void AEidolonFighter::ResetBody(const FVector& Where, float Yaw)
 	DashLeft = YawSpeed = Fall = 0.f;
 	JumpAfter = JumpIn = 0.f;
 	bFallen = bFighting = bAlert = false;
+	FlashLeft = 0.f;
+	if (Model) Model->Glow(FLinearColor::Black);
 	SwingImpact = 0.f;
 	WantYaw = Yaw;
 	LastVelocity = Lean = FVector::ZeroVector;
@@ -218,6 +233,11 @@ void AEidolonFighter::Tick(float DeltaSeconds)
 	const Eidolon::BodyPose& Pose = Anim.Step(Dt, Move);
 	if (Model) Model->Pose(Pose);
 	else ApplyPose(Pose);
+	if (Model && FlashLeft > 0.f)
+	{
+		FlashLeft = FMath::Max(0.f, FlashLeft - DeltaSeconds * 7.f);
+		Model->Glow(FlashColour * FlashLeft * FlashLeft);
+	}
 
 	Fall = FMath::FInterpConstantTo(Fall, bFallen ? 1.f : 0.f, Dt, 1.6f);
 	Body->SetRelativeRotation(TurnX(-1.5f * Fall * Fall));

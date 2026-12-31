@@ -6,6 +6,7 @@
 #include "EidolonModel.generated.h"
 
 class AActor;
+class UMaterialInstanceDynamic;
 class UStaticMeshComponent;
 
 /** One of Eidolon's own characters, posed bone by bone from the combat animator. */
@@ -19,6 +20,8 @@ public:
 	static UEidolonModel* Dress(AActor* Wearer, USceneComponent* Body, USceneComponent* Hand, const FString& Name, const FString& Weapon, const FString& Shield = FString());
 	/** Pose every bone, and move Hand to where the weapon is held. */
 	void Pose(const Eidolon::BodyPose& Now);
+	/** Light the whole body by this much, for a hit. */
+	void Glow(const FLinearColor& Colour);
 
 private:
 	bool Measure();
@@ -26,6 +29,7 @@ private:
 	void DrawString();
 	FVector ToModel(const Eidolon::Vec& V) const { return (Left * V.X + Up * V.Y + Ahead * V.Z) * Unit; }
 
+	UPROPERTY() UMaterialInstanceDynamic* Skin = nullptr;
 	UPROPERTY() USceneComponent* WeaponHand = nullptr;
 	UPROPERTY() USceneComponent* ShieldHand = nullptr;
 	UPROPERTY() UStaticMeshComponent* StringUp = nullptr;

@@ -6,6 +6,7 @@
 #include "Components/PointLightComponent.h"
 #include "Components/SkyAtmosphereComponent.h"
 #include "Components/SkyLightComponent.h"
+#include "Components/SpotLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/TextureCube.h"
@@ -29,6 +30,7 @@ namespace
 		return FPackageName::DoesPackageExist(Package) ? LoadObject<T>(nullptr, *(Package + TEXT(".") + Name)) : nullptr;
 	}
 	FVector Corner(const float (&At)[3]) { return FVector(At[0], At[1], At[2]); }
+	const int32 ShadowedTorches = 3;
 }
 
 AEidolonCastle::AEidolonCastle()
@@ -47,11 +49,15 @@ AEidolonCastle::AEidolonCastle()
 	Sun->DynamicShadowDistanceMovableLight = 15000.f;
 	USkyAtmosphereComponent* Sky = CreateDefaultSubobject<USkyAtmosphereComponent>(TEXT("Sky"));
 	Sky->SetupAttachment(RootComponent);
-	UExponentialHeightFogComponent* Haze = CreateDefaultSubobject<UExponentialHeightFogComponent>(TEXT("Haze"));
+	Haze = CreateDefaultSubobject<UExponentialHeightFogComponent>(TEXT("Haze"));
 	Haze->SetupAttachment(RootComponent);
 	Haze->FogDensity = 0.009f;
 	Haze->FogHeightFalloff = 0.05f;
 	Haze->FogInscatteringColor = FLinearColor(0.25f, 0.27f, 0.31f);
+	Haze->bEnableVolumetricFog = true; // so that lights have halos
+	Haze->VolumetricFogScatteringDistribution = 0.35f;
+	Haze->VolumetricFogExtinctionScale = 0.8f;
+	Haze->VolumetricFogDistance = 6000.f;
 	static ConstructorHelpers::FObjectFinder<UTextureCube> Daylight(TEXT("/Engine/MapTemplates/Sky/DaylightAmbientCubemap.DaylightAmbientCubemap"));
 	Ambient = CreateDefaultSubobject<USkyLightComponent>(TEXT("Ambient"));
 	Ambient->SetupAttachment(RootComponent);
@@ -95,12 +101,23 @@ FTransform AEidolonCastle::Fit(const TArray<UStaticMesh*>& Meshes) const
 	return Best;
 }
 
-void AEidolonCastle::Dress(UStaticMeshComponent* Piece) const
+EEidolonZone AEidolonCastle::ZoneOf(const FVector& At)
+{
+	if (At.Z < -3000.f) return EEidolonZone::Under;
+	return At.X > 3000.f || (At.X > -900.f && At.Z < 1000.f) ? EEidolonZone::Indoors : EEidolonZone::Outdoors;
+}
+
+bool AEidolonCastle::IsTorch(const UPointLightComponent* Light) { return Light->AttenuationRadius > 1040.f && Light->AttenuationRadius < 1300.f; }
+bool AEidolonCastle::IsChandelier(const UPointLightComponent* Light) { return FMath::IsNearlyEqual(Light->AttenuationRadius, 2300.f, 1.f); }
+
+void AEidolonCastle::Dress(UStaticMeshComponent* Piece, const TCHAR* Variant) const
 {
 	const TArray<FName> Slots = Piece->GetMaterialSlotNames();
 	for (int32 i = 0; i < Slots.Num(); ++i)
 	{
-		if (UMaterialInterface* Look = FindPiece<UMaterialInterface>(TEXT("M_") + Slots[i].ToString())) Piece->SetMaterial(i, Look);
+		UMaterialInterface* Look = *Variant ? FindPiece<UMaterialInterface>(TEXT("M_") + Slots[i].ToString() + Variant) : nullptr;
+		if (!Look) Look = FindPiece<UMaterialInterface>(TEXT("M_") + Slots[i].ToString());
+		if (Look) Piece->SetMaterial(i, Look);
 		else
 		{
 			UE_LOG(LogTemp, Error, TEXT("Eidolon: the castle has no material for %s"), *Slots[i].ToString());
@@ -137,7 +154,7 @@ void AEidolonCastle::BeginPlay()
 			const bool bSmall = CastleMeshes[i].High[2] < 150.f;
 			Bed->SetCastShadow(!bSmall);
 			if (bSmall) Bed->SetCullDistances(5000, 7000);
-			Dress(Bed);
+			Dress(Bed, TEXT("Wind"));
 			Bed->RegisterComponent();
 			Beds.Add(Bed);
 			continue;
@@ -174,9 +191,32 @@ void AEidolonCastle::BeginPlay()
 		Light->SetCastShadows(false);
 		Light->MaxDrawDistance = 9000.f;
 		Light->MaxDistanceFadeRange = 2000.f;
+		const bool bWindow = FMath::IsNearlyEqual(L[3], 1600.f, 1.f);
+		Light->VolumetricScatteringIntensity = bWindow ? 2.5f : 1.6f;
 		Light->RegisterComponent();
 		Lights.Add(Light);
 		Power.Add(L[4]);
+		if (bWindow)
+		{
+			// A beam slanting in towards the middle of the room, seen in the haze.
+			USpotLightComponent* Beam = NewObject<USpotLightComponent>(this);
+			Beam->SetMobility(EComponentMobility::Movable);
+			Beam->SetupAttachment(RootComponent);
+			const float Middle = FMath::Abs(L[1]) > 3000.f ? 3400.f * FMath::Sign(L[1]) : 0.f;
+			Beam->SetRelativeLocationAndRotation(FVector(L[0], L[1], L[2]), FRotator(-32.f, Middle > L[1] ? 90.f : -90.f, 0.f));
+			Beam->bUseInverseSquaredFalloff = false;
+			Beam->LightFalloffExponent = 2.f;
+			Beam->InnerConeAngle = 8.f;
+			Beam->OuterConeAngle = 20.f;
+			Beam->SetAttenuationRadius(1800.f);
+			Beam->SetIntensity(2.f);
+			Beam->SetLightColor(FLinearColor(L[5], L[6], L[7]));
+			Beam->SetCastShadows(false);
+			Beam->VolumetricScatteringIntensity = 6.f;
+			Beam->MaxDrawDistance = 6000.f;
+			Beam->MaxDistanceFadeRange = 1500.f;
+			Beam->RegisterComponent();
+		}
 	}
 }
 
@@ -189,14 +229,34 @@ void AEidolonCastle::Tick(float DeltaSeconds)
 	FlickerIn = 0.04f;
 	// Less daylight reaches indoors, and next to none underground.
 	const FVector At = Viewer->GetActorLocation();
-	const bool bIndoors = At.X > 3000.f || (At.X > -900.f && At.Z < 1000.f);
-	const float Daylight = At.Z < -3000.f ? 0.22f : bIndoors ? 0.28f : 0.9f;
+	const EEidolonZone Zone = ZoneOf(At);
+	const float Daylight = Zone == EEidolonZone::Under ? 0.22f : Zone == EEidolonZone::Indoors ? 0.28f : 0.9f;
 	Dimness += (Daylight - Dimness) * 0.08f;
 	Ambient->SetIntensity(Dimness);
+	// The sky's picture also lights and shines off things indoors, so warm it there to stop stone and steel looking blue.
+	const float Inside = FMath::Clamp((0.9f - Dimness) / 0.62f, 0.f, 1.f);
+	Ambient->SetLightColor(FMath::Lerp(FLinearColor::White, Zone == EEidolonZone::Under ? FLinearColor(0.75f, 0.82f, 0.6f) : FLinearColor(1.f, 0.78f, 0.6f), Inside));
+	Haze->SetFogDensity(FMath::Lerp(0.009f, Zone == EEidolonZone::Under ? 0.022f : 0.016f, Inside));
+	if ((ShadowIn -= 0.04f) <= 0.f)
+	{
+		ShadowIn = 0.4f;
+		ShadowNearest(At);
+	}
 	const float Now = GetWorld()->GetTimeSeconds();
 	for (int32 i = 0; i < Lights.Num(); ++i)
 	{
-		if (Lights[i]->AttenuationRadius < 1040.f || Lights[i]->AttenuationRadius > 1300.f || FVector::DistSquared(Lights[i]->GetComponentLocation(), At) > FMath::Square(4000.f)) continue; // daylight and chandeliers hold steady
+		if (!IsTorch(Lights[i]) || FVector::DistSquared(Lights[i]->GetComponentLocation(), At) > FMath::Square(4000.f)) continue; // daylight and chandeliers hold steady
 		Lights[i]->SetIntensity(Power[i] * (0.9f + 0.07f * FMath::Sin(Now * 11.f + i * 3.f) + 0.05f * FMath::Sin(Now * 23.f + i * 1.7f)));
 	}
+}
+
+void AEidolonCastle::ShadowNearest(const FVector& At)
+{
+	TArray<UPointLightComponent*> Torches;
+	for (UPointLightComponent* Light : Lights)
+		if (Light && IsTorch(Light) && FVector::DistSquared(Light->GetComponentLocation(), At) < FMath::Square(2500.f)) Torches.Add(Light);
+	Torches.Sort([&At](const UPointLightComponent& A, const UPointLightComponent& B) { return FVector::DistSquared(A.GetComponentLocation(), At) < FVector::DistSquared(B.GetComponentLocation(), At); });
+	Torches.SetNum(FMath::Min(Torches.Num(), ShadowedTorches));
+	for (UPointLightComponent* Light : Lights)
+		if (Light && IsTorch(Light)) Light->SetCastShadows(Torches.Contains(Light)); // does nothing unless it changes
 }
