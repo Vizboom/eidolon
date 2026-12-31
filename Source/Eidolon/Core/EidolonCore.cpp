@@ -202,19 +202,24 @@ namespace Eidolon
 		Out.TorsoX = V[1] + SwayX * 0.55f; Out.TorsoY = V[0]; Out.TorsoZ = V[2] + SwayZ * 0.4f - (bBrute ? 0.f : S * 0.03f * A);
 		Out.TorsoDrop = std::max(0.f, V[11]) * 0.4f;
 		Out.HeadX = -V[1] * 0.75f - SwayX * 0.4f + Br; Out.HeadY = -V[0] * 0.8f + Look;
-		if (bFootwork) Footwork(Dt, Mv, Row);
+		if (bFootwork)
+		{
+			// A cut back to his right starts with crossed arms, so the shoulders turn into it to bring the top hand through. His eyes stay on the enemy.
+			Out.TorsoY += Shoulders; Out.HeadY -= Shoulders * 0.8f;
+			Footwork(Dt, Mv, Row);
+		}
 	}
 
 	void Animator::LockWrists(float Dt)
 	{
 		// Which way the blade is laid back from the leading forearm in each blow, and how far. Set during the wind-up, then held until the blow is over.
-		struct Lock { const char* Name; float Lag, Cock, Lead, Roll; };
+		struct Lock { const char* Name; float Lag, Cock, Lead, Roll, Shoulders; };
 		static const Lock Locks[] = {
-			{"slash", -1.13f, 0.45f, 0.85f, 0.f}, {"backhand", 1.13f, 0.45f, -1.2f, 0.f}, {"chop", -0.1f, 0.7f, 0.f, 0.f}, {"thrust", 0.f, 0.4f, 0.f, 0.f}, {"rise", -1.4f, 0.55f, 0.f, 1.1f},
-			{"cleave", -0.8f, 0.5f, 0.8f, 0.f}, {"recleave", 1.2f, 0.45f, -1.2f, 0.f}, {"overhead", 0.f, 0.7f, 0.f, 0.f}, {"sweep", -1.571f, 0.47f, 0.55f, 0.f}, {"whirl", -1.571f, 0.45f, 0.2f, 0.f}};
+			{"slash", -1.13f, 0.45f, 0.85f, 0.f, 0.f}, {"backhand", 1.13f, 0.45f, -1.2f, 0.f, -1.f}, {"chop", -0.1f, 0.7f, 0.f, 0.f, 0.f}, {"thrust", 0.f, 0.4f, 0.f, 0.f, 0.f}, {"rise", -1.4f, 0.55f, 0.f, 1.1f, 0.f},
+			{"cleave", -0.8f, 0.5f, 0.8f, 0.f, 0.f}, {"recleave", 1.2f, 0.45f, -1.2f, 0.f, -0.85f}, {"overhead", 0.f, 0.7f, 0.f, 0.f, 0.f}, {"sweep", -1.571f, 0.47f, 0.55f, 0.f, 0.f}, {"whirl", -1.571f, 0.45f, 0.2f, 0.f, 0.f}};
 		const float RestCock = 1.05f;
-		float ToLag = 0, ToCock = RestCock, ToLead = 0, ToRoll = 0;
-		if (Move) for (const Lock& L : Locks) if (Last == L.Name) { ToLag = L.Lag; ToCock = L.Cock; ToLead = L.Lead; ToRoll = L.Roll; }
+		float ToLag = 0, ToCock = RestCock, ToLead = 0, ToRoll = 0, ToTurn = 0;
+		if (Move) for (const Lock& L : Locks) if (Last == L.Name) { ToLag = L.Lag; ToCock = L.Cock; ToLead = L.Lead; ToRoll = L.Roll; ToTurn = L.Shoulders; }
 		if (WristSwing != Swings) { WristSwing = Swings; LagFrom = Lag; CockFrom = Cock; RollFrom = Roll; }
 		const auto Ease = [](float K) { K = Clamp(K, 0, 1); return K * K * (3.f - 2.f * K); };
 		if (!Move) { Lag = Lerp(Lag, 0, std::min(1.f, Dt * 8.f)); Cock = Lerp(Cock, RestCock, std::min(1.f, Dt * 8.f)); Roll = Lerp(Roll, 0, std::min(1.f, Dt * 8.f)); }
@@ -227,6 +232,7 @@ namespace Eidolon
 		}
 		const float Past = ActT - Dur[0] - Dur[1];
 		Lead = !Move || ActT < Dur[0] ? Lerp(Lead, 0, std::min(1.f, Dt * 10.f)) : ToLead * (Past < 0.f ? Ease(1.f + Past / Dur[1]) : 1.f - Ease(Past / Dur[2]));
+		Shoulders = !Move || ActT < Dur[0] ? Lerp(Shoulders, 0, std::min(1.f, Dt * 10.f)) : ToTurn * (Past < 0.f ? Ease(1.f + Past / Dur[1]) : Past < Dur[2] ? 1.f - 0.55f * Ease(Past / Dur[2]) : 0.45f * (1.f - Ease((Past - Dur[2]) / Dur[3])));
 		Out.Lag = Lag; Out.Cock = Cock; Out.Lead = Lead; Out.Roll = Roll;
 		const bool bLevel = Move && (Last == "sweep" || Last == "whirl");
 		Out.Level = Lerp(Out.Level, bLevel && (CurPhase > 0 || ActT <= Dur[0]) ? 1.f : 0.f, std::min(1.f, Dt * (bLevel ? 26.f : 7.f)));

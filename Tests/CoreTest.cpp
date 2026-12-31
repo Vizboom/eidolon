@@ -118,6 +118,19 @@ static void Wrists()
 		for (int i = 0; i < 60; ++i) { SolveRig(WarriorRig, A.Step(1.f / 120, M), R); Short = std::min(Short, Length(R.At[BHandL] - R.At[BArmL])); }
 		Expect(Short > 0.3f, "his free arm is thrown out in a kick, not folded into the shoulder");
 	}
+	for (const char* Name : {"backhand", "recleave", "sweep"}) for (float Speed : {0.f, 7.f})
+	{
+		Animator A; A.bFootwork = true; Motion M; M.Guard = 1; M.Forward = M.Speed = Speed; RigPose R; int Hit = 0; float Wide = 90;
+		for (int i = 0; i < 480; ++i) A.Step(1.f / 480, M);
+		A.Strike(Name);
+		for (int i = 0; i < 400; ++i)
+		{
+			SolveRig(WarriorRig, A.Step(1.f / 480, M), R);
+			const Vec Point = R.WeaponTurn * Vec(0, 0, 1);
+			if (A.Phase() == 2 && ++Hit <= 12) Wide = std::min(Wide, std::fabs(std::atan2(Point.X, Point.Z)) * 57.2958f);
+		}
+		Expect(Wide < 25.f, (std::string("the blade is on the enemy as the blow lands: ") + Name + " " + std::to_string(Wide)).c_str());
+	}
 	Expect(Most[1] < 10.f, "the leading wrist stays locked"); Expect(Most[0] < 26.f, "the following wrist stays firm"); Expect(Snap < 20.f, "no wrist flips");
 }
 
