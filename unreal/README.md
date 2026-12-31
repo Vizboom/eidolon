@@ -15,6 +15,16 @@ If the build fails, right-click `Eidolon.uproject`, choose *Generate Visual Stud
 
 The map looks empty in the editor: the hall, hero and warden are made when you press Play.
 
+## Update it
+
+Close Unreal, open PowerShell and run:
+
+```powershell
+irm https://raw.githubusercontent.com/Vizboom/eidolon/main/unreal/update.ps1 | iex
+```
+
+It finds the copy of the project you played last in your Documents folder, fetches the newest code, builds it and opens it. Your `Content` folder is left alone, but changes made in Project Settings or to the source files are replaced.
+
 ## Detailed characters
 
 The fighters wear Epic's free character packs when those are in the project, and plain shapes when they are not. The packs may be used in an Unreal game but not handed out as files, so this repository does not include them.
