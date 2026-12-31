@@ -128,6 +128,8 @@ void AEidolonGameMode::SpawnBosses()
 	static_assert(UE_ARRAY_COUNT(Lairs) == 10, "one lair for each boss in Core/Bosses.inl");
 	for (int32 i = 0; i < Eidolon::BossCount() && i < static_cast<int32>(UE_ARRAY_COUNT(Lairs)); ++i)
 	{
+		const bool bBuilt = !(Lairs[i].Floor < -3000.f && Lairs[i].X < -3760.f); // Mudgett waits outside the drains, where no castle is built yet
+		if (!bBuilt) continue;
 		if (!AEidolonBoss::IsImported(i))
 		{
 			UE_LOG(LogTemp, Warning, TEXT("Eidolon: %s has no model yet, so is not here"), ANSI_TO_TCHAR(Eidolon::Boss(i).Title));

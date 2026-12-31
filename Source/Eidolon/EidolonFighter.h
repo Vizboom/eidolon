@@ -20,6 +20,9 @@ class AEidolonFighter : public ACharacter
 public:
 	AEidolonFighter(const FObjectInitializer& ObjectInitializer);
 	virtual void Tick(float DeltaSeconds) override;
+	// Unreal deletes whatever falls out of the world, and the game counts on everyone staying. Send them back to where they started.
+	virtual void FellOutOfWorld(const class UDamageType& Why) override { GoBack(); }
+	virtual void OutsideWorldBounds() override { GoBack(); }
 
 	Eidolon::Animator Anim;
 	/** Direction the body is turning towards, in degrees of world yaw. */
@@ -96,6 +99,9 @@ protected:
 	void BuildWarning() { bCanWarn = true; }
 	FLinearColor FlashColour = FLinearColor::Black;
 	float FlashLeft = 0.f;
+	/** Where he was put, to be returned to if he ever leaves the world. */
+	FVector Home = FVector::ZeroVector;
+	void GoBack();
 	/** 0 standing, 1 flat on the floor. */
 	float Fall = 0.f;
 

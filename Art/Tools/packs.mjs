@@ -14,8 +14,10 @@ for (const id of ['hollowmoor', 'undercroft']) {
   world.loadMap(MAPS[id]);
   // Unreal lays the undercroft out beside the castle and far below it: see Art/Tools/castle.mjs.
   const under = id === 'undercroft', shift = under ? 200 : 0, drop = under ? 60 : 0;
+  // castle.py builds the undercroft only as far as the drains, not the Midden Path outside them. Anyone put out there would have no floor.
+  const unbuilt = p => under && p.at[1] > 37.6;
   MAPS[id].packs.forEach((p, i) => {
-    if (p.boss) return;
+    if (p.boss || unbuilt(p)) return;
     pack += 1;
     p.mobs.forEach((mob, k) => {
       if (DOGS.has(mob)) return;

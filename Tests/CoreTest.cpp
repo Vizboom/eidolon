@@ -686,6 +686,7 @@ static void Mobs()
 	std::map<std::string, std::pair<int, float>> Worst; // by what the pack is made of: how many fights were won, and the longest
 	int Packs = 0;
 	for (int i = 0; i < SpotCount(); ++i) { Expect(FindMob(Spot(i).Mob) >= 0, "every enemy on the map is known"); Packs = std::max(Packs, Spot(i).Pack); }
+	for (int i = 0; i < SpotCount(); ++i) Expect(Spot(i).Z > -30.f || Spot(i).X > -37.6f, "nobody is put outside the drains, where the undercroft has no floor");
 	for (int i = 0; i < MobCount(); ++i) Expect(std::string(Mob(i).Model) == "Curdle" || RigNamed(Mob(i).Model), "every enemy has a body to wear");
 	for (int i = 0; i < MobCount(); ++i) if (Mob(i).Split) Expect(FindMob(Mob(i).Split) >= 0, "what it breaks into is known");
 	float Longest = 0, Shortest = 1000, Lowest = 1; int Lost = 0, Fights = 0;

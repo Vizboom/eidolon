@@ -121,6 +121,7 @@ void AEidolonFighter::BeginPlay()
 		if (UMaterialInstanceDynamic* Skin = Shapes[i]->CreateDynamicMaterialInstance(0, Paint)) Skin->SetVectorParameterValue(TEXT("Color"), Colours[i]);
 	}
 	WantYaw = GetActorRotation().Yaw;
+	Home = GetActorLocation();
 	Model = UEidolonModel::Dress(this, Body, Hand, ModelName, WeaponName, ShieldName);
 	Anim.bFootwork = Model != nullptr;
 	if (!Model && !ArtKey.IsEmpty()) Art = UEidolonArt::Dress(this, ArtKey, ArtHeight);
@@ -176,10 +177,18 @@ void AEidolonFighter::ResetBody(const FVector& Where, float Yaw)
 	if (Model) Model->Glow(FLinearColor::Black);
 	SwingImpact = 0.f;
 	WantYaw = Yaw;
+	Home = Where;
 	LastVelocity = Lean = FVector::ZeroVector;
 	GetCharacterMovement()->StopMovementImmediately();
 	GetCapsuleComponent()->SetCollisionResponseToChannel(ECC_Pawn, ECR_Block);
 	SetActorLocationAndRotation(Where, FRotator(0.f, Yaw, 0.f), false, nullptr, ETeleportType::TeleportPhysics);
+}
+
+void AEidolonFighter::GoBack()
+{
+	UE_LOG(LogTemp, Error, TEXT("Eidolon: %s fell out of the world near %s, and has been put back"), *GetName(), *GetActorLocation().ToString());
+	GetCharacterMovement()->StopMovementImmediately();
+	SetActorLocation(Home, false, nullptr, ETeleportType::TeleportPhysics);
 }
 
 void AEidolonFighter::Tick(float DeltaSeconds)

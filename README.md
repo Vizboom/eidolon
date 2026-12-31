@@ -2,7 +2,7 @@
 
 A fantasy dungeon crawler for a party of three, being rebuilt in Unreal 4.27. The complete two-dungeon version that plays in a web browser is in [`browser/`](browser/README.md).
 
-A move to Unreal in progress: one warrior with a paladin fighting beside him as the tank, both dungeons, their ten bosses and their ordinary enemies, placed where the browser game's maps put them. The hounds are not here yet, there is no music, and the healer who completes the party of three is still to come.
+A move to Unreal in progress: one warrior with a paladin fighting beside him as the tank, both dungeons, their bosses and ordinary enemies, placed where the browser game's maps put them. The Midden Path, the open-air approach to the undercroft, is not built yet, so its enemies and its boss, Mudgett, are not in. The hounds are not here yet, there is no music, and the healer who completes the party of three is still to come.
 
 **Status:** builds and opens in Unreal 4.27 on Windows. The combat rules and swing motion have automated tests; the Unreal layer is checked by playing it.
 
