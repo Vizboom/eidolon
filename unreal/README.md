@@ -2,16 +2,16 @@
 
 A first slice of the move to Unreal: one warrior, one Undercroft warden and one hall. Bodies and room are plain stand-in shapes, there is no sound yet, and the party of three is still to come.
 
-**Status:** the combat rules and swing motion are tested. The Unreal layer has not been compiled against the real engine yet, so expect that the first build may need a fix or two.
+**Status:** builds and opens in Unreal 4.27 on Windows. The combat rules and swing motion have automated tests; the Unreal layer is checked by playing it.
 
 ## Open it (Windows)
 
-1. Install Unreal Engine **4.27** from the Epic Games Launcher, and **Visual Studio 2019** with the *Game development with C++* workload.
+1. Install Unreal Engine **4.27** from the Epic Games Launcher, and **Visual Studio 2019** with the *Game development with C++* workload. Visual Studio Code is a different program and will not do. Restart the PC afterwards.
 2. Get this repository and double-click `unreal/Eidolon.uproject`.
 3. When asked to rebuild the missing `Eidolon` module, choose **Yes**. The first build takes a while.
 4. Press **Play**, then click in the window.
 
-If the build fails, right-click `Eidolon.uproject`, choose *Generate Visual Studio project files*, open `Eidolon.sln` and build *Development Editor / Win64*. The Output window shows the errors.
+If the build fails, right-click `Eidolon.uproject`, choose *Generate Visual Studio project files*, open `Eidolon.sln` and build *Development Editor / Win64*. The Output window shows the errors. *Error while enumerating Visual Studio toolchains* means Visual Studio is not installed.
 
 The map looks empty in the editor: the hall, hero and warden are made when you press Play.
 
