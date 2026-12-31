@@ -182,6 +182,26 @@ static float Wound(const RigBind& Bind, const RigPose& R, int Upper, int Lower, 
 	const float A = 2.f * std::atan2(Dot(Vec(Q.X, Q.Y, Q.Z), Axis), Q.W);
 	return std::fabs(std::remainder(A, 6.2831853f)) * 57.2958f;
 }
+/** An enemy a long way off is only brought up to date ten times a second, and less when frames are slow. */
+static void LongSteps()
+{
+	for (float Dt : {0.05f, 0.1f, 0.12f})
+	{
+		Animator A; A.bFootwork = true; Motion M; RigPose R; float Yaw = 37.f, Speed = 0, Want = 37.001f, Fastest = 0; bool bSound = true;
+		for (int i = 0; i < 3000; ++i)
+		{
+			if (i % 200 == 100) Want = std::remainder(Want + 130.f, 360.f);
+			TurnToward(Yaw, Speed, Want, Dt);
+			Fastest = std::max(Fastest, std::fabs(Speed));
+			M.Turn = -Speed * 0.0174533f; M.Speed = M.Forward = i % 90 < 40 ? 3.f : 0.f;
+			SolveRig(WarriorRig, A.Step(Dt, M), R);
+			for (int b = 0; b < BoneCount; ++b) { const Quat& Q = R.Turn[b]; if (!(std::fabs(1.f - Q.X * Q.X - Q.Y * Q.Y - Q.Z * Q.Z - Q.W * Q.W) < 0.01f)) bSound = false; }
+		}
+		Expect(bSound, "every bone keeps a true rotation however long the step");
+		Expect(Fastest < 1500.f && std::fabs(std::remainder(Want - Yaw, 360.f)) < 0.1f, "he turns to face where he should, however long the step");
+	}
+}
+
 static void Elbows()
 {
 	// The elbow only bends: the hand's turn is made along the forearm, by the roll bone and the bone after it.
@@ -776,7 +796,7 @@ static void Tank()
 
 int main()
 {
-	Parity(); Swings(); Body(); Edges(); Wrists(); Elbows(); Footing(); Gait(); Archery(); Brutes(); Swordsman(); Jumping(); Bearing(); LeftArm(); Abilities(); Sounds(); Tank(); Bosses(); Mobs();
+	Parity(); Swings(); Body(); Edges(); Wrists(); Elbows(); LongSteps(); Footing(); Gait(); Archery(); Brutes(); Swordsman(); Jumping(); Bearing(); LeftArm(); Abilities(); Sounds(); Tank(); Bosses(); Mobs();
 	{ // damage lands at contact, not when the arm starts moving
 		Battle B; B.Reset(0, 0, 0); B.AddWarden(2, 0, 3.14f); float Swing = -1, Hit = -1; B.OnEvent = [&](const Event& E) { if (E.Source == 0 && E.Type == EEvent::Swing && Swing < 0) Swing = B.Time; if (E.Source == 0 && E.Type == EEvent::Hit && Hit < 0) Hit = B.Time; };
 		B.Units[0].Target = 1; B.Units[0].bAuto = true; for (int i = 0; i < 200; ++i) B.Step(0.01f); Expect(Swing >= 0 && std::fabs(Hit - Swing - ContactTime(EStyle::Two)) < 0.02f, "damage lands on contact");

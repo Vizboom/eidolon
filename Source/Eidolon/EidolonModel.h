@@ -38,6 +38,7 @@ private:
 	/** The game's axes and metre as they came out of the import. */
 	FVector Left = FVector::ZeroVector, Up = FVector::ZeroVector, Ahead = FVector::ZeroVector, Origin = FVector::ZeroVector;
 	float Unit = 100.f, Mirror = 1.f;
+	bool bSaidBroken = false;
 	TArray<FQuat> BindTurn;
 	TArray<FVector> BindScale;
 };

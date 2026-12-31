@@ -158,13 +158,23 @@ void UEidolonModel::Pose(const Eidolon::BodyPose& Now)
 {
 	Eidolon::RigPose Rig;
 	Eidolon::SolveRig(*Bones, Now, Rig);
+	// Unreal stops dead if it is asked to draw a bone turned by something that is not a rotation. Keep the last pose instead.
+	for (int32 i = 0; i < Eidolon::BoneCount; ++i)
+	{
+		const Eidolon::Quat& Q = Rig.Turn[i];
+		const Eidolon::Vec& At = Rig.At[i];
+		if (FMath::IsFinite(Q.X + Q.Y + Q.Z + Q.W) && FMath::IsFinite(At.X + At.Y + At.Z)) continue;
+		if (!bSaidBroken) UE_LOG(LogTemp, Error, TEXT("Eidolon: %s was given a broken pose at %s. Please report this."), *SkeletalMesh->GetName(), ANSI_TO_TCHAR(Eidolon::BoneNames[i]));
+		bSaidBroken = true;
+		return;
+	}
 	for (int32 i = 0; i < Eidolon::BoneCount; ++i) // parents come before their children
 	{
 		if (BindScale[i].IsZero()) continue; // the model has no such bone
 		const Eidolon::Quat& Q = Rig.Turn[i];
 		const FVector Axis = (Left * Q.X + Up * Q.Y + Ahead * Q.Z) * Mirror;
 		const FQuat Turn(Axis.X, Axis.Y, Axis.Z, Q.W);
-		SetBoneTransformByName(FName(Eidolon::BoneNames[i]), FTransform(Turn * BindTurn[i], Origin + ToModel(Rig.At[i]), BindScale[i]), EBoneSpaces::ComponentSpace);
+		SetBoneTransformByName(FName(Eidolon::BoneNames[i]), FTransform((Turn * BindTurn[i]).GetNormalized(), Origin + ToModel(Rig.At[i]), BindScale[i]), EBoneSpaces::ComponentSpace);
 	}
 	RefreshBoneTransforms(nullptr);
 

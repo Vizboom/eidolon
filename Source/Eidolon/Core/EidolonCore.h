@@ -128,6 +128,9 @@ namespace Eidolon
 	};
 
 	/** Plays blows on a biped. Same clock and curves as src/motion.js. */
+	/** Turn a body towards where it wants to face. Angles are in degrees, and Speed is kept between calls. */
+	void TurnToward(float& Yaw, float& Speed, float Want, float Dt);
+
 	class Animator
 	{
 	public:

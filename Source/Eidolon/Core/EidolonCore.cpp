@@ -146,12 +146,25 @@ namespace Eidolon
 		return Blend(F, End, K * K * (3.f - 2.f * K));
 	}
 
+	void TurnToward(float& Yaw, float& Speed, float Want, float Dt)
+	{
+		// A damped spring, so he swings round rather than snapping. It only holds together in short steps.
+		while (Dt > 0.f)
+		{
+			const float Step = std::min(Dt, 1.f / 60.f);
+			Speed += (std::remainder(Want - Yaw, 360.f) * 220.f - Speed * 28.f) * Step;
+			Yaw = std::remainder(Yaw + Speed * Step, 360.f);
+			Dt -= Step;
+		}
+	}
+
 	const BodyPose& Animator::Step(float Dt, const Motion& Mv)
 	{
 		if (FreezeT > 0) { FreezeT -= Dt; Dt *= 0.06f; }
 		// Fine steps while the blade is moving, so weapon trails are smooth at any frame rate.
 		const bool bFine = Move && !bHold && ActT + Dt > Dur[0] && ActT < Dur[0] + Dur[1] + Dur[2];
-		const int N = bFine ? std::max(1, static_cast<int>(std::ceil(Dt / 0.006f))) : 1;
+		// A long step is taken in pieces whatever he is doing, or the springs that carry his weight run away.
+		const int N = std::max(1, static_cast<int>(bFine ? std::ceil(Dt / 0.006f) : std::ceil(Dt / 0.05f - 0.001f)));
 		for (int i = 0; i < N; ++i) Advance(Dt / static_cast<float>(N), Mv);
 		return Out;
 	}

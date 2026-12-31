@@ -213,11 +213,10 @@ void AEidolonFighter::Tick(float DeltaSeconds)
 		else if (JumpIn <= 0.f) Jump();
 	}
 
-	// The body turns on a damped spring, so it swings round rather than snapping.
-	const float Before = GetActorRotation().Yaw;
-	YawSpeed += (FMath::FindDeltaAngleDegrees(Before, WantYaw) * 220.f - YawSpeed * 28.f) * Dt;
+	float Facing = GetActorRotation().Yaw;
 	if (bFallen) YawSpeed = 0.f;
-	SetActorRotation(FRotator(0.f, Before + YawSpeed * Dt, 0.f));
+	else Eidolon::TurnToward(Facing, YawSpeed, WantYaw, Dt);
+	SetActorRotation(FRotator(0.f, Facing, 0.f));
 
 	const FVector Velocity = GetVelocity(), Push = Dt > 0.f ? (Velocity - LastVelocity) / Dt : FVector::ZeroVector;
 	LastVelocity = Velocity;
