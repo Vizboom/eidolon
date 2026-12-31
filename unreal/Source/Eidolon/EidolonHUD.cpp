@@ -37,7 +37,8 @@ void AEidolonHUD::DrawHUD()
 	{
 		const Eidolon::AbilityDef& A = Eidolon::GetAbility(static_cast<Eidolon::EAbility>(i));
 		const float Size = 110.f, X = Mid + (i - Count / 2.f) * (Size + 6.f), Y = H - 98.f, Left = FMath::Max(Me.Cooldown[i], A.bOffGlobal ? 0.f : Me.Gcd);
-		const bool bReady = Left <= 0.f && Me.Rage >= A.Cost;
+		const bool bWounded = A.Below <= 0.f || (Foe.bAlive && Foe.Health / Foe.Stats.Health <= A.Below);
+		const bool bReady = Left <= 0.f && Me.Rage >= A.Cost && bWounded;
 		DrawRect(bReady ? FLinearColor(0.16f, 0.07f, 0.03f, 0.9f) : FLinearColor(0.03f, 0.03f, 0.03f, 0.85f), X, Y, Size, 56.f);
 		const FLinearColor Ink = bReady ? FLinearColor(1.f, 0.85f, 0.55f) : FLinearColor(0.5f, 0.5f, 0.5f);
 		Centred(FString::Printf(TEXT("%d"), i + 1), X + Size / 2.f, Y + 14.f, Ink);
