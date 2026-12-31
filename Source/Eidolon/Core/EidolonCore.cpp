@@ -263,8 +263,8 @@ namespace Eidolon
 		if (bPacing)
 		{
 			// Strides a second, and the share of each that a foot spends on the ground. A leg only reaches so far, so the faster the run, the longer the flight.
-			Cadence = (Speed < 3.f ? 0.8f + 0.2f * Speed : 1.4f + 0.075f * (Speed - 3.f)) * (1.f + 0.3f * Aside) * (Mv.Forward < -0.3f ? 1.15f : 1.f) / std::sqrt(Scale);
-			const float Want = Clamp((0.8f + 0.06f * Clamp((Speed - 2.f) / 3.f, 0, 1)) * (1.f - 0.4f * Aside) * (Mv.Forward < -0.3f ? 0.78f : 1.f) * Cadence / Speed, 0.16f, 0.62f);
+			Cadence = 0.85f * (Speed < 3.f ? 0.8f + 0.2f * Speed : 1.4f + 0.075f * (Speed - 3.f)) * (1.f + 0.3f * Aside) * (Mv.Forward < -0.3f ? 1.15f : 1.f) / std::sqrt(Scale);
+			const float Want = Clamp((0.9f - 0.04f * Clamp((Speed - 2.f) / 3.f, 0, 1)) * (1.f - 0.4f * Aside) * (Mv.Forward < -0.3f ? 0.78f : 1.f) * Cadence / Speed, 0.16f, 0.62f);
 			Duty = bWas ? Lerp(Duty, Want, std::min(1.f, Dt * 8.f)) : std::min(0.55f, Want);
 			if (!bWas)
 			{

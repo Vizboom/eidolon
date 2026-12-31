@@ -274,7 +274,7 @@ static void Gait()
 				Expect(Under < (Speed < 2.f && !Guard ? 42.f : 62.f), ("the leg he stands on is not crouched: " + At).c_str());
 				Expect(Most > 55.f && Most < 132.f && High < 72.f && Behind < -8.f, ("the leg swings behind him and through: " + At).c_str());
 				Expect(Ankle < 50.f, ("ankles do not fold: " + At).c_str()); Expect(Up - Low < 0.075f, ("hips stay steady: " + At).c_str());
-				Expect(Steps > 0.95f && Steps < 1.85f, ("no stuttering steps: " + At).c_str()); Expect(Jerk < Speed * 1.9f + 3.f, ("feet do not snap: " + At).c_str());
+				Expect(Speed > 2.f || Air < 0.005f * Time, ("one foot is always down in a walk: " + At).c_str()); Expect(Steps > 0.85f && Steps < 1.55f, ("no stuttering steps: " + At).c_str()); Expect(Jerk < Speed * 1.9f + 3.f, ("feet do not snap: " + At).c_str());
 			}
 }
 
