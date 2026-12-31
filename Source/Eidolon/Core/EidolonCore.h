@@ -56,6 +56,8 @@ namespace Eidolon
 		float Rest;
 		/** How far the weapon is rolled about its own length, so that its edge leads the cut. */
 		float Edge;
+		/** 1 while a blow should travel flat at the height of the waist. */
+		float Level;
 	};
 
 	/** The roll that turns the edge of a weapon into its path as an arm goes from one pose to the next, within a quarter turn since blades have two edges. Sure is 0 when it is not cutting sideways at all, as in a thrust. In EidolonRig.cpp. */
@@ -115,7 +117,8 @@ namespace Eidolon
 		/** A foot is planted, or U of the way through a step from where it left the floor. */
 		struct Tread { float X, Y, Z, Pitch, Yaw, FromX, FromY, FromZ, FromPitch, FromYaw, TanX, TanZ, ToX, ToZ, High, U, Time; bool bStep, bAimed; };
 		Tread Feet[2] = {};
-		float Cycle = 0, Cadence = 1, Duty = 0.6f, Drop = 0, Fast = 0, CarryK = 0, TwoK = 1, Edge = 0, EdgeFrom = 0, EdgeAim = 0;
+		float Cycle = 0, Cadence = 1, Duty = 0.6f, Drop = 0, Fast = 0, CarryK = 0, TwoK = 1, Edge = 0, EdgeFrom = 0, EdgeAim = 0, Give = 0, GiveV = 0;
+		bool bAloft = false;
 		int EdgeSwing = 0;
 		bool bPlaced = false, bPacing = false, bCarry = false;
 	};
@@ -178,6 +181,9 @@ namespace Eidolon
 		const char* Press(EAbility Id);
 		/** Pick an enemy without attacking it, or -1 for none. Nothing can be let go in the middle of a fight. */
 		void Select(int Index);
+		/** Pick the next enemy, starting with the nearest one in the direction the player is looking and going round them all before starting again. */
+		void SelectNext(float View, float Range = 45.f);
+		std::vector<int> Seen;
 		static constexpr float QueueWindow = 0.4f, ExposedBonus = 1.5f;
 		bool InCombat() const;
 		int NearestFoe(const Fighter& From, float Range) const;

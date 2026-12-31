@@ -47,7 +47,7 @@ Clips are picked by name. What was found and chosen is written to `Saved/Eidolon
 
 ## Controls
 
-WASD move, left click or Tab targets an enemy (click empty space to let go outside a fight), hold the right mouse button to turn the camera, wheel zoom, Space jump, R restart. The zoom stays where you leave it, and only the outer walls bring the camera closer.
+WASD move, Tab targets the nearest enemy and then the next one, left click targets the one you point at (click empty space to let go outside a fight), hold the right mouse button to turn the camera, wheel zoom, Space jump, R restart. The zoom stays where you leave it, and only the outer walls bring the camera closer.
 
 | Key | Ability | |
 | --- | --- | --- |

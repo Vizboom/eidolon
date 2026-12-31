@@ -38,7 +38,7 @@ private:
 	void UseAbility(int32 Slot);
 	void RestartFight();
 	void Select();
-	void SelectNearest();
+	void SelectNext();
 
 	UPROPERTY() USpringArmComponent* Boom;
 	UPROPERTY() UCameraComponent* Camera;

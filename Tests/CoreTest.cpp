@@ -122,8 +122,35 @@ static void Footing()
 	for (int i = 0; i < 120; ++i) Relaxed = A.Step(Dt, M).Carry;
 	M.Guard = 1; BodyPose P{}; for (int i = 0; i < 120; ++i) P = A.Step(Dt, M);
 	Expect(Relaxed > 0.99f && P.Carry < 0.01f && P.Two > 0.99f && P.Foot[0].Z - P.Foot[1].Z > 0.4f, "he readies his weapon and stance for an enemy");
+	{
+		RigPose R; SolveRig(WarriorRig, P, R);
+		const Vec Point = R.WeaponTurn * Vec(0, 0, 1);
+		Expect(std::fabs(R.WeaponAt.X) < 0.03f && std::fabs(Point.X) < 0.03f && Point.Z > 0.5f && Point.Y > 0.3f, "on guard the sword is straight out in front of him");
+		A.Strike("sweep"); float Low = 9, High = 0;
+		for (int i = 0; i < 120; ++i) { const BodyPose& Q = A.Step(Dt, M); SolveRig(WarriorRig, Q, R); if (A.Phase() > 0) for (float K : {0.f, 1.3f}) { const float Y = (R.WeaponAt + R.WeaponTurn * Vec(0, 0, K)).Y; Low = std::min(Low, Y); High = std::max(High, Y); } }
+		Expect(Low > 0.88f && High < 1.15f, "the sweep is level at the waist");
+	}
+	{
+		float Straightest = 180; std::string Which;
+		for (const char* Name : {"", "cleave", "recleave", "overhead", "sweep", "thrust"}) for (float Speed : {0.f, 1.6f, 7.f, -4.f}) for (int Guard : {0, 1})
+		{
+			Animator W; W.bFootwork = true; Motion N; N.Guard = static_cast<float>(Guard); N.Forward = Speed; N.Speed = std::fabs(Speed); RigPose R;
+			for (int i = 0; i < 240; ++i)
+			{
+				if (i == 60 && *Name) W.Strike(Name);
+				const BodyPose& Q = W.Step(Dt, N); SolveRig(WarriorRig, Q, R);
+				if (i > 30) for (int T : {BThighL, BThighR}) { const Vec U = R.At[T + 1] - R.At[T], L = R.At[T + 2] - R.At[T + 1]; const float Bent = std::acos(std::min(1.f, Dot(U, L) / Length(U) / Length(L))) * 57.2958f; if (Bent < Straightest) { Straightest = Bent; Which = std::string(Name) + " speed " + std::to_string(static_cast<int>(Speed)); } }
+			}
+		}
+		std::printf("knees: straightest is %.0f degrees bent (%s)\n", static_cast<double>(Straightest), Which.c_str());
+		Expect(Straightest > 22.f, "knees never lock");
+	}
 	Battle B; B.Reset(0, 0, 0); B.AddWarden(20, 0, 3.14f); B.Select(1);
 	Expect(B.Units[0].Target == 1 && !B.Units[0].bAuto && !B.InCombat(), "selecting is not attacking"); B.Select(-1); Expect(B.Units[0].Target == -1, "a target can be let go");
+	B.AddWarden(8, 1, 3.14f); B.AddWarden(-5, 0, 0); B.AddWarden(90, 0, 0); // ahead, behind and out of sight
+	std::string Order; for (int i = 0; i < 6; ++i) { B.SelectNext(0); Order += std::to_string(B.Units[0].Target); }
+	Expect(Order == "213213", ("Tab goes round every enemy in reach, nearest to the view first: " + Order).c_str()); Expect(!B.InCombat() && !B.Units[0].bAuto, "Tab does not attack");
+	B.Units[1].bAlive = B.Units[3].bAlive = false; B.SelectNext(0); B.SelectNext(0); Expect(B.Units[0].Target == 2, "Tab stays on the only enemy left");
 }
 
 static void Body()

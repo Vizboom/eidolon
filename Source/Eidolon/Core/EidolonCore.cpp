@@ -233,6 +233,8 @@ namespace Eidolon
 			else Edge = Lerp(Edge, 0, std::min(1.f, Dt * 8.f));
 		}
 		Out.Edge = Edge;
+		const bool bLevel = Move && Last == "sweep";
+		Out.Level = Lerp(Out.Level, bLevel && (CurPhase > 0 || ActT <= Dur[0]) ? 1.f : 0.f, std::min(1.f, Dt * (bLevel ? 16.f : 7.f)));
 	}
 
 	// Footwork. Each foot is either planted, and then stays put on the ground while the body travels over it, or in the air on its way to its next place.
@@ -321,7 +323,7 @@ namespace Eidolon
 				if (bPacing && !bStride && F.U > 0.9f) F.U = 1;
 				const float U = std::min(1.f, F.U), U2 = U * U, U3 = U2 * U, Ground = Duty / Cadence * 0.45f;
 				const float AimX = bPacing ? (i ? -1.f : 1.f) * (0.12f - 0.05f * Fast) + VX * Ground : HomeX[i], AimZ = bPacing ? 0.1f + VZ * Ground : HomeZ[i], ToYaw = bPacing ? (i ? -0.1f : 0.1f) + Out.HipYaw * 0.6f : HomeYaw[i];
-				const float High = bPacing ? (0.07f + 0.31f * Fast) * (Fwd > 0 ? 1.f : 0.6f) : std::min(0.12f, 0.03f + 0.16f * std::hypot(AimX - F.FromX, AimZ - F.FromZ));
+				const float High = bPacing ? (0.13f + 0.25f * Fast) * (Fwd > 0 ? 1.f : 0.6f) : std::min(0.17f, 0.05f + 0.22f * std::hypot(AimX - F.FromX, AimZ - F.FromZ));
 				// If he changes his mind in mid-step, the foot is steered to its new place rather than jumping there.
 				const float Steer = F.bAimed ? std::min(1.f, Dt * 14.f) : 1.f;
 				F.bAimed = true; F.ToX = Lerp(F.ToX, AimX, Steer); F.ToZ = Lerp(F.ToZ, AimZ, Steer); F.High = Lerp(F.High, High, Steer);
@@ -332,17 +334,22 @@ namespace Eidolon
 				F.Y = F.FromY * A0 + F.High * 6.75f * U * (1.f - U) * (1.f - U);
 				const float Land = !bPacing ? 0.f : Fwd > 0 ? -0.22f * (1.f - Fast) : 0.4f;
 				F.Pitch = F.FromPitch * (1.f - Smooth(U / 0.8f)) + (bPacing ? 0.75f * Fast : 0.12f) * std::sin(U * Tau * 0.5f) * (1.f - U) + Land * Smooth((U - 0.55f) / 0.45f);
-				if (F.U >= 1.f) { F.bStep = false; F.Y = 0; if (Amt > 0.3f || bLunge) bFoot = true; }
+				if (F.U >= 1.f) { F.bStep = false; F.Y = 0; GiveV += bPacing ? 0.12f : bLunge ? 0.8f : 0.3f; if (Amt > 0.3f || bLunge) bFoot = true; }
 			}
 		}
 
 		// Hips: a runner drops onto each landing and a walker rises over it. They sink as far as the planted legs need.
 		const float Bob = std::cos(2.f * Walk) * Amt, Air = std::min(1.f, Mv.Air);
-		float Need = 0.02f + 0.085f * G * (1.f - 0.6f * Amt) + 0.035f * Fast + Bob * (0.045f * Fast - 0.012f * (1.f - Fast)) + std::sin(T * 1.8f) * 0.004f;
+		// Knees give under his weight, and spring back: a little with every step, more with a blow or a landing.
+		if (Air > 0.5f) bAloft = true;
+		else if (bAloft) { bAloft = false; GiveV += 1.7f; }
+		GiveV += (-Give * 260.f - GiveV * 21.f) * Dt;
+		Give = Clamp(Give + GiveV * Dt, -0.03f, 0.16f);
+		float Need = 0.045f + 0.1f * G * (1.f - 0.6f * Amt) + 0.045f * Fast + Give + Bob * (0.045f * Fast - 0.008f * (1.f - Fast)) + std::sin(T * 1.8f) * 0.004f;
 		// At rest his weight settles on one leg, then the other, and he looks about him. On guard he stays light on both feet.
 		Out.Rest = Lerp(Out.Rest, (1.f - Amt) * (1.f - G) * (Move ? 0.f : 1.f), std::min(1.f, Dt * 7.f));
 		const float Lean = std::tanh(2.5f * std::sin(T * 0.42f)), About = std::sin(T * 0.37f);
-		Need += G * (1.f - Amt) * 0.012f * std::sin(T * 3.1f) + Out.Rest * 0.012f;
+		Need += G * (1.f - Amt) * 0.02f * std::sin(T * 3.1f) + Out.Rest * 0.012f;
 		Out.HipX = -0.01f + std::cos(Walk) * -0.025f * Amt - Lean * 0.045f * Out.Rest + std::sin(T * 1.55f) * 0.012f * G * (1.f - Amt);
 		Out.HeadY += Out.Rest * 0.5f * About * About * About;
 		Out.HeadX += Out.Rest * 0.05f * std::sin(T * 0.29f);
@@ -351,13 +358,14 @@ namespace Eidolon
 			const Tread& F = Feet[i];
 			FootPose& O = Out.Foot[i];
 			O.X = F.X; O.Y = F.Y; O.Z = F.Z; O.Pitch = F.Pitch; O.Yaw = F.Yaw; O.bDown = !F.bStep && F.Y < 0.01f;
-			if (!O.bDown) continue;
+			const float Due = O.bDown ? 1.f : F.bStep ? Smooth((F.U - 0.45f) / 0.5f) : 0.f; // a foot about to land already needs the room
+			if (Due <= 0.f) continue;
 			const float C = std::cos(F.Pitch), N = std::sin(F.Pitch), Back = -0.107f * C + 0.1f * N, AnkleY = 0.045f + 0.1f * C + 0.107f * N;
 			const float DX = F.X + Back * std::sin(F.Yaw) - Out.HipX - (i ? -0.1f : 0.1f), DZ = F.Z + Back * std::cos(F.Yaw) - Hips - 0.02f;
-			Need = std::max(Need, 0.978f - AnkleY - std::sqrt(std::max(0.2f, 0.69f - DX * DX - DZ * DZ)));
+			Need += std::max(0.f, 0.978f - F.Y - AnkleY - std::sqrt(std::max(0.12f, 0.64f - DX * DX - DZ * DZ)) - Need) * Due;
 		}
 		Need = Lerp(Need, 0, Air);
-		Drop = Lerp(Drop, std::min(0.4f, Need), std::min(1.f, Dt * (Need > Drop ? 40.f : 14.f)));
+		Drop = Lerp(Drop, std::min(0.42f, Need), std::min(1.f, Dt * (Need > Drop ? 34.f : 11.f)));
 		Out.HipDrop = Drop;
 		const float Way = bPacing && Speed > 0.7f ? std::atan2(VX * Fwd, std::fabs(VZ) + 0.01f) : 0.f;
 		Out.HipYaw = Lerp(Out.HipYaw, Clamp(Way * 0.5f, -0.7f, 0.7f), std::min(1.f, Dt * 10.f));
@@ -481,6 +489,24 @@ namespace Eidolon
 		Fighter& P = Units[0];
 		if (Index > 0 && Index < static_cast<int>(Units.size()) && Units[static_cast<size_t>(Index)].bAlive) P.Target = Index;
 		else if (Index < 0 && !InCombat()) { P.Target = -1; P.bAuto = false; }
+	}
+
+	void Battle::SelectNext(float View, float Range)
+	{
+		const Fighter& P = Units[0];
+		if (P.Target < 0) Seen.clear();
+		for (int Try = 0; Try < 2; ++Try)
+		{
+			int Best = -1; float BestD = 0;
+			for (const Fighter& F : Units)
+			{
+				if (F.bPlayer || !F.bAlive || F.Id == P.Target || Dist(P, F) > Range || std::find(Seen.begin(), Seen.end(), F.Id) != Seen.end()) continue;
+				const float D = Dist(P, F) + std::fabs(WrapAngle(AngleTo(P, F) - View)) * 12.f;
+				if (Best < 0 || D < BestD) { BestD = D; Best = F.Id; }
+			}
+			if (Best >= 0) { Seen.push_back(Best); Select(Best); return; }
+			Seen.clear();
+		}
 	}
 
 	const char* Battle::Press(EAbility Id)

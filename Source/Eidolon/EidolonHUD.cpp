@@ -1,5 +1,6 @@
 #include "EidolonHUD.h"
 
+#include "EidolonFighter.h"
 #include "EidolonGameMode.h"
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
@@ -55,6 +56,25 @@ void AEidolonHUD::DrawHUD()
 		Bar(Mid - 220.f, 40.f, 440.f, 22.f, Foe.Health / Foe.Stats.Health, FLinearColor(0.55f, 0.05f, 0.04f), FString::Printf(TEXT("Undercroft Warden  %d%%"), FMath::CeilToInt(Foe.Health / Foe.Stats.Health * 100.f)));
 		if (Foe.Cast) Bar(Mid - 160.f, 70.f, 320.f, 16.f, Foe.CastT / Foe.Cast->Cast, FLinearColor(0.6f, 0.4f, 0.08f), ANSI_TO_TCHAR(Foe.Cast->Name));
 	}
+	if (const AEidolonFighter* Body = Me.Target > 0 && Foe.bAlive ? Game->BodyOf(Me.Target) : nullptr)
+	{
+		// Brackets round the targeted enemy, and an arrow over its head.
+		const FVector Middle = Body->GetActorLocation(), Top = Project(Middle + FVector(0.f, 0.f, 150.f)), Foot = Project(Middle - FVector(0.f, 0.f, 135.f));
+		if (Top.Z > 0.f && Foot.Z > 0.f)
+		{
+			const FLinearColor Mark(1.f, 0.16f, 0.08f, 0.95f);
+			const float Tall = Foot.Y - Top.Y, Half = Tall * 0.32f, Long = FMath::Max(8.f, Tall * 0.13f), Thick = 3.f, X = (Top.X + Foot.X) / 2.f;
+			for (int32 i = 0; i < 4; ++i)
+			{
+				const bool bRight = (i & 1) != 0, bLow = (i & 2) != 0;
+				const float CX = X + (bRight ? Half : -Half), CY = bLow ? Foot.Y : Top.Y;
+				DrawRect(Mark, bRight ? CX - Long : CX, bLow ? CY - Thick : CY, Long, Thick);
+				DrawRect(Mark, bRight ? CX - Thick : CX, bLow ? CY - Long : CY, Thick, Long);
+			}
+			const float Bounce = 4.f * FMath::Sin(GetWorld()->GetTimeSeconds() * 5.f);
+			for (int32 i = 0; i < 7; ++i) DrawRect(Mark, X - (14.f - i * 2.f), Top.Y - 34.f + Bounce + i * 2.f, 28.f - i * 4.f, 2.f);
+		}
+	}
 	for (const FEidolonFloater& F : Game->Floaters)
 	{
 		// Numbers land big and settle, then drift away.
@@ -64,5 +84,5 @@ void AEidolonHUD::DrawHUD()
 	}
 	if (Game->NoticeLeft > 0.f) Centred(Game->Notice, Mid, H * 0.3f, FLinearColor(1.f, 0.4f, 0.3f), 1.3f);
 	if (!Me.bAlive || !Foe.bAlive) Centred(Me.bAlive ? TEXT("The warden falls. Press R to fight again.") : TEXT("You have died. Press R to try again."), Mid, H * 0.4f, FLinearColor(1.f, 0.85f, 0.5f), 2.f);
-	Centred(TEXT("WASD move   Click or Tab to target   Hold right mouse to turn camera   Wheel zoom   Space jump   1-6 abilities   R restart"), Mid, H - 18.f, FLinearColor(0.75f, 0.75f, 0.75f));
+	Centred(TEXT("WASD move   Tab or click to target   Hold right mouse to turn camera   Wheel zoom   Space jump   1-6 abilities   R restart"), Mid, H - 18.f, FLinearColor(0.75f, 0.75f, 0.75f));
 }

@@ -83,7 +83,7 @@ void AEidolonGameMode::SelectAtPointer(const APlayerController* Player)
 	float X, Y;
 	if (!Player || Battle.Units.size() < 2 || !Player->GetMousePosition(X, Y)) return;
 	int32 Found = -1;
-	for (int32 i = 1; i < 2; ++i)
+	for (int32 i = 1; BodyOf(i); ++i)
 	{
 		// Clicking anywhere on the body will do, measured on screen from the floor to over its head.
 		const FVector Middle = BodyOf(i)->GetActorLocation();
@@ -91,14 +91,18 @@ void AEidolonGameMode::SelectAtPointer(const APlayerController* Player)
 		if (!Player->ProjectWorldLocationToScreen(Middle + FVector(0.f, 0.f, 150.f), Top) || !Player->ProjectWorldLocationToScreen(Middle - FVector(0.f, 0.f, 130.f), Foot)) continue;
 		if (Y > Top.Y && Y < Foot.Y && FMath::Abs(X - (Top.X + Foot.X) / 2.f) < (Foot.Y - Top.Y) * 0.35f) Found = i;
 	}
+	const int32 Before = Battle.Units[0].Target;
 	Battle.Select(Found);
+	if (Found > 0 && Found != Before) Effects->Play(Eidolon::ESound::Ready, 0.35f);
 }
 
-void AEidolonGameMode::SelectNearest()
+void AEidolonGameMode::SelectNext(float ViewYaw)
 {
-	if (Battle.Units.size() < 2) return;
-	const Eidolon::Fighter &Me = Battle.Units[0], &Foe = Battle.Units[1];
-	if (FMath::Square(Me.X - Foe.X) + FMath::Square(Me.Y - Foe.Y) < 40.f * 40.f) Battle.Select(1);
+	if (!Hero || Battle.Units.size() < 2) return;
+	const int32 Before = Battle.Units[0].Target;
+	Battle.SelectNext(FMath::DegreesToRadians(ViewYaw));
+	if (Battle.Units[0].Target < 0) { Notice = TEXT("No enemy near enough"); NoticeLeft = 1.2f; }
+	else if (Battle.Units[0].Target != Before) Effects->Play(Eidolon::ESound::Ready, 0.35f);
 }
 
 void AEidolonGameMode::Tick(float DeltaSeconds)

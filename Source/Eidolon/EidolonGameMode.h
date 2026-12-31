@@ -27,10 +27,11 @@ public:
 
 	void UseAbility(int32 Slot);
 	void ResetFight();
+	AEidolonFighter* BodyOf(int32 Index) const;
 	/** Target the enemy under the pointer, or none. */
 	void SelectAtPointer(const APlayerController* Player);
-	/** Target the enemy if it is close enough to see clearly. */
-	void SelectNearest();
+	/** Target the next enemy, nearest to where the camera looks first. */
+	void SelectNext(float ViewYaw);
 
 	Eidolon::Battle Battle;
 	TArray<FEidolonFloater> Floaters;
@@ -48,7 +49,6 @@ private:
 	void Landed(const Eidolon::Event& Event, AEidolonFighter* From, AEidolonFighter* To);
 	void Float(const AEidolonFighter* Over, const FString& Text, const FLinearColor& Colour, float Size, float Height = 130.f);
 	void Happened(const Eidolon::Event& Event);
-	AEidolonFighter* BodyOf(int32 Index) const;
 
 	UPROPERTY() AEidolonHero* Hero;
 	UPROPERTY() AEidolonWarden* Warden;
