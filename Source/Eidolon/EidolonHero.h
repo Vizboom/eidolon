@@ -36,6 +36,7 @@ private:
 	void LookUpDown(float Value) { if (IsLooking()) AddControllerPitchInput(Value); }
 	void Zoom(float Value);
 	void UseAbility(int32 Slot);
+	void StartJump();
 	void RestartFight();
 	void Select();
 	void SelectNext();
@@ -43,6 +44,8 @@ private:
 	UPROPERTY() USpringArmComponent* Boom;
 	UPROPERTY() UCameraComponent* Camera;
 	float Ahead = 0.f, Across = 0.f, ShakeLeft = 0.f;
+	/** Seconds until he leaves the ground, while he bends his knees. */
+	float JumpIn = 0.f;
 	/** Camera distance in centimetres. Only the player's mouse wheel changes it, and it is remembered between sessions. */
 	float Distance = 750.f;
 };

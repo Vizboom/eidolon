@@ -278,6 +278,57 @@ static void Gait()
 			}
 }
 
+/** A jump: he gathers, stretches, tucks, reaches for the floor and takes the weight, with nothing snapping and no foot through the floor. */
+static void Jumping()
+{
+	const float Dt = 1.f / 120;
+	float Snap = 0, Sunk = 0, StepDip = 0; std::string SnapAt, SunkAt;
+	for (const RigBind* Bind : {&WarriorRig, &PaladinRig})
+		for (float Speed : {0.f, 1.6f, 3.f, 7.f, -4.f})
+			for (int Guard : {0, 1})
+				for (const char* Blow : {"", "slash", "overhead"})
+					for (int Start = 0; Start < (Blow[0] ? 2 : 5); ++Start)
+						for (float Up : {5.2f, 0.f}) // a jump, or a step off a low edge
+						{
+							if (Blow[0] && Up <= 0.f) continue;
+							Animator A; A.bFootwork = true; A.Style = Bind == &WarriorRig ? EStyle::Two : EStyle::One;
+							Motion M; M.Guard = static_cast<float>(Guard); M.Forward = Speed; M.Speed = std::fabs(Speed);
+							for (int i = 0; i < 200 + Start * 21; ++i) A.Step(Dt, M);
+							RigPose R, Prev; float H = 0, V = 0, Stand = 0, Gathered = 0, Straight = 9, Tucked = 0, Landing = 9, Taken = 0, After = 0; bool bUp = false, bDone = false; int LandedAt = 0;
+							const std::string At = std::string(Bind == &WarriorRig ? "warrior" : "paladin") + " at " + std::to_string(Speed).substr(0, 4) + (Guard ? " ready " : " relaxed ") + Blow;
+							const int Leave = Up > 0.f ? 12 : 1;
+							for (int i = 0; i < 260; ++i)
+							{
+								M.Crouch = i > 0 && i < Leave && Up > 0.f ? 1.f : 0.f;
+								if (i == Leave) { bUp = true; V = Up; if (Up <= 0.f) H = 0.04f; }
+								if (bUp) { V -= 14.7f * Dt; H += V * Dt; if (H <= 0.f && V < 0.f) { H = 0; bUp = false; bDone = true; LandedAt = i; } }
+								M.Air = bUp ? 1.f : 0.f; M.Rise = V; M.Height = H;
+								if (Blow[0] && i == 40) A.Strike(Blow);
+								const BodyPose& P = A.Step(Dt, M); SolveRig(*Bind, P, R);
+								if (i == 0) Stand = P.HipDrop;
+								const float Fold = (Length(R.At[BHips] - R.At[BFootL]) + Length(R.At[BHips] - R.At[BFootR])) * 0.5f;
+								if (i < Leave) Gathered = std::max(Gathered, P.HipDrop - Stand);
+								else if (bUp) { if (V > 3.f) Straight = std::min(Straight, -Fold); else if (std::fabs(V) < 1.f) Tucked = std::max(Tucked, -Fold + 2.f); else if (V < 0.f) Landing = Fold; }
+								else if (bDone && i < LandedAt + 40) Taken = std::max(Taken, P.HipDrop - Stand);
+								if (i == 259) After = std::fabs(P.HipDrop - Stand);
+								if (i && !Blow[0]) for (int B = 0; B < BoneCount; ++B) { const float J = Length(R.At[B] - Prev.At[B]); if (!(J <= Snap)) { Snap = J; SnapAt = At + " bone " + std::to_string(B) + " step " + std::to_string(i); } }
+								for (int F = 0; F < 2; ++F) { const float Deep = -(P.Foot[F].Y + H); if (!(Deep <= Sunk)) { Sunk = Deep; SunkAt = At; } }
+								for (int B = 0; B < BoneCount; ++B) if (!(Length(R.At[B]) < 4.f)) { Expect(false, ("every bone stays on him: " + At).c_str()); break; }
+								Prev = R;
+							}
+							if (Up <= 0.f) { if (Speed == 0.f && !Blow[0]) StepDip = std::max(StepDip, Taken); continue; }
+							if (Speed == 0.f && !Blow[0])
+							{
+								Expect(Gathered > 0.06f, ("he bends his knees before a jump: " + At).c_str());
+								Expect(-Straight > 0.8f && 2.f - Tucked < -Straight - 0.12f, ("legs stretch, then tuck: " + At).c_str());
+								Expect(Landing > 0.78f, ("legs reach for the floor: " + At).c_str());
+								Expect(Taken > 0.08f && After < 0.05f, ("he takes the landing in his knees and stands up again: " + At).c_str());
+							}
+						}
+	std::printf("jump: quickest joint %.1f cm in 1/120 s (%s), feet %.1f cm under the floor (%s), a small step dips him %.1f cm\n", static_cast<double>(Snap * 100), SnapAt.c_str(), static_cast<double>(Sunk * 100), SunkAt.c_str(), static_cast<double>(StepDip * 100));
+	Expect(Snap < 0.12f, "nothing snaps in a jump"); Expect(Sunk < 0.03f, "feet stay above the floor in a jump"); Expect(StepDip < 0.05f, "a small step is not a landing");
+}
+
 /** The left arm: elbow tucked in and low, and the hand on the end of the forearm the right way round. */
 static void LeftArm()
 {
@@ -486,7 +537,7 @@ static void Tank()
 
 int main()
 {
-	Parity(); Swings(); Body(); Edges(); Wrists(); Footing(); Gait(); LeftArm(); Abilities(); Sounds(); Tank();
+	Parity(); Swings(); Body(); Edges(); Wrists(); Footing(); Gait(); Jumping(); LeftArm(); Abilities(); Sounds(); Tank();
 	{ // damage lands at contact, not when the arm starts moving
 		Battle B; B.Reset(0, 0, 0); B.AddWarden(2, 0, 3.14f); float Swing = -1, Hit = -1; B.OnEvent = [&](const Event& E) { if (E.Source == 0 && E.Type == EEvent::Swing && Swing < 0) Swing = B.Time; if (E.Source == 0 && E.Type == EEvent::Hit && Hit < 0) Hit = B.Time; };
 		B.Units[0].Target = 1; B.Units[0].bAuto = true; for (int i = 0; i < 200; ++i) B.Step(0.01f); Expect(Swing >= 0 && std::fabs(Hit - Swing - ContactTime(EStyle::Two)) < 0.02f, "damage lands on contact");

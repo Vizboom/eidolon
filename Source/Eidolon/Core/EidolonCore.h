@@ -36,6 +36,8 @@ namespace Eidolon
 	struct Motion
 	{
 		float Speed = 0, Forward = 0, Side = 0, Air = 0, Guard = 0, LeanX = 0, LeanZ = 0, Turn = 0; // Turn is radians a second, positive to the left
+		/** In the air: upward speed in metres a second, and how far the feet are above the floor. Crouch is 1 while gathering for a jump. */
+		float Rise = 0, Height = 1, Crouch = 0;
 		bool bAlive = true;
 	};
 	/** One foot of a body with knees, relative to the character. X, Y and Z are the ball of the foot, with Y above the floor. Pitch lifts the heel. */
@@ -57,6 +59,8 @@ namespace Eidolon
 		float One, Wary;
 		/** Shove drives the shield out in front, or draws it in below 0. Hail holds the weapon up high to call an enemy over. */
 		float Shove, Hail;
+		/** The arms in a jump: thrown up at 1, swung down and back at -1. */
+		float Loft;
 		/** 1 with the shield swung aside, to let the weapon across in front of him. */
 		float Open;
 		/** 1 standing about with nothing to fight. */
@@ -124,12 +128,17 @@ namespace Eidolon
 		PoseRow From{}, Cur{};
 		bool bHold = false, bWent = false, bContact = false, bWhoosh = false, bFoot = false, bHasCur = false;
 		int CurPhase = 0, Swings = 0;
+		float Behind = 0; // how far the arms and chest still trail the stride, after it started afresh
 		float T = 0, Walk = 0, Amt = 0, Run = 0, GuardK = 0, Head = 0, SwayX = 0, SwayZ = 0, SwayVX = 0, SwayVZ = 0;
 		BodyPose Out{};
 		/** bStride: swinging with the walk or run, Off away from its path. Otherwise a foot is planted, or U of the way through a step from where it left the floor. */
 		struct Tread { float X, Y, Z, Pitch, Yaw, FromX, FromY, FromZ, FromPitch, FromYaw, TanX, TanZ, ToX, ToZ, High, U, Time, OffX, OffY, OffZ, OffPitch, OffYaw; bool bStep, bAimed, bStride; };
 		Tread Feet[2] = {};
 		float Cycle = 0, Cadence = 1, Duty = 0.6f, Drop = 0, Fast = 0, CarryK = 0, TwoK = 1, Lag = 0, LagFrom = 0, Cock = 1, CockFrom = 1, Roll = 0, RollFrom = 0, Shoulders = 0, Draw = 0, DrawFrom = 0, Lead = 0, Give = 0, GiveV = 0;
+		/** A jump: time in the air, last upward speed, how hard and how long ago he landed, and how far into the crouch he is. Ahead is the foot that lands first. */
+		float AirT = 0, LastRise = 0, LandT = 9, Impact = 0, Crouch = 0, Stoop = 0, Loft = 0;
+		int Ahead = 0;
+		bool bSprang = false; // jumped, rather than stepping off an edge
 		bool bAloft = false;
 		float Shove = 0, Hail = 0, Open = 0;
 		int WristSwing = 0;

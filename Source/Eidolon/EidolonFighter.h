@@ -32,6 +32,8 @@ public:
 	float SwingImpact = 0.f;
 	/** From the hand to the end of the weapon, for its trail, in centimetres before Size is applied. */
 	float WeaponReach = 142.f;
+	/** Gathering for a jump, 0 or 1. */
+	float Gather = 0.f;
 	bool HasModel() const { return Model != nullptr; }
 	bool IsWearingArt() const { return Art != nullptr; }
 	/** Shove the body along Way, in centimetres a second. */

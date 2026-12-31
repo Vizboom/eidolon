@@ -259,6 +259,7 @@ namespace Eidolon
 	{
 		const float Speed = std::hypot(Mv.Forward, Mv.Side) / Scale, Aside = Speed > 0.1f ? std::fabs(Mv.Side) / Scale / Speed : 0.f;
 		const bool bWas = bPacing;
+		const float Was = Cycle, Swung = Walk;
 		bPacing = Mv.bAlive && Mv.Air < 0.5f && Speed > (bPacing ? 0.4f : 0.7f);
 		if (bPacing)
 		{
@@ -272,11 +273,22 @@ namespace Eidolon
 				// Set off with the foot that is behind, as if already part of the way through a stride, so that the other is not left standing.
 				const bool bRight = Feet[1].Z * Mv.Forward + Feet[1].X * Mv.Side < Feet[0].Z * Mv.Forward + Feet[0].X * Mv.Side;
 				Cycle = Duty + (bRight ? 0.12f : 0.62f);
+				if (bAloft && AirT < 0.12f) Cycle = Was; // a small step: carry on
+				else if (bAloft) Cycle = Ahead ? 0.f : 0.5f; // out of a leap, straight onto the leading foot
 			}
 			Cycle += Dt * Cadence;
 			Cycle -= std::floor(Cycle);
 		}
-		Walk = (Cycle - Duty * 0.5f) * Tau; // the right foot is under the hips at 0, so arms and chest keep time with the legs
+		if (bAloft && !bPacing && Speed > 2.f)
+		{
+			// Arms and hips swing on through a leap, to be in time with the stride he lands in.
+			const float To = (Ahead ? 0.f : 0.5f) - Cycle;
+			Cycle += (To - std::floor(To + 0.5f)) * std::min(1.f, Dt * 8.f);
+		}
+		Walk = (Cycle - Duty * 0.5f) * Tau;
+		if (bPacing && !bWas) Behind = (Swung - Walk) - Tau * std::floor((Swung - Walk) / Tau + 0.5f);
+		Behind *= std::exp(-Dt * 9.f);
+		Walk += Behind; // the right foot is under the hips at 0, so arms and chest keep time with the legs
 	}
 
 	namespace
@@ -349,6 +361,29 @@ namespace Eidolon
 			const float Along = K.Along * Travel * Fwd / std::max(0.1f, Speed);
 			return FootPose{(i ? -1.f : 1.f) * (0.115f - 0.045f * Fast) + VX * Along, K.High * Size, Hips + (Fwd > 0 ? 0.02f : 0.07f) + VZ * Along, K.Pitch * Size * (0.25f + 0.75f * Straight) * (Fwd > 0 ? 1.f : 0.7f), (i ? -0.1f : 0.1f) + Out.HipYaw * 0.6f, false};
 		};
+		// A jump. He pushes off with straight legs and pointed toes, tucks, and reaches for the floor. From a run it is a leap from one foot to the other.
+		const bool bAir = Mv.Air > 0.5f, bLanded = bAloft && !bAir;
+		if (bAir && !bAloft)
+		{
+			AirT = 0; bSprang = Mv.Rise > 1.f;
+			const float R = Cycle - std::floor(Cycle), L = Cycle + 0.5f - std::floor(Cycle + 0.5f);
+			Ahead = Speed > 1.5f && R > L ? 1 : 0; // the foot already swinging through
+		}
+		if (bAir) { AirT += Dt; LastRise = Mv.Rise; }
+		LandT = bAir ? 9.f : LandT + Dt;
+		if (bLanded) { LandT = 0; Impact = Clamp((-LastRise - 0.8f) / 4.4f, 0.f, 1.3f); bFoot = bFoot || Impact > 0.1f; }
+		const float Leap = Clamp((Speed - 1.5f) / 3.f, 0, 1) * (Fwd > 0 ? 1.f : 0.f);
+		const float Push = bSprang && AirT < 0.3f ? 1.f - Smooth((AirT - 0.05f) / 0.17f) : 0.f, Reach = Mv.Rise < 0.f ? (1.f - Push) * Smooth((0.75f - Mv.Height) / 0.5f) : 0.f, Tuck = 1.f - Push - Reach;
+		const auto Flight = [&](int i)
+		{
+			struct Spot { float Y, Z, Pitch; };
+			const auto Mix3 = [&](const Spot& A, const Spot& B, const Spot& C) { return Spot{A.Y * Push + B.Y * Tuck + C.Y * Reach, A.Z * Push + B.Z * Tuck + C.Z * Reach, A.Pitch * Push + B.Pitch * Tuck + C.Pitch * Reach}; };
+			const bool bLead = i == Ahead;
+			const Spot Up = bLead ? Mix3({-0.07f, -0.03f, 1.05f}, {0.3f, 0.17f, 0.45f}, {0.f, 0.13f + 0.1f * G, 0.12f}) : Mix3({-0.07f, -0.07f, 1.1f}, {0.25f, -0.09f, 0.85f}, {0.f, 0.f - 0.2f * G, 0.3f});
+			const Spot Over = bLead ? Mix3({0.4f, 0.32f, 0.35f}, {0.36f, 0.46f, 0.1f}, {0.f, 0.4f, -0.12f}) : Mix3({-0.05f, -0.5f, 1.15f}, {0.3f, -0.5f, 1.35f}, {0.34f, -0.3f, 1.3f});
+			const float Along = Over.Z * Leap / std::max(0.1f, Speed);
+			return FootPose{(i ? -1.f : 1.f) * Lerp(0.13f + 0.05f * G, 0.08f, Leap) + VX * Along, Lerp(Up.Y, Over.Y, Leap), Up.Z * (1.f - Leap) + VZ * Along, Lerp(Up.Pitch, Over.Pitch, Leap), i ? -0.12f : 0.12f, false};
+		};
 		const float HopTime = 0.17f; // for a foot put down again out of turn
 		const auto Settle = [&](Tread& F, const FootPose& At) { F.OffX = F.X - At.X; F.OffY = F.Y - At.Y; F.OffZ = F.Z - At.Z; F.OffPitch = F.Pitch - At.Pitch; F.OffYaw = Wrap(F.Yaw - At.Yaw); };
 
@@ -363,7 +398,8 @@ namespace Eidolon
 				const float K = std::min(1.f, Dt * Rate);
 				F.X = Lerp(F.X, X, K); F.Y = Lerp(F.Y, Y, K); F.Z = Lerp(F.Z, Z, K); F.Pitch = Lerp(F.Pitch, Pitch, K); F.Yaw += Wrap(Yaw - F.Yaw) * K; F.bStep = false;
 			};
-			if (Mv.Air > 0.5f) { Chase(HomeX[i], i ? 0.3f : 0.2f, i ? -0.2f : 0.22f, i ? 0.7f : 0.3f, 0, 9); continue; }
+			if (bAir) { const FootPose At = Flight(i); Chase(At.X, At.Y, At.Z, At.Pitch, At.Yaw, (15.f + 15.f * Reach) * (bSprang ? 1.f : std::min(1.f, AirT / 0.12f))); continue; }
+			if (bLanded && F.Y < (bPacing ? 0.02f : 0.09f)) F.Y = 0; // down with the rest of him
 			if (i && V[12] != 0.f) { Chase(-0.11f, std::max(0.05f, 0.9f - 0.85f * std::cos(V[12])), Hips - 0.85f * std::sin(V[12]), V[12] < 0.f ? -0.7f : 0.6f, 0, 45); continue; }
 			if (Spin != 0.f && !bPacing) { Chase(HomeX[i], 0.03f, HomeZ[i], 0.35f, HomeYaw[i], 28); continue; }
 
@@ -377,7 +413,8 @@ namespace Eidolon
 				const float X = F.X - VX * Dt, Z = F.Z - VZ * Dt;
 				F.X = X * TC - Z * TS; F.Z = Z * TC + X * TS; F.Yaw = Wrap(F.Yaw - Mv.Turn * Dt);
 				const float OffX = HomeX[i] - F.X, OffZ = HomeZ[i] - F.Z;
-				if (F.Y > 0.02f) Lift(0.14f); // just come down from a kick, a spin or a fall
+				if (F.Y > 0.02f && bPacing) { F.bStep = F.bStride = true; F.Time = 0; Settle(F, Path(i, P)); }
+				else if (F.Y > 0.02f) Lift(0.14f); // just come down from a kick, a spin or a fall
 				else if (bPacing)
 				{
 					const FootPose At = Path(i, P);
@@ -424,8 +461,10 @@ namespace Eidolon
 		// Hips: a walker vaults over each planted leg, and a runner sinks onto it and springs up. They also sink as far as the planted legs need.
 		const float Bob = std::cos(2.f * Walk) * Amt, Air = std::min(1.f, Mv.Air);
 		// Knees give under his weight, and spring back: a little with every step, more with a blow or a landing.
-		if (Air > 0.5f) bAloft = true;
-		else if (bAloft) { bAloft = false; GiveV += 1.7f; }
+		bAloft = bAir;
+		// Gathering himself before a jump, and taking the weight after one: quick to sink, slower to rise. A runner carries most of it on into his stride.
+		const float Soft = 1.f - 0.6f * std::min(1.f, Fast), Taken = Impact * (LandT < 0.1f ? Smooth(LandT / 0.1f) : 1.f - Smooth((LandT - 0.1f) / (0.24f + 0.18f * Soft)));
+		Crouch = Lerp(Crouch, bAir ? 0.f : Mv.Crouch, std::min(1.f, Dt * 26.f));
 		GiveV += (-Give * 260.f - GiveV * 21.f) * Dt;
 		Give = Clamp(Give + GiveV * Dt, -0.03f, 0.16f);
 		float Need = Lerp(0.045f, 0.018f + 0.037f * std::min(1.f, Fast), std::min(1.f, Amt * 2.f)) + 0.1f * G * (1.f - 0.75f * Amt) + Give + Bob * Lerp(-0.012f, 0.02f, std::min(1.f, Fast)) + std::sin(T * 1.8f) * 0.004f;
@@ -447,8 +486,8 @@ namespace Eidolon
 			const float DX = F.X + Back * std::sin(F.Yaw) - Out.HipX - (i ? -0.1f : 0.1f), DZ = F.Z + Back * std::cos(F.Yaw) - Hips - 0.02f;
 			Need += std::max(0.f, 0.978f - F.Y - AnkleY - std::sqrt(std::max(0.12f, Lerp(0.64f, 0.7f, std::min(1.f, Amt * 2.f)) - DX * DX - DZ * DZ)) - Need) * Due;
 		}
-		Need = Lerp(Need, 0, Air);
-		Drop = Lerp(Drop, std::min(0.42f, Need), std::min(1.f, Dt * (Need > Drop ? 34.f - 6.f * Amt : 11.f + 11.f * Amt)));
+		Need = Lerp(Need + (0.17f * Crouch + 0.2f * Taken) * Soft, 0, Air);
+		Drop = Lerp(Drop, std::min(0.42f, Need), std::min(1.f, Dt * (Need > Drop ? 34.f - 6.f * Amt : bAir ? 18.f : 11.f + 11.f * Amt)));
 		Out.HipDrop = Drop;
 		const float Way = bPacing && Speed > 0.7f ? std::atan2(VX * Fwd, std::fabs(VZ) + 0.01f) : 0.f;
 		Out.HipYaw = Lerp(Out.HipYaw, Clamp(Way * 0.5f, -0.7f, 0.7f), std::min(1.f, Dt * 10.f));
@@ -464,6 +503,10 @@ namespace Eidolon
 		Out.Two = Style == EStyle::Two ? Smooth(TwoK) : 0.f;
 		Out.One = Style == EStyle::One ? 1.f : 0.f; Out.Wary = G;
 		Out.ArmSwing = S * std::min(1.f, Amt * 1.6f); Out.Jog = Fast * Amt;
+		const float Aloft = Move || Out.Ready < 0.5f ? 0.f : 1.f; // a blow has first call on his body
+		Stoop = Lerp(Stoop, bAir ? Lerp(-0.1f * Push + 0.2f * Tuck + 0.12f * Reach, 0.06f, Leap) : (0.3f * Crouch + 0.34f * Taken) * Soft, std::min(1.f, Dt * 16.f));
+		Loft = Lerp(Loft, Aloft * (bAir ? Push + 0.75f * Tuck + 0.5f * Reach : -Crouch - 0.6f * Taken * Soft), std::min(1.f, Dt * (bAir ? 13.f : 18.f)));
+		Out.Loft = Loft; Out.TorsoX += Stoop * Aloft; Out.HeadX -= 0.75f * Stoop * Aloft;
 		Out.TorsoX += 0.13f * Out.Jog * Fwd; Out.HeadX -= 0.1f * Out.Jog * Fwd; // leans into a run
 	}
 

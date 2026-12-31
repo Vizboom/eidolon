@@ -5,7 +5,9 @@
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "CollisionQueryParams.h"
 #include "Engine/StaticMesh.h"
+#include "Engine/World.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "UObject/ConstructorHelpers.h"
@@ -131,6 +133,7 @@ void AEidolonFighter::ResetBody(const FVector& Where, float Yaw)
 	Anim.bBlunt = bBlunt;
 	Anim.Style = Style; Anim.Scale = Size; Anim.Random.State = static_cast<unsigned>(FMath::Rand()) + 1u;
 	DashLeft = YawSpeed = Fall = 0.f;
+	Gather = 0.f;
 	bFallen = bFighting = bAlert = false;
 	SwingImpact = 0.f;
 	WantYaw = Yaw;
@@ -175,6 +178,17 @@ void AEidolonFighter::Tick(float DeltaSeconds)
 	Move.Forward = IsDashing() ? Move.Speed : FVector::DotProduct(Velocity, Ahead) / 100.f;
 	Move.Side = -FVector::DotProduct(Velocity, Right) / 100.f; // positive to the left
 	Move.Air = GetCharacterMovement()->IsFalling() ? 1.f : 0.f;
+	Move.Crouch = Gather;
+	if (Move.Air > 0.f)
+	{
+		// How far off the floor he is, so that his legs can reach for it in time.
+		const FVector Sole = GetActorLocation() - FVector(0.f, 0.f, GetCapsuleComponent()->GetScaledCapsuleHalfHeight());
+		FHitResult Ground;
+		FCollisionQueryParams Others;
+		Others.AddIgnoredActor(this);
+		Move.Rise = Velocity.Z / 100.f;
+		Move.Height = GetWorld()->LineTraceSingleByChannel(Ground, Sole + FVector(0.f, 0.f, 20.f), Sole - FVector(0.f, 0.f, 300.f), ECC_Visibility, Others) ? FMath::Max(0.f, (Sole.Z - Ground.ImpactPoint.Z) / 100.f) : 3.f;
+	}
 	Move.Guard = (bFighting || bAlert) && !bFallen ? 1.f : 0.f;
 	Move.LeanX = FMath::Clamp(FVector::DotProduct(Lean, Ahead) * 0.00008f, -0.2f, 0.2f);
 	Move.LeanZ = FMath::Clamp(FMath::DegreesToRadians(YawSpeed) * Move.Speed * 0.009f, -0.22f, 0.22f);

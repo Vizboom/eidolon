@@ -146,12 +146,12 @@ namespace Eidolon
 		if (Ward > 0.f)
 		{
 			// On guard the sword stands straight out in front, splitting him down the middle, and rides his stride.
-			const Vec At = RigAt + Rig * Vec(-RigAt.X, 1.18f - 0.03f * std::fabs(P.ArmSwing), 0.46f + 0.02f * P.ArmSwing);
+			const Vec At = RigAt + Rig * Vec(-RigAt.X, 1.18f - 0.03f * std::fabs(P.ArmSwing) + 0.1f * P.Loft, 0.46f + 0.02f * P.ArmSwing);
 			Held = Held + (At - Held) * Ward;
 		}
 		if (P.Carry > 0.f)
 		{
-			const Vec At = Out.At[BArmR] + Chest * Vec(-0.02f, -0.17f - 0.012f * std::fabs(P.ArmSwing), 0.33f + 0.025f * P.ArmSwing);
+			const Vec At = Out.At[BArmR] + Chest * Vec(-0.02f, -0.17f - 0.012f * std::fabs(P.ArmSwing) + 0.03f * P.Loft, 0.33f + 0.025f * P.ArmSwing);
 			Held = Held + (At - Held) * P.Carry;
 		}
 		// With a shield: arms easy at his sides, or the shield up in front and the weapon cocked by the shoulder.
@@ -161,7 +161,7 @@ namespace Eidolon
 		{
 			const float K = P.ArmSwing * (1.f - 0.6f * P.Wary);
 			const Vec At = Out.At[BArmR] + Chest * Stance(Vec(-0.13f, -0.5f, 0.12f + 0.16f * K), Vec(-0.2f, -0.1f, 0.37f + 0.04f * K));
-			Held = Held + (At + Chest * Vec(-0.06f, 0.5f, -0.12f) * P.Hail - Held) * Solo;
+			Held = Held + (At + Chest * (Vec(-0.06f, 0.5f, -0.12f) * P.Hail + (P.Loft > 0.f ? Vec(-0.15f, 0.1f, 0.2f) : Vec(0.03f, 0.f, 0.22f)) * P.Loft) - Held) * Solo;
 		}
 		if (Drawn > 0.f)
 		{
@@ -250,12 +250,13 @@ namespace Eidolon
 				const float K = P.ArmSwing, Big = 0.75f + 0.25f * P.Jog;
 				const Vec Pump = Out.At[BArmL] + Chest * Vec(0.075f - 0.045f * std::max(0.f, -K) * Big + 0.03f * std::max(0.f, K), -0.39f - 0.11f * (1.f - P.Jog) + (0.13f * std::max(0.f, -K) - 0.08f * std::max(0.f, K)) * Big, 0.13f - 0.05f * (1.f - P.Jog) - (K > 0.f ? 0.17f : 0.25f) * K * Big);
 				const Vec Hang = Out.At[BArmL] + Vec(0.045f, -0.625f, 0.01f) + Chest * Vec(0, 0, 0.03f);
-				const Vec Free = Flung + (Pump + (Hang - Pump) * P.Rest - Flung) * P.Carry;
+				const Vec Thrown = Chest * (P.Loft > 0.f ? Vec(0.22f, 0.27f, 0.12f) : Vec(-0.05f, -0.02f, 0.3f)) * P.Loft; // up and out in a jump, back before one
+				const Vec Free = Flung + (Pump + (Hang - Pump) * P.Rest + Thrown - Flung) * P.Carry;
 				if (P.One > 0.f)
 				{
 					// The shield arm: bent at his side, or across in front of him.
 					const float Pumped = K * (1.f - 0.7f * P.Wary);
-					Goal[0] = Out.At[BArmL] + Chest * Stance(Vec(0.13f, -0.4f, 0.25f - 0.1f * Pumped), Vec(-0.1f, -0.2f + 0.14f * P.Jog, 0.4f - 0.03f * Pumped)) + Rig * Vec(0, 0.05f, P.Shove > 0.f ? 0.24f : 0.16f) * P.Shove + Chest * Vec(0, 0.03f, 0.16f) * std::max(0.f, P.TorsoX - 0.1f) + Chest * Vec(0.28f, -0.07f, -0.2f) * P.Open; // clear of his thigh as he leans into a blow
+					Goal[0] = Out.At[BArmL] + Chest * Stance(Vec(0.13f, -0.4f, 0.25f - 0.1f * Pumped), Vec(-0.1f, -0.2f + 0.14f * P.Jog, 0.4f - 0.03f * Pumped)) + Rig * Vec(0, 0.05f, P.Shove > 0.f ? 0.24f : 0.16f) * P.Shove + Chest * Vec(0, 0.03f, 0.16f) * std::max(0.f, P.TorsoX - 0.1f) + Chest * Vec(0.28f, -0.07f, -0.2f) * P.Open + Chest * Vec(0.08f, 0.12f, 0.f) * P.Loft; // clear of his thigh as he leans into a blow
 					return;
 				}
 				Goal[0] = Free + (Held + Haft * SecondHand - Free) * P.Two;

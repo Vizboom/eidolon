@@ -78,8 +78,21 @@ bool AEidolonHero::IsLooking() const
 	return Player && Player->IsInputKeyDown(EKeys::RightMouseButton);
 }
 
+void AEidolonHero::StartJump()
+{
+	// He bends his knees for a moment first; less at a run, where the stride has already loaded a leg.
+	if (JumpIn <= 0.f && !bFallen && !IsDashing() && GetCharacterMovement()->IsMovingOnGround()) JumpIn = GetVelocity().Size2D() > 250.f ? 0.05f : 0.1f;
+}
+
 void AEidolonHero::Tick(float DeltaSeconds)
 {
+	if (JumpIn > 0.f)
+	{
+		JumpIn -= DeltaSeconds;
+		if (bFallen || IsDashing()) JumpIn = 0.f;
+		else if (JumpIn <= 0.f) Jump();
+	}
+	Gather = JumpIn > 0.f ? 1.f : 0.f;
 	const float Facing = GetControlRotation().Yaw;
 	if (IsSteering() && !bFallen && !IsDashing())
 	{
@@ -112,8 +125,7 @@ void AEidolonHero::SetupPlayerInputComponent(UInputComponent* Input)
 	Input->BindAxis("Turn", this, &AEidolonHero::LookAcross);
 	Input->BindAxis("LookUp", this, &AEidolonHero::LookUpDown);
 	Input->BindAxis("Zoom", this, &AEidolonHero::Zoom);
-	Input->BindAction("Jump", IE_Pressed, this, &ACharacter::Jump);
-	Input->BindAction("Jump", IE_Released, this, &ACharacter::StopJumping);
+	Input->BindAction("Jump", IE_Pressed, this, &AEidolonHero::StartJump);
 	// Bound to the keys themselves, so that targeting works whatever the project's input settings say.
 	Input->BindKey(EKeys::LeftMouseButton, IE_Pressed, this, &AEidolonHero::Select);
 	Input->BindKey(EKeys::Tab, IE_Pressed, this, &AEidolonHero::SelectNext);
