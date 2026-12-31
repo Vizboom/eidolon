@@ -180,7 +180,8 @@ namespace Eidolon
 			std::copy(Row, Row + 10, B);
 			if (bTwo) { B[3] = -0.62f - S * 0.16f * A - G * 0.25f; B[4] = 0.55f - G * 0.1f; B[6] = 0.1f - A * 0.25f + G * 0.35f; }
 		}
-		const PoseRow Row = ActPose(Base, Dt);
+		const PoseRow Before = bHasCur ? Cur : Base, Row = ActPose(Base, Dt);
+		if (bFootwork) TurnEdge(Dt, Before, Row);
 		Cur = Row; bHasCur = true;
 		const float* V = Row.V;
 
@@ -201,6 +202,37 @@ namespace Eidolon
 		Out.TorsoDrop = std::max(0.f, V[11]) * 0.4f;
 		Out.HeadX = -V[1] * 0.75f - SwayX * 0.4f + Br; Out.HeadY = -V[0] * 0.8f + Look;
 		if (bFootwork) Footwork(Dt, Mv, Row);
+	}
+
+	void Animator::TurnEdge(float Dt, const PoseRow& Before, const PoseRow& Now)
+	{
+		const float Half = Tau * 0.5f;
+		const auto Nearest = [&](float A) { return A - Half * std::floor((A - Edge) / Half + 0.5f); }; // either edge will do
+		float Sure = 0;
+		if (!Move) Edge = Lerp(Edge, 0, std::min(1.f, Dt * 8.f));
+		else
+		{
+			if (EdgeSwing != Swings)
+			{
+				// Turn the wrists during the wind-up, ready for the way this blow will travel.
+				EdgeSwing = Swings; EdgeFrom = Edge;
+				const PoseRow &W = Move->Key[0], &C = Move->Key[1];
+				const auto At = [&](float K) { return Blend(W, C, K * K * 0.6f + K * 0.4f, K * K * K); };
+				EdgeAim = EdgeRoll(At(0.6f), At(0.75f), Sure) * Sure;
+			}
+			if (CurPhase == 0 && ActT <= Dur[0])
+			{
+				const float K = Clamp(ActT / std::max(0.01f, Dur[0]), 0, 1);
+				Edge = EdgeFrom + (EdgeAim - EdgeFrom) * K * K * (3.f - 2.f * K);
+			}
+			else if (CurPhase > 0)
+			{
+				const float Aim = EdgeRoll(Before, Now, Sure); // then keep the edge on its path as the path bends
+				if (Sure > 0.f) Edge = Lerp(Edge, Nearest(Aim), std::min(1.f, Dt * 80.f * Sure * (CurPhase == 1 ? 1.f : 0.4f)));
+			}
+			else Edge = Lerp(Edge, 0, std::min(1.f, Dt * 8.f));
+		}
+		Out.Edge = Edge;
 	}
 
 	// Footwork. Each foot is either planted, and then stays put on the ground while the body travels over it, or in the air on its way to its next place.

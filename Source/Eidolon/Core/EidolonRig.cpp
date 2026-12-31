@@ -72,6 +72,22 @@ namespace Eidolon
 		}
 	}
 
+	float EdgeRoll(const PoseRow& From, const PoseRow& To, float& Sure)
+	{
+		const auto Hold = [](const PoseRow& R, Quat& Turn)
+		{
+			const float* V = R.V;
+			const Quat Body = Ry(V[13]) * Ry(V[0]) * Rx(V[1]) * Rz(V[2]), Arm = Ry(V[4]) * Rx(V[3]) * Rz(V[5]);
+			Turn = Body * Arm * Rx(V[6]);
+			return Body * (Vec(-StandInShoulder, StandInShoulderY - StandInHip, 0) + Arm * Vec(0, -0.64f, 0.05f)) + Turn * Vec(0, 0, 1.f);
+		};
+		Quat A, B;
+		const Vec TipA = Hold(From, A), TipB = Hold(To, B), Way = Mix(A, B, 0.5f).Inverse() * (TipB - TipA);
+		const float Across = std::sqrt(Way.X * Way.X + Way.Y * Way.Y), Roll = std::atan2(-Way.X, Way.Y), Half = 3.14159265f;
+		Sure = Bound((Across / (Length(Way) + 1e-6f) - 0.35f) / 0.3f, 0.f, 1.f) * Bound(Across * 400.f, 0.f, 1.f);
+		return Roll > Half * 0.5f ? Roll - Half : Roll < -Half * 0.5f ? Roll + Half : Roll;
+	}
+
 	void SolveRig(const RigBind& Bind, const BodyPose& P, RigPose& Out)
 	{
 		const Vec* B = Bind.At;
@@ -134,13 +150,14 @@ namespace Eidolon
 			Place(Collar, BChest, Shrug * Chest);
 			Out.At[Collar + 1] = Out.At[Collar] + Out.Turn[Collar] * (B[Collar + 1] - B[Collar]);
 		}
-		Out.WeaponTurn = Chest * ArmTurn[1] * Rx(V[6]);
+		const Quat Straight = Chest * ArmTurn[1] * Rx(V[6]);
+		Out.WeaponTurn = Straight * Rz(P.Edge);
 		// Arms fold in the wind-up and whip out straight into the blow.
 		const float Stretch = 0.78f + std::max(0.22f * P.Reach, 0.18f * P.Ready);
 		Vec Held = Out.At[BArmR] + (Goal[1] - Out.At[BArmR]) * Stretch;
 		Held = Held + Rig * Vec(0.06f, 0.02f, 0.5f) * (P.Ready * P.Two); // between blows, keep the sword well out in front
 		Held = Held + Chest * Vec(-0.05f * P.ArmSwing, -0.035f * std::fabs(P.ArmSwing), 0.02f * P.ArmSwing) * (P.Two * P.Ready); // and let it ride the stride
-		Vec Fist = Out.WeaponTurn * Vec(0, -1, 0); // a fist keeps its place round the handle, give or take what the forearm needs
+		Vec Fist = Straight * Rz(P.Edge * 0.6f) * Vec(0, -1, 0); // a fist keeps its place round the handle, give or take what the forearm needs
 		if (P.Carry > 0.f)
 		{
 			// Resting on the right shoulder: hand in front of the chest, blade up and back over the collar.
