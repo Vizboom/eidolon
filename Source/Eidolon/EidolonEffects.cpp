@@ -152,7 +152,7 @@ void AEidolonEffects::Tick(float DeltaSeconds)
 	for (FWave& W : Shockwaves)
 	{
 		W.Age += Dt;
-		const float K = FMath::Clamp(W.Age / 0.4f, 0.f, 1.f), Out = W.Radius * (1.f - FMath::Cube(1.f - K)), In = FMath::Max(0.f, Out - W.Radius * 0.22f * (1.f - K));
+		const float K = FMath::Clamp(W.Age / 0.4f, 0.f, 1.f), Out = W.Radius * (1.f - FMath::Pow(1.f - K, 3.f)), In = FMath::Max(0.f, Out - W.Radius * 0.22f * (1.f - K));
 		const int32 Parts = 40;
 		for (int32 i = 0; i < Parts; ++i)
 		{
