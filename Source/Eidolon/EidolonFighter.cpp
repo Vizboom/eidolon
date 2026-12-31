@@ -10,6 +10,7 @@
 #include "Engine/World.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "Misc/PackageName.h"
 #include "UObject/ConstructorHelpers.h"
 
 namespace
@@ -105,6 +106,9 @@ void AEidolonFighter::BeginPlay()
 		if (!Shapes[i]) continue;
 		if (UMaterialInstanceDynamic* Skin = Shapes[i]->CreateDynamicMaterialInstance(0, Paint)) Skin->SetVectorParameterValue(TEXT("Color"), Colours[i]);
 	}
+	for (TArray<UStaticMeshComponent*>* Parts : {&WedgeParts, &CircleParts})
+		for (UStaticMeshComponent* C : *Parts)
+			if (UMaterialInstanceDynamic* Red = C ? C->CreateDynamicMaterialInstance(0, Paint) : nullptr) Red->SetVectorParameterValue(TEXT("Color"), FLinearColor(1.f, 0.06f, 0.03f));
 	WantYaw = GetActorRotation().Yaw;
 	Model = UEidolonModel::Dress(this, Body, Hand, ModelName, WeaponName, ShieldName);
 	Anim.bFootwork = Model != nullptr;
@@ -410,15 +414,26 @@ AEidolonWarden::AEidolonWarden(const FObjectInitializer& ObjectInitializer) : Su
 	Shape(Hand, Cube, FVector(0.f, 0.16f, 0.86f), FVector(0.06f, 0.66f, 1.05f), 0x7e7a74);
 	Shape(Hand, Cube, FVector(0.f, 0.49f, 0.86f), FVector(0.03f, 0.06f, 1.05f), 0xb8b0a4);
 	Shape(Hand, Cube, FVector(0.f, 0.3f, 1.1f), FVector(0.07f, 0.3f, 0.4f), 0x5a1a14);
+	BuildWarning();
+}
 
-	// The warning lies on the floor and must not turn with the body, so it is placed in world space each frame.
-	Warning = CreateDefaultSubobject<USceneComponent>(TEXT("Warning"));
-	Warning->SetupAttachment(RootComponent);
-	WarningFill = CreateDefaultSubobject<USceneComponent>(TEXT("WarningFill"));
-	WarningFill->SetupAttachment(Warning);
-	const auto Strip = [this](USceneComponent* Parent, const FVector2D& From, const FVector2D& To, float Width)
+void AEidolonFighter::BuildWarning()
+{
+	// The warnings lie on the floor and must not turn with the body, so they are placed in world space each time.
+	const auto Root = [this](const TCHAR* Name, USceneComponent* Parent)
 	{
-		UStaticMeshComponent* C = CreateDefaultSubobject<UStaticMeshComponent>(*FString::Printf(TEXT("Warning%d"), WarningParts.Num()));
+		USceneComponent* C = CreateDefaultSubobject<USceneComponent>(Name);
+		C->SetupAttachment(Parent);
+		return C;
+	};
+	Wedge = Root(TEXT("Wedge"), RootComponent);
+	WedgeFill = Root(TEXT("WedgeFill"), Wedge);
+	Circle = Root(TEXT("Circle"), RootComponent);
+	CircleFill = Root(TEXT("CircleFill"), Circle);
+	int32 Strips = 0;
+	const auto Strip = [this, &Strips](USceneComponent* Parent, TArray<UStaticMeshComponent*>& Into, const FVector2D& From, const FVector2D& To, float Width)
+	{
+		UStaticMeshComponent* C = CreateDefaultSubobject<UStaticMeshComponent>(*FString::Printf(TEXT("Warning%d"), Strips++));
 		const FVector2D Mid = (From + To) * 0.5f, Along = To - From;
 		C->SetupAttachment(Parent);
 		C->SetStaticMesh(Cube);
@@ -428,34 +443,106 @@ AEidolonWarden::AEidolonWarden(const FObjectInitializer& ObjectInitializer) : Su
 		C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		C->SetCastShadow(false);
 		C->SetVisibility(false);
-		WarningParts.Add(C);
+		Into.Add(C);
 	};
 	// Built at a range of one metre and scaled to fit.
-	const auto Edge = [](float K) { const float A = FMath::Lerp(-WarningHalfAngle, WarningHalfAngle, K); return FVector2D(FMath::Cos(A), FMath::Sin(A)) * 100.f; };
-	Strip(Warning, FVector2D::ZeroVector, Edge(0.f), 0.015f);
-	Strip(Warning, FVector2D::ZeroVector, Edge(1.f), 0.015f);
+	const auto Arc = [](float A) { return FVector2D(FMath::Cos(A), FMath::Sin(A)) * 100.f; };
+	Strip(Wedge, WedgeParts, FVector2D::ZeroVector, Arc(-WarningHalfAngle), 0.015f);
+	Strip(Wedge, WedgeParts, FVector2D::ZeroVector, Arc(WarningHalfAngle), 0.015f);
 	for (int32 i = 0; i < ArcParts; ++i)
 	{
-		const float A = float(i) / ArcParts, B = float(i + 1) / ArcParts;
-		Strip(Warning, Edge(A), Edge(B), 0.015f);
-		Strip(WarningFill, Edge(A), Edge(B), 0.04f);
+		const float A = FMath::Lerp(-WarningHalfAngle, WarningHalfAngle, float(i) / ArcParts), B = FMath::Lerp(-WarningHalfAngle, WarningHalfAngle, float(i + 1) / ArcParts);
+		Strip(Wedge, WedgeParts, Arc(A), Arc(B), 0.015f);
+		Strip(WedgeFill, WedgeParts, Arc(A), Arc(B), 0.04f);
+	}
+	for (int32 i = 0; i < 4 * ArcParts; ++i)
+	{
+		const float A = 2.f * PI * i / (4 * ArcParts), B = 2.f * PI * (i + 1) / (4 * ArcParts);
+		Strip(Circle, CircleParts, Arc(A), Arc(B), 0.015f);
+		Strip(CircleFill, CircleParts, Arc(A), Arc(B), 0.04f);
 	}
 }
 
-void AEidolonWarden::BeginPlay()
+void AEidolonFighter::ShowWarning(Eidolon::EShape Shape, const FVector& Centre, float Yaw, float Range, float Progress)
 {
-	Super::BeginPlay();
-	for (UStaticMeshComponent* C : WarningParts)
-		if (UMaterialInstanceDynamic* Skin = C ? C->CreateDynamicMaterialInstance(0, Paint) : nullptr) Skin->SetVectorParameterValue(TEXT("Color"), FLinearColor(1.f, 0.06f, 0.03f));
+	const bool bWedge = Shape == Eidolon::EShape::Cone, bCircle = Shape == Eidolon::EShape::Ring || Shape == Eidolon::EShape::Spot;
+	for (UStaticMeshComponent* C : WedgeParts) if (C) C->SetVisibility(bWedge);
+	for (UStaticMeshComponent* C : CircleParts) if (C) C->SetVisibility(bCircle);
+	if (!Wedge || (!bWedge && !bCircle)) return;
+	USceneComponent *Drawn = bWedge ? Wedge : Circle, *Fill = bWedge ? WedgeFill : CircleFill;
+	const float Floor = GetActorLocation().Z - GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + 4.f;
+	Drawn->SetWorldLocationAndRotation(FVector(Centre.X, Centre.Y, Floor), FRotator(0.f, Yaw, 0.f));
+	Drawn->SetWorldScale3D(FVector(Range, Range, 1.f));
+	const float K = FMath::Clamp(Progress, 0.02f, 1.f);
+	Fill->SetRelativeScale3D(FVector(K, K, 1.f));
 }
 
-void AEidolonWarden::ShowWarning(bool bShow, float Yaw, float Range, float Progress)
+void AEidolonFighter::HideWarning() { ShowWarning(Eidolon::EShape::Blow, FVector::ZeroVector, 0.f, 0.f, 0.f); }
+
+AEidolonBoss::AEidolonBoss(const FObjectInitializer& ObjectInitializer) : Super(ObjectInitializer)
 {
-	for (UStaticMeshComponent* C : WarningParts) if (C) C->SetVisibility(bShow);
-	if (!bShow) return;
-	const FVector Floor = GetActorLocation() - FVector(0.f, 0.f, GetCapsuleComponent()->GetScaledCapsuleHalfHeight() - 4.f);
-	Warning->SetWorldLocationAndRotation(Floor, FRotator(0.f, Yaw, 0.f));
-	Warning->SetWorldScale3D(FVector(Range, Range, 1.f));
-	const float K = FMath::Clamp(Progress, 0.02f, 1.f);
-	WarningFill->SetRelativeScale3D(FVector(K, K, 1.f));
+	GetCharacterMovement()->MaxAcceleration = 1800.f;
+	Skeleton(0.94f, 0.13f, FVector(0.33f, 1.46f, 0.f), FVector(0.f, 1.56f, 0.f), FVector(0.f, -0.64f, 0.05f), 1.f);
+	BuildWarning();
+}
+
+bool AEidolonBoss::IsImported(int32 Which)
+{
+	const FString Model = ANSI_TO_TCHAR(Eidolon::Boss(Which).Model);
+	return FPackageName::DoesPackageExist(FString(TEXT("/Game/Eidolon")) / Model / Model);
+}
+
+void AEidolonBoss::Become(int32 Which, float InSize, const FString& Weapon, float Reach, bool bBlunt)
+{
+	const Eidolon::BossDef& B = Eidolon::Boss(Which);
+	Size = InSize;
+	Anim.Style = B.Style;
+	Anim.bBlunt = bBlunt;
+	Anim.Random.State = static_cast<unsigned>(FMath::Rand()) + 1u;
+	Title = ANSI_TO_TCHAR(B.Title);
+	WeaponName = Weapon;
+	WeaponReach = Reach;
+	GetCharacterMovement()->MaxWalkSpeed = B.Stats.Speed * 100.f;
+	const FString Name = ANSI_TO_TCHAR(B.Model);
+	const bool bHeap = Name == TEXT("Curdle");
+	if (bHeap) HeapName = Name;
+	else ModelName = Name;
+	GetCapsuleComponent()->SetCapsuleSize(bHeap ? 130.f : FMath::Min(70.f, 45.f * Size), bHeap ? 130.f : 95.f * Size);
+	Skeleton(0.94f, 0.13f, FVector(0.33f, 1.46f, 0.f), FVector(0.f, 1.56f, 0.f), FVector(0.f, -0.64f, 0.05f), Size);
+}
+
+void AEidolonBoss::BeginPlay()
+{
+	Super::BeginPlay();
+	if (HeapName.IsEmpty()) return;
+	const FString Folder = FString(TEXT("/Game/Eidolon")) / HeapName;
+	UStaticMesh* Mesh = LoadObject<UStaticMesh>(nullptr, *(Folder / HeapName + TEXT(".") + HeapName));
+	if (!Mesh) return;
+	Heap = NewObject<UStaticMeshComponent>(this);
+	Heap->SetStaticMesh(Mesh);
+	Heap->SetupAttachment(Body);
+	Heap->SetRelativeRotation(FRotator(0.f, -90.f, 0.f)); // it was modelled facing sideways, as Unreal sees it
+	Heap->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Heap->bReceivesDecals = false;
+	if (UMaterialInterface* Look = LoadObject<UMaterialInterface>(nullptr, *(Folder / (TEXT("M_") + HeapName) + TEXT(".M_") + HeapName))) HeapSkin = Heap->CreateDynamicMaterialInstance(0, Look);
+	Heap->RegisterComponent();
+}
+
+void AEidolonBoss::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+	if (!Heap) return;
+	// It breathes, heaves itself up before a big blow, lurches as one lands, and slumps into a puddle when it dies.
+	const float Time = GetWorld()->GetTimeSeconds(), Going = FMath::Min(1.f, GetVelocity().Size2D() / 300.f);
+	Rear = FMath::FInterpTo(Rear, Anim.IsHolding() ? 1.f : 0.f, DeltaSeconds, 3.f);
+	Lurch = FMath::FInterpTo(Lurch, Anim.IsSwinging() && !Anim.IsHolding() ? 1.f : 0.f, DeltaSeconds, 12.f);
+	const float Breath = FMath::Sin(Time * (2.f + 5.f * Going)) * (0.035f + 0.05f * Going) * (1.f - Fall);
+	const float Tall = (1.f + Breath + 0.35f * Rear - 0.22f * Lurch) * (1.f - 0.82f * Fall), Wide = 1.f - 0.5f * Breath - 0.12f * Rear + 0.14f * Lurch + 0.45f * Fall;
+	Body->SetRelativeRotation(FQuat::Identity);
+	Body->SetRelativeScale3D(FVector(Wide, Wide, Tall) * Size);
+	if (HeapSkin && FlashLeft > 0.f)
+	{
+		FlashLeft = FMath::Max(0.f, FlashLeft - DeltaSeconds * 7.f);
+		HeapSkin->SetVectorParameterValue(TEXT("Flash"), FlashColour * FlashLeft * FlashLeft);
+	}
 }

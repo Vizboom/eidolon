@@ -7,6 +7,7 @@
 namespace Eidolon
 {
 #include "Generated.inl"
+#include "Bosses.inl"
 
 	namespace
 	{
@@ -544,6 +545,50 @@ namespace Eidolon
 	{
 		if (OnEvent) OnEvent(Event{Type, Source, Target, Amount, bCrit, Ability, Cast, X, Y, bBleed});
 	}
+	int BossCount() { return static_cast<int>(sizeof(GBosses) / sizeof(GBosses[0])); }
+	const BossDef& Boss(int Index) { return GBosses[Index]; }
+	int Battle::AddBoss(int Which, float X, float Y, float Dir)
+	{
+		const BossDef& B = Boss(Which);
+		const int Id = AddFoe(B.Stats, B.Style, X, Y, Dir, B.Kit[0], B.Kit[1]);
+		Fighter& F = Units[static_cast<size_t>(Id)];
+		for (int i = 2; i < 4; ++i) if ((F.Kit[i] = B.Kit[i]) != nullptr) F.AbilityT[i] = F.Kit[i]->First;
+		F.EnrageAt = B.EnrageAt;
+		return Id;
+	}
+	bool Battle::InDanger(const Fighter& Caster, float X, float Y)
+	{
+		if (!Caster.Cast) return false;
+		const FoeAbility& A = *Caster.Cast;
+		switch (A.Kind())
+		{
+		case EShape::Cone: return InCone(Caster, A, X, Y);
+		case EShape::Ring: return std::hypot(X - Caster.X, Y - Caster.Y) <= A.Range;
+		case EShape::Spot: return std::hypot(X - Caster.SpotX, Y - Caster.SpotY) <= A.Range;
+		default: return false;
+		}
+	}
+	/** A cast is done: whoever it catches is hit. */
+	void Battle::Release(int Index, int Prey)
+	{
+		Fighter& E = Units[static_cast<size_t>(Index)];
+		const FoeAbility* Done = E.Cast;
+		const EShape Kind = Done->Kind();
+		const float D = Dist(E, Units[static_cast<size_t>(Prey)]);
+		Emit(EEvent::CastDone, Index, Prey, 0, false, EAbility::Count, Done);
+		if (Kind == EShape::Blow || Kind == EShape::Bolt)
+		{
+			E.Cast = nullptr;
+			if (D < (Kind == EShape::Blow ? 7.f + E.Stats.Radius : 30.f)) Damage(Index, Prey, Done->Coef, false, EAbility::Count, Done);
+			return;
+		}
+		for (size_t i = 0; i < Units.size(); ++i)
+		{
+			const Fighter& U = Units[i];
+			if (U.bAlly && U.bAlive && (Kind == EShape::Raid ? Dist(E, U) < 30.f : InDanger(E, U.X, U.Y))) Damage(Index, static_cast<int>(i), Done->Coef, false, EAbility::Count, Done);
+		}
+		E.Cast = nullptr;
+	}
 	void Battle::Reset(float X, float Y, float Dir)
 	{
 		Units.clear(); Time = 0;
@@ -600,8 +645,9 @@ namespace Eidolon
 	void Battle::Engage(int Foe, int By)
 	{
 		Fighter& F = Units[static_cast<size_t>(Foe)];
-		if (!F.bEngaged) { F.bEngaged = true; F.EngagedAt = Time; F.Target = By; F.Threat.assign(Units.size(), 0.f); F.Threat[static_cast<size_t>(By)] = 1.f; }
-		else return;
+		if (F.bEngaged) return;
+		F.bEngaged = true; F.EngagedAt = Time; F.Target = By; F.Threat.assign(Units.size(), 0.f); F.Threat[static_cast<size_t>(By)] = 1.f;
+		Emit(EEvent::Engage, Foe, By);
 		for (size_t i = 1; F.Pack > 0 && i < Units.size(); ++i) if (Units[i].Pack == F.Pack && !Units[i].bAlly && Units[i].bAlive && !Units[i].bEngaged) { Engage(static_cast<int>(i), By); Units[i].SwingT = 0.5f; }
 	}
 	void Battle::PickTarget(int Foe)
@@ -720,7 +766,7 @@ namespace Eidolon
 		}
 		Fighter& F = Units[static_cast<size_t>(P.PendingTarget)];
 		if (!F.bAlive || Dist(P, F) > 3.5f + F.Stats.Radius + 2.5f) return;
-		if (F.Cast && (Id == EAbility::Charge || (Id == EAbility::Pummel && !F.Cast->bCone))) // a kick stops a Haymaker; a charge stops anything
+		if (F.Cast && (Id == EAbility::Charge || (Id == EAbility::Pummel && F.Cast->Interruptible()))) // a kick stops a Haymaker; a charge stops anything
 		{
 			F.NextAbility = Time + 2.f;
 			Emit(EEvent::Interrupt, Index, F.Id, 0, false, Id, F.Cast);
@@ -758,18 +804,24 @@ namespace Eidolon
 		if (!E.bEngaged)
 		{
 			int Near = -1;
-			for (const Fighter& U : Units) if (U.bAlly && U.bAlive && Dist(E, U) < (Near < 0 ? 9.5f : Dist(E, Units[static_cast<size_t>(Near)]))) Near = U.Id;
+			for (const Fighter& U : Units) if (U.bAlly && U.bAlive && std::fabs(U.Z - E.Z) < Storey && Dist(E, U) < (Near < 0 ? 9.5f : Dist(E, Units[static_cast<size_t>(Near)]))) Near = U.Id;
 			if (Near >= 0) Engage(Index, Near);
 			return;
 		}
 		E.FixT -= Dt;
+		if (std::hypot(E.HomeX - E.X, E.HomeY - E.Y) > Leash) E.bReturning = true;
 		PickTarget(Index);
-		if (E.Target < 0) // nobody left to fight: walk home and mend
+		if (E.Target < 0 || E.bReturning) // nobody left to fight, or drawn too far: walk home and mend
 		{
 			StopCast(Index); E.BlowT = -1;
 			if (std::hypot(E.HomeX - E.X, E.HomeY - E.Y) > 0.6f) { Walk(E.HomeX, E.HomeY); E.Health = std::min(E.Stats.Health, E.Health + E.Stats.Health * Dt * 0.4f); }
-			else { E.bEngaged = false; E.Health = E.Stats.Health; E.BleedT = E.ExposedT = 0; }
+			else { E.bEngaged = E.bReturning = false; E.Health = E.Stats.Health; E.BleedT = E.ExposedT = 0; E.Target = -1; }
 			return;
+		}
+		if (E.EnrageAt > 0 && !E.bEnraged && E.Health < E.Stats.Health * E.EnrageAt)
+		{
+			E.bEnraged = true; E.Stats.Power *= 1.2f; E.Stats.Speed *= 1.15f;
+			Emit(EEvent::Enrage, Index, E.Target);
 		}
 		// Once a blow is wound up it stays meant for whoever it was meant for.
 		const int Prey = E.Cast && Units[static_cast<size_t>(E.CastTarget)].bAlive ? E.CastTarget : E.Target;
@@ -779,20 +831,17 @@ namespace Eidolon
 		{
 			E.CastT += Dt;
 			if (!E.Cast->bCone) E.Dir += WrapAngle(To - E.Dir) * std::min(1.f, Dt * 8.f);
-			if (E.CastT >= E.Cast->Cast)
-			{
-				const FoeAbility* Done = E.Cast; E.Cast = nullptr;
-				Emit(EEvent::CastDone, Index, Prey, 0, false, EAbility::Count, Done);
-				if (!Done->bCone) { if (D < 7.f + E.Stats.Radius) Damage(Index, Prey, Done->Coef, false, EAbility::Count, Done); }
-				else for (size_t i = 0; i < Units.size(); ++i) if (Units[i].bAlly && Units[i].bAlive && InCone(E, *Done, Units[i].X, Units[i].Y)) Damage(Index, static_cast<int>(i), Done->Coef, false, EAbility::Count, Done);
-			}
+			if (E.CastT >= E.Cast->Cast) Release(Index, Prey);
 			return;
 		}
 		for (float& Left : E.AbilityT) Left -= Dt;
-		if (Time - E.EngagedAt > 1.f && Time >= E.NextAbility && D <= 4.5f + E.Stats.Radius && E.BlowT < 0)
-			for (int i = 0; i < 2; ++i)
+		if (Time - E.EngagedAt > 1.f && Time >= E.NextAbility && E.BlowT < 0)
+			for (int i = 0; i < 4; ++i)
 			{
-				if (!E.Kit[i] || E.AbilityT[i] > 0) continue;
+				if (!E.Kit[i] || E.AbilityT[i] > 0 || E.Health > E.Stats.Health * E.Kit[i]->Below) continue;
+				const EShape Kind = E.Kit[i]->Kind();
+				if (D > (Kind == EShape::Spot || Kind == EShape::Bolt || Kind == EShape::Raid ? 22.f : 4.5f + E.Stats.Radius)) continue;
+				E.SpotX = P.X; E.SpotY = P.Y;
 				E.Cast = E.Kit[i]; E.CastT = 0; E.CastTarget = Prey; E.CastDir = E.Dir = To; E.AbilityT[i] = E.Cast->Every * (0.92f + Random.Next() * 0.16f); E.NextAbility = Time + E.Cast->Cast + 2.f;
 				Emit(EEvent::CastStart, Index, Prey, 0, false, EAbility::Count, E.Cast);
 				return;
@@ -867,10 +916,21 @@ namespace Eidolon
 		const float To = AngleTo(U, F), D = Dist(U, F), Stand = 1.9f + F.Stats.Radius;
 		if (bLoose && Time - F.EngagedAt > 0.6f) Help(Index, EAbility::Reckoning, T);
 
-		// Out of the red, by the short way round, or away from the hero if there is little in it.
+		// Out of the red: straight away from a ring or a spot, and from a cone by the short way round, or away from the hero if there is little in it.
 		for (const Fighter& E : Units)
 		{
-			if (E.bAlly || !E.bAlive || !E.Cast || !E.Cast->bCone) continue;
+			if (E.bAlly || !E.bAlive || !E.Cast) continue;
+			const EShape Kind = E.Cast->Kind();
+			if (Kind == EShape::Ring || Kind == EShape::Spot)
+			{
+				const float CX = Kind == EShape::Ring ? E.X : E.SpotX, CY = Kind == EShape::Ring ? E.Y : E.SpotY;
+				if (std::hypot(U.X - CX, U.Y - CY) > E.Cast->Range + 0.5f) continue;
+				Face(To);
+				if (E.CastT < 0.45f) return;
+				Go(std::hypot(U.X - CX, U.Y - CY) > 0.2f ? std::atan2(U.Y - CY, U.X - CX) : U.Dir + 3.14159f, 1.f);
+				return;
+			}
+			if (Kind != EShape::Cone) continue;
 			const float From = AngleTo(E, U), Off = WrapAngle(From - E.CastDir), Away = Dist(E, U);
 			if (Away > E.Cast->Range + 0.5f || (Away > 1.5f && std::fabs(Off) > 1.05f)) continue;
 			Face(To);
@@ -890,7 +950,7 @@ namespace Eidolon
 
 		if (D > 3.4f + F.Stats.Radius) return;
 		// The shield is kept for a Haymaker, or for when he is hurting.
-		const bool bBraced = (F.Cast && !F.Cast->bCone && F.CastTarget == Index && F.CastT > 0.3f) || U.Health < U.Stats.Health * 0.6f;
+		const bool bBraced = (F.Cast && F.Cast->Interruptible() && (F.CastTarget == Index || F.Cast->Kind() == EShape::Raid) && F.CastT > 0.3f) || U.Health < U.Stats.Health * 0.6f;
 		if (!(bBraced && Help(Index, EAbility::Dawn, T))) Help(Index, EAbility::Hammer, T);
 	}
 	void Battle::Step(float Dt)

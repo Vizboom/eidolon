@@ -6,6 +6,7 @@
 #include "EidolonGameMode.generated.h"
 
 class AEidolonAtmosphere;
+class AEidolonBoss;
 class AEidolonCompanion;
 class AEidolonEffects;
 class AEidolonFighter;
@@ -17,6 +18,8 @@ class APlayerController;
 
 /** A number that floats up from a fighter. */
 struct FEidolonFloater { FVector Where; FString Text; FLinearColor Colour; float Age, Size; };
+/** Where a boss waits, which of Eidolon::Boss it is, and the colour of what it casts. */
+struct FEidolonBossHome { int32 Which; FVector At; float Yaw; FLinearColor Magic; };
 
 /** Builds the hall, runs the battle, and passes what happens to the bodies on screen. */
 UCLASS()
@@ -56,7 +59,6 @@ public:
 	/** Whether pressing it now would work, or be a smart move because of a combo. */
 	bool IsUsable(int32 Slot) const;
 	bool IsTempting(int32 Slot) const;
-	bool IsWardenDead() const;
 	/** Where the paladin is in Battle.Units. */
 	int32 FriendIndex() const { return Bodies.Num() - 1; }
 
@@ -75,6 +77,9 @@ private:
 	void Walk(int32 Index);
 	/** Write where everyone is to the log, for the updater's report. */
 	void Note(const TCHAR* When) const;
+	/** Say something across the top of the screen. */
+	void Announce(const FString& Text, float Seconds, bool bGood);
+	void SpawnBosses();
 	float NoteIn = 0.f;
 	void WatchCooldowns(float Dt);
 	void Landed(const Eidolon::Event& Event, AEidolonFighter* From, AEidolonFighter* To);
@@ -85,6 +90,9 @@ private:
 	UPROPERTY() AEidolonWarden* Warden;
 	UPROPERTY() AEidolonPaladin* Paladin;
 	UPROPERTY() TArray<AEidolonGuard*> Guards;
+	/** The bosses whose models are in the project, with which of Eidolon::Boss each is and where it waits. */
+	UPROPERTY() TArray<AEidolonBoss*> Bosses;
+	TArray<FEidolonBossHome> Homes;
 	/** Everyone in the battle, in the order of Battle.Units. */
 	UPROPERTY() TArray<AEidolonFighter*> Bodies;
 	UPROPERTY() AEidolonEffects* Effects;

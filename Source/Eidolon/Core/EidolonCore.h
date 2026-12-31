@@ -15,7 +15,29 @@ namespace Eidolon
 	/** End of the wind-up, moment of contact, end of the follow-through. */
 	struct MoveDef { const char* Name; PoseRow Key[3]; };
 	struct FighterStats { float Health, Power, Armour, Crit, Speed, Radius; };
-	struct FoeAbility { const char* Name; bool bCone; float Every, First, Cast, Coef, Range; };
+	/** Where a big attack lands: on whoever it is aimed at, in a cone ahead, all round the caster, on a spot of floor, from afar, or on everyone. */
+	enum class EShape { Blow, Cone, Ring, Spot, Bolt, Raid };
+	struct FoeAbility
+	{
+		const char* Name; bool bCone; float Every, First, Cast, Coef, Range;
+		EShape Shape = EShape::Blow;
+		/** Only used once health is below this fraction. */
+		float Below = 1.f;
+		EShape Kind() const { return bCone ? EShape::Cone : Shape; }
+		/** Whether a kick stops it. The rest have to be stepped out of. */
+		bool Interruptible() const { const EShape K = Kind(); return K == EShape::Blow || K == EShape::Bolt || K == EShape::Raid; }
+	};
+	/** A master of one of the dungeons. Where he stands and what he holds are the Unreal layer's business. */
+	struct BossDef
+	{
+		const char* Model; const char* Title; EStyle Style; FighterStats Stats;
+		/** Below this fraction of health he hits harder and moves faster. 0 for never. */
+		float EnrageAt;
+		const FoeAbility* Kit[4];
+		const char* Pull; const char* Die;
+	};
+	int BossCount();
+	const BossDef& Boss(int Index);
 
 	const MoveDef* FindMove(const std::string& Name);
 	/** Seconds of wind-up, strike, follow-through, recovery. */
@@ -189,10 +211,18 @@ namespace Eidolon
 		float BleedT = 0, BleedTick = 0;
 		// Enemy casting.
 		const FoeAbility* Cast = nullptr;
-		const FoeAbility* Kit[2] = {nullptr, nullptr}; // what an enemy can do besides swing
+		const FoeAbility* Kit[4] = {nullptr, nullptr, nullptr, nullptr}; // what an enemy can do besides swing
+		/** Height of the floor he stands on, so that nobody notices a fight a storey away. */
+		float Z = 0;
+		/** Where a Spot attack in the casting will land. */
+		float SpotX = 0, SpotY = 0;
+		float EnrageAt = 0;
+		bool bEnraged = false;
+		/** Has been drawn too far from home and is walking back. */
+		bool bReturning = false;
 		/** Enemies with the same number above 0 stand together: fight one and you fight them all. */
 		int Pack = 0;
-		float CastT = 0, CastDir = 0, NextAbility = 0, EngagedAt = 0, AbilityT[2] = {0, 0};
+		float CastT = 0, CastDir = 0, NextAbility = 0, EngagedAt = 0, AbilityT[4] = {0, 0, 0, 0};
 		int CastTarget = 0;
 		/** How angry an enemy is with each unit. It goes for whoever tops the list, except for FixT seconds after a taunt. */
 		std::vector<float> Threat;
@@ -207,7 +237,7 @@ namespace Eidolon
 		float WantX = 0, WantY = 0;
 	};
 
-	enum class EEvent { Swing, Ability, Hit, CastStart, CastDone, CastStop, Interrupt, Dash, Death };
+	enum class EEvent { Swing, Ability, Hit, CastStart, CastDone, CastStop, Interrupt, Dash, Death, Engage, Enrage };
 	struct Event { EEvent Type; int Source, Target; float Amount; bool bCrit; EAbility Ability; const FoeAbility* Cast; float X, Y; bool bBleed; };
 
 	/** The hero, and perhaps a paladin at his side, against any number of enemies. */
@@ -227,6 +257,8 @@ namespace Eidolon
 		int AddWarden(float X, float Y, float Dir);
 		/** A man of the castle guard, with a sword and shield. See Fighter::Pack. */
 		int AddGuard(float X, float Y, float Dir, int Pack = 0);
+		/** One of the bosses, by its place in Boss(). */
+		int AddBoss(int Which, float X, float Y, float Dir);
 		/** Call once, after the enemies are in. He tanks: follows the hero, then holds the enemy's attention and turns it away. */
 		int AddPaladin(float X, float Y, float Dir);
 		void Step(float Dt);
@@ -239,16 +271,19 @@ namespace Eidolon
 		/** Pick the next enemy, starting with the nearest one in the direction the player is looking and going round them all before starting again. */
 		void SelectNext(float View, float Range = 45.f);
 		std::vector<int> Seen;
-		static constexpr float QueueWindow = 0.4f, ExposedBonus = 1.5f, TankThreat = 5.f, DawnGuard = 0.4f;
+		static constexpr float QueueWindow = 0.4f, ExposedBonus = 1.5f, TankThreat = 5.f, DawnGuard = 0.4f, Leash = 42.f, Storey = 4.f;
 		bool InCombat() const;
 		int NearestFoe(const Fighter& From, float Range) const;
 		static bool InCone(const Fighter& Caster, const FoeAbility& Ability, float X, float Y);
+		/** Whether the floor at X, Y is in the way of a cone, ring or spot that Caster is winding up. */
+		static bool InDanger(const Fighter& Caster, float X, float Y);
 
 	private:
 		void Emit(EEvent Type, int Source, int Target, float Amount = 0, bool bCrit = false, EAbility Ability = EAbility::Count, const FoeAbility* Cast = nullptr, float X = 0, float Y = 0, bool bBleed = false);
 		void Damage(int Source, int Target, float Coef, bool bCanCrit, EAbility Ability = EAbility::Count, const FoeAbility* Cast = nullptr, bool bBleed = false);
 		void Land(int Index);
 		int AddFoe(const FighterStats& Stats, EStyle Style, float X, float Y, float Dir, const FoeAbility* First, const FoeAbility* Second);
+		void Release(int Index, int Prey);
 		void Engage(int Foe, int By);
 		void PickTarget(int Foe);
 		void Escort(int Index, float Dt);

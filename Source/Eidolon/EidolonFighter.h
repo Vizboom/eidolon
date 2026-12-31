@@ -36,6 +36,9 @@ public:
 	float WeaponReach = 142.f;
 	bool HasModel() const { return Model != nullptr; }
 	bool IsWearingArt() const { return Art != nullptr; }
+	/** Show where a wide attack will land: a wedge ahead of him, or a circle about Centre. Progress runs from 0 to 1. Does nothing for those without BuildWarning. */
+	void ShowWarning(Eidolon::EShape Shape, const FVector& Centre, float Yaw, float Range, float Progress);
+	void HideWarning();
 	/** Shove the body along Way, in centimetres a second. */
 	void Push(const FVector& Way, float Speed);
 	/** Light up for an instant on being hit. */
@@ -83,14 +86,26 @@ protected:
 	UPROPERTY() UMaterialInterface* Paint;
 	UPROPERTY() TArray<UStaticMeshComponent*> Shapes;
 
+	/** For the constructor of anyone with wide attacks. */
+	void BuildWarning();
+	FLinearColor FlashColour = FLinearColor::Black;
+	float FlashLeft = 0.f;
+	/** 0 standing, 1 flat on the floor. */
+	float Fall = 0.f;
+
 private:
 	void ApplyPose(const Eidolon::BodyPose& Pose);
 	bool HoldsWithBothHands() const;
 	TArray<FLinearColor> Colours;
-	FLinearColor FlashColour = FLinearColor::Black;
-	float FlashLeft = 0.f;
 	bool bOutlined = false;
-	float Hip = 94.f, YawSpeed = 0.f, Fall = 0.f, DashLeft = 0.f;
+	float Hip = 94.f, YawSpeed = 0.f, DashLeft = 0.f;
+	/** The wedge and the circle drawn on the floor, each with a part that grows as the blow gets nearer. */
+	UPROPERTY() USceneComponent* Wedge = nullptr;
+	UPROPERTY() USceneComponent* WedgeFill = nullptr;
+	UPROPERTY() USceneComponent* Circle = nullptr;
+	UPROPERTY() USceneComponent* CircleFill = nullptr;
+	UPROPERTY() TArray<UStaticMeshComponent*> WedgeParts;
+	UPROPERTY() TArray<UStaticMeshComponent*> CircleParts;
 	/** Seconds until he starts to gather for a jump, and until he leaves the ground. */
 	float JumpAfter = 0.f, JumpIn = 0.f;
 	FVector DashGoal = FVector::ZeroVector, LastVelocity = FVector::ZeroVector, Lean = FVector::ZeroVector;
@@ -145,14 +160,29 @@ class AEidolonWarden : public AEidolonFighter
 
 public:
 	AEidolonWarden(const FObjectInitializer& ObjectInitializer);
-	/** Show where a wide attack will land. Progress runs from 0 to 1. */
-	void ShowWarning(bool bShow, float Yaw = 0.f, float Range = 0.f, float Progress = 0.f);
+};
+
+/** A boss of Hollowmoor or the Undercroft. Core/Bosses.inl has its numbers and attacks; Become says which one it is. */
+UCLASS()
+class AEidolonBoss : public AEidolonFighter
+{
+	GENERATED_BODY()
+
+public:
+	AEidolonBoss(const FObjectInitializer& ObjectInitializer);
+	/** Before BeginPlay: which of Eidolon::Boss this is, how much bigger than a man, and what it holds and how far that reaches. */
+	void Become(int32 Which, float Size, const FString& Weapon, float Reach, bool bBlunt);
+	/** Whether the model of Eidolon::Boss number Which has been imported. */
+	static bool IsImported(int32 Which);
+	virtual void Tick(float DeltaSeconds) override;
 
 protected:
 	virtual void BeginPlay() override;
 
 private:
-	UPROPERTY() USceneComponent* Warning;
-	UPROPERTY() USceneComponent* WarningFill;
-	UPROPERTY() TArray<UStaticMeshComponent*> WarningParts;
+	/** The Curdle has no bones. It is one heap, which is squashed and stretched. */
+	UPROPERTY() UStaticMeshComponent* Heap = nullptr;
+	UPROPERTY() UMaterialInstanceDynamic* HeapSkin = nullptr;
+	FString HeapName;
+	float Size = 1.f, Rear = 0.f, Lurch = 0.f;
 };

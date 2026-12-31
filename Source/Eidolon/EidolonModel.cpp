@@ -54,7 +54,7 @@ namespace
 				continue;
 			}
 			FString Kind = i == 0 ? TEXT("Iron") : TEXT("Leather");
-			for (const TCHAR* Known : {TEXT("Iron"), TEXT("Leather"), TEXT("Wood")}) if (Slots[i].ToString().StartsWith(Known)) Kind = Known;
+			for (const TCHAR* Known : {TEXT("Iron"), TEXT("Leather"), TEXT("Wood"), TEXT("Bone")}) if (Slots[i].ToString().StartsWith(Known)) Kind = Known;
 			if (UMaterialInterface* Look = FindAsset<UMaterialInterface>(Folder, TEXT("M_") + Kind)) Held->SetMaterial(i, Look);
 		}
 		Held->RegisterComponent();

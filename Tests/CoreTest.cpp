@@ -576,9 +576,9 @@ static bool Fight(unsigned Seed, bool bDodge, float& Seconds, float& HealthLeft)
 
 /** The same player with the paladin along. Pillar puts something solid in the way. */
 struct PartyResult { bool bWon; float Seconds, Hero, Paladin, Held, Aside, TankCones, HeroCones, Taunts, Bashes; };
-static PartyResult Party(unsigned Seed, bool bDodge, bool bWarrior, int Wardens = 1, int Guards = 0)
+static PartyResult Party(unsigned Seed, bool bDodge, bool bWarrior, int Wardens = 1, int Guards = 0, int BossAt = -1)
 {
-	Battle B; B.Random.State = Seed; B.Reset(0, 0, 0); if (Wardens > 0) B.AddWarden(Guards ? 26.5f : 15, 0, 3.14f); for (int i = 0; i < Guards; ++i) B.AddGuard(13.5f, i % 2 ? -1.8f : 1.8f, 3.14f, 1); if (Wardens > 1) B.AddWarden(17, 3, 3.14f);
+	Battle B; B.Random.State = Seed; B.Reset(0, 0, 0); if (Wardens > 0) B.AddWarden(Guards ? 26.5f : 15, 0, 3.14f); for (int i = 0; i < Guards; ++i) B.AddGuard(13.5f, i % 2 ? -1.8f : 1.8f, 3.14f, 1); if (Wardens > 1) B.AddWarden(17, 3, 3.14f); if (BossAt >= 0) B.AddBoss(BossAt, 15, 0, 3.14f);
 	const size_t Pal = static_cast<size_t>(B.AddPaladin(-1, 2.7f, 0)); PartyResult R{}; float Fighting = 0, Apart = 0, DashX = 0, DashY = 0; bool bDash = false;
 	B.OnEvent = [&](const Event& E)
 	{
@@ -600,6 +600,8 @@ static PartyResult Party(unsigned Seed, bool bDodge, bool bWarrior, int Wardens 
 			if (bDash) { P.X = DashX; P.Y = DashY; bDash = false; }
 			const float A = std::atan2(W.Y - P.Y, W.X - P.X), D = std::hypot(W.X - P.X, W.Y - P.Y); float VX = 0, VY = 0;
 			if (bDodge && W.Cast && W.Cast->bCone && Battle::InCone(W, *W.Cast, P.X, P.Y)) { VX = std::cos(W.CastDir + 1.57f); VY = std::sin(W.CastDir + 1.57f); }
+			else if (bDodge && W.Cast && W.CastT > 0.35f && Battle::InDanger(W, P.X, P.Y)) // straight out of a ring or a spot
+			{ const bool bSpot = W.Cast->Kind() == EShape::Spot; const float CX = bSpot ? W.SpotX : W.X, CY = bSpot ? W.SpotY : W.Y, Out = std::hypot(P.X - CX, P.Y - CY) > 0.2f ? std::atan2(P.Y - CY, P.X - CX) : A + 3.14f; VX = std::cos(Out); VY = std::sin(Out); }
 			else if (D > (bWarrior ? 2.6f : 6.f) && !(bDodge && W.Cast)) { VX = std::cos(A); VY = std::sin(A); }
 			P.X += VX * P.Stats.Speed * Dt; P.Y += VY * P.Stats.Speed * Dt; P.Dir = A;
 		}
@@ -609,6 +611,21 @@ static PartyResult Party(unsigned Seed, bool bDodge, bool bWarrior, int Wardens 
 	}
 	R.Seconds = B.Time; R.Hero = B.Units[0].Health / B.Units[0].Stats.Health; R.Paladin = B.Units[Pal].Health / B.Units[Pal].Stats.Health; R.Held /= std::max(0.01f, Fighting); R.Aside = Apart / std::max(0.01f, Fighting);
 	return R;
+}
+static void Bosses()
+{
+	for (int Which = 0; Which < BossCount(); ++Which)
+	{
+		const int N = 60; int Wins = 0, Careless = 0; double Seconds = 0, Hero = 0, Pal = 0;
+		for (int i = 0; i < N; ++i)
+		{
+			const PartyResult R = Party(static_cast<unsigned>(i) * 7919u + 1u, true, true, 0, 0, Which); Wins += R.bWon; Seconds += R.Seconds; Hero += R.Hero; Pal += R.Paladin;
+			Careless += Party(static_cast<unsigned>(i) * 7919u + 1u, false, true, 0, 0, Which).bWon;
+		}
+		const BossDef& B = Boss(Which);
+		std::printf("boss %s: careful %d of %d, %.0f s, hero %.0f%% paladin %.0f%% left; standing in everything %d of %d\n", B.Title, Wins, N, Seconds / N, Hero / N * 100, Pal / N * 100, Careless, N);
+		Expect(Wins > N * 9 / 10, "a careful party beats every boss");
+	}
 }
 static void Tank()
 {
@@ -671,7 +688,7 @@ static void Tank()
 
 int main()
 {
-	Parity(); Swings(); Body(); Edges(); Wrists(); Footing(); Gait(); Archery(); Brutes(); Swordsman(); Jumping(); Bearing(); LeftArm(); Abilities(); Sounds(); Tank();
+	Parity(); Swings(); Body(); Edges(); Wrists(); Footing(); Gait(); Archery(); Brutes(); Swordsman(); Jumping(); Bearing(); LeftArm(); Abilities(); Sounds(); Tank(); Bosses();
 	{ // damage lands at contact, not when the arm starts moving
 		Battle B; B.Reset(0, 0, 0); B.AddWarden(2, 0, 3.14f); float Swing = -1, Hit = -1; B.OnEvent = [&](const Event& E) { if (E.Source == 0 && E.Type == EEvent::Swing && Swing < 0) Swing = B.Time; if (E.Source == 0 && E.Type == EEvent::Hit && Hit < 0) Hit = B.Time; };
 		B.Units[0].Target = 1; B.Units[0].bAuto = true; for (int i = 0; i < 200; ++i) B.Step(0.01f); Expect(Swing >= 0 && std::fabs(Hit - Swing - ContactTime(EStyle::Two)) < 0.02f, "damage lands on contact");

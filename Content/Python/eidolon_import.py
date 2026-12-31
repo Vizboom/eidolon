@@ -8,7 +8,9 @@ ART = os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.proje
 RESULT = os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir()), 'Saved', 'EidolonImport.txt')
 HEROES = {'Warrior': ('IronSword',), 'Paladin': ('IronHammer', 'WoodShield'),
           'Priest': ('PlainStaff',), 'Mage': ('CrookedStaff',), 'Druid': ('GnarledStaff',), 'Ranger': ('WoodArrow', 'Longbow', 'BowString'),
-          'Warden': ('Cleaver',), 'Guard': ('GuardSword', 'GuardShield')}  # what each one carries
+          'Warden': ('Cleaver',), 'Guard': ('GuardSword', 'GuardShield'),  # what each one carries
+          'Rusk': ('GreatAxe',), 'Gristle': ('CaskMallet',), 'Brannoc': ('BoarSpear',), 'Ysolde': ('CantorStaff',), 'Malreth': ('KingSword',),
+          'Mudgett': ('Pitchfork',), 'Grole': ('MeatHook',), 'Harrow': ('SpikedMaul',), 'Vael': ('GraveStaff',)}
 INTO = HERO = ''
 
 
@@ -186,11 +188,24 @@ def dress(name, carried):
     material('M_Iron', plain((.23, .235, .245), 1.0, .48))
     material('M_Leather', plain((.055, .033, .021), 0.0, .8))
     material('M_Wood', plain((.16, .085, .042), 0.0, .7))
+    material('M_Bone', plain((.52, .46, .33), 0.0, .6))
 
     folder = os.path.join(os.path.dirname(ART), 'Content', 'Eidolon', name)
-    wanted = [name, name + '_Skeleton', name + 'Colour', name + 'Normal', name + 'Surface', 'M_' + name, 'M_Iron', 'M_Leather', 'M_Wood'] + list(carried)
+    wanted = [name, name + '_Skeleton', name + 'Colour', name + 'Normal', name + 'Surface', 'M_' + name, 'M_Iron', 'M_Leather', 'M_Wood', 'M_Bone'] + list(carried)
     wanted += [part for one in painted for part in (one + 'Colour', one + 'Normal', one + 'Surface', 'M_' + one)]
     lost = [one for one in wanted if not os.path.exists(os.path.join(folder, one + '.uasset'))]
+    if lost:
+        raise RuntimeError('These were imported but not saved: ' + ', '.join(lost))
+
+
+def heap(name):
+    """A creature with no bones: one mesh with the three pictures of a character."""
+    hero(name)
+    looks = pictures(name)
+    bring(name + '.fbx', fbx(False))
+    material('M_' + name, skin(*looks), 2)
+    folder = os.path.join(os.path.dirname(ART), 'Content', 'Eidolon', name)
+    lost = [one for one in (name, name + 'Colour', name + 'Normal', name + 'Surface', 'M_' + name) if not os.path.exists(os.path.join(folder, one + '.uasset'))]
     if lost:
         raise RuntimeError('These were imported but not saved: ' + ', '.join(lost))
 
@@ -489,6 +504,7 @@ def effects():
 def run():
     for name, carried in HEROES.items():
         dress(name, carried)
+    heap('Curdle')
     castle()
     effects()
 

@@ -1,5 +1,5 @@
 """Closes a hero's hands round a handle, makes what they carry, and writes the files Unreal imports.
-Usage: python hero.py Warrior|Paladin|Priest|Mage|Druid|Ranger|Warden|Guard model.glb OutputFolder   (needs the bpy module)"""
+Usage: python hero.py Name model.glb OutputFolder   (needs the bpy module; the names are the keys of KIT below)"""
 import sys, os, math
 import bpy, bmesh
 import numpy as np
@@ -50,12 +50,22 @@ def fist(mesh, arm, side):
 def close_fist(mesh, arm, side):
     """The same for any size of hand: the fingertips show which way the palm faces, and the mesh itself where the thumb begins."""
     s = 1 if side == 'Right' else -1; g = mesh.vertex_groups[side + 'Hand'].index; wrist = np.array(arm.data.bones[side + 'Hand'].head_local)
-    V = np.array([v.co for v in mesh.data.vertices]); held = np.array([any(x.group == g and x.weight > .02 for x in v.groups) for v in mesh.data.vertices]); P = V[held]
+    V = np.array([v.co for v in mesh.data.vertices]); held = np.array([any(x.group == g and x.weight > .02 for x in v.groups) for v in mesh.data.vertices])
+    if NAME in CLOAKED:
+        # Cloaks and hanging sleeves are tied to the hand's bone too. A hand lies along the line of the forearm.
+        line = wrist - np.array(arm.data.bones[side + 'ForeArm'].head_local); line /= np.linalg.norm(line)
+        along = (V - wrist) @ line; out = np.linalg.norm(V - wrist - np.outer(along, line), axis=1)
+        held &= (along > -.05) & (along < CLOAKED[NAME]) & (out < CLOAKED[NAME] * .5)
+    P = V[held]
     f = P[P[:, 2] < np.quantile(P[:, 2], .12)].mean(0) - wrist; f /= np.linalg.norm(f)
     x = (P - wrist) @ f; long = np.quantile(x, .995); tips = P[x > .62 * long]; c = tips - tips.mean(0); c -= np.outer(c @ f, f)
-    a = np.linalg.svd(c, full_matrices=False)[2][0]; a *= np.sign(-a[1]); n = np.cross(a, f); flip = np.sign(n[0] * s); n *= flip
+    a = np.linalg.svd(c, full_matrices=False)[2][0]; a *= np.sign(-a[1])
+    if NAME in CLOAKED and -a[1] < .6: a = np.array((0., -1., 0.)) + f * f[1]; a /= np.linalg.norm(a)  # fingers pressed together: the thumb side is forward
+    n = np.cross(a, f); flip = np.sign(n[0] * s); n *= flip
     basis = np.stack([f, n, a]); k = long / .214; L = (V - wrist) @ basis.T
-    ids = np.where(held | ((L[:, 0] > .02) & (np.linalg.norm(V - wrist, axis=1) < .27 * k)))[0]; L = L[ids]; x, h, t = L.T; at = {v: i for i, v in enumerate(ids)}
+    near_hand = (L[:, 0] > .02) & (np.linalg.norm(V - wrist, axis=1) < .27 * k)
+    if NAME in CLOAKED: near_hand &= (np.abs(L[:, 1]) < .09 * k) & (np.abs(L[:, 2]) < .11 * k)
+    ids = np.where(held | near_hand)[0]; L = L[ids]; x, h, t = L.T; at = {v: i for i, v in enumerate(ids)}
     # Cut the hand across, further and further back, for as long as the thumb stays apart from the fingers.
     near = [[] for _ in ids]; seam = {}
     for e in mesh.data.edges:
@@ -104,7 +114,19 @@ def close_fist(mesh, arm, side):
     return ids, done, N @ basis, basis.T @ np.array([knuckle - .002, rod, mid]), a, f
 
 
-THUMB, GIRTH = .8, 1.9 if NAME == 'Warden' else 1.  # how far the thumb folds, and how thick a handle and fingers the fist has to close round
+def loose_hand(mesh, arm, side):
+    """Long thin fingers under a hanging sleeve are left as they were modelled, resting round the staff. Returns what close_fist does."""
+    s = 1 if side == 'Right' else -1; wrist = np.array(arm.data.bones[side + 'Hand'].head_local)
+    f = np.array(arm.data.bones[side + 'Hand_End'].head_local) - wrist; f /= np.linalg.norm(f)
+    a = np.array((0., -1., 0.)); a -= f * (a @ f); a /= np.linalg.norm(a); n = np.cross(a, f); n *= np.sign(n[0] * s)
+    return np.array([], int), np.zeros((0, 3)), np.zeros((0, 3)), f * .09 + n * .03, a, f
+
+
+# The bosses, and how far from the wrist their hands really reach, in metres.
+CLOAKED = {'Rusk': .23, 'Gristle': .27, 'Brannoc': .23, 'Malreth': .23, 'Mudgett': .23, 'Grole': .30, 'Harrow': .28}
+LOOSE = {'Ysolde', 'Vael'}
+ROBED = {'Ysolde', 'Vael'}
+THUMB, GIRTH = .8, {'Warden': 1.9, 'Grole': 1.6, 'Gristle': 1.35}.get(NAME, 1.)  # how far the thumb folds, and how thick a handle and fingers the fist has to close round
 
 
 def material(name, colour, metal, rough):
@@ -141,6 +163,136 @@ def finish(bm, name, mats, unwrap=True):
 def iron(): return material('Iron', (.23, .235, .245), 1, .48)
 def leather(): return material('Leather', (.055, .033, .021), 0, .8)
 def wood(): return material('Wood', (.16, .085, .042), 0, .7)
+def bone(): return material('Bone', (.52, .46, .33), 0, .6)
+
+
+def haft(bm, low, high, r, wrap=(-.10, .10)):
+    """A wooden pole along the line of the hands, bound in leather where it is held. Material 0 is leather, 1 wood."""
+    rod(bm, [(y, 0, 0, r * (1.0 + .04 * math.sin(y * 23))) for y in np.linspace(low, high, 40)], 1, 10)
+    rod(bm, [(y, 0, 0, r + .0018 + .0009 * (i % 2)) for i, y in enumerate(np.linspace(wrap[0], wrap[1], 23))], 0, 10)
+
+
+def ball(bm, y, x, z, r, mat, n=8):
+    rod(bm, [(y - r * math.cos(a), x, z, max(.0006, r * math.sin(a))) for a in np.linspace(0, math.pi, n)], mat, 10)
+
+
+def slab(bm, outline, half, mat, y0=0.):
+    """A flat shape in the plane of forward and up, ground thinner towards its rim: points are (forward, up)."""
+    mid = np.mean(outline, 0)
+    rows = [[bm.verts.new((s * half * k, -(y0 + mid[0] + (y - mid[0]) * q), mid[1] + (z - mid[1]) * q)) for y, z in outline] for s, q, k in ((0, 1, 1), (1, .8, 1), (1, .05, 1.1))]
+    back = [[bm.verts.new((s * half * k, -(y0 + mid[0] + (y - mid[0]) * q), mid[1] + (z - mid[1]) * q)) for y, z in outline] for s, q, k in ((0, 1, 1), (-1, .8, 1), (-1, .05, 1.1))]
+    n = len(outline)
+    for loops in (rows, back):
+        for a, b in zip(loops, loops[1:]):
+            for i in range(n): bm.faces.new((a[i], a[(i + 1) % n], b[(i + 1) % n], b[i])).material_index = mat
+        bm.faces.new(loops[-1]).material_index = mat
+    bmesh.ops.remove_doubles(bm, verts=[v for loops in (rows, back) for v in loops[0]], dist=1e-6)
+
+
+def great_axe():
+    """A gatekeeper's axe with a crescent blade either side."""
+    bm = bmesh.new(); haft(bm, -.46, .80, .019, (-.34, .09))
+    for s in (1, -1):
+        slab(bm, [(.55, s * .02), (.50, s * .09), (.40, s * .17), (.47, s * .235), (.62, s * .262), (.77, s * .235), (.84, s * .16), (.73, s * .09), (.69, s * .02)], .0085, 2)
+    rod(bm, [(y, 0, 0, r) for y, r in ((.52, .027), (.55, .033), (.69, .033), (.72, .026))], 2)
+    slab(bm, [(.78, .026), (.84, .016), (.95, 0), (.84, -.016), (.78, -.026)], .009, 2)
+    ball(bm, -.47, 0, 0, .030, 2)
+    return finish(bm, 'GreatAxe', [leather(), wood(), iron()])
+
+
+def mallet():
+    """A cooper's mallet: a small cask's worth of wood on the end of a stick, hooped with iron."""
+    bm = bmesh.new(); haft(bm, -.14, .50, .018)
+    for z0, z1, r, mat in ((-.125, -.108, .086, 2), (-.108, -.065, .092, 1), (-.065, -.045, .098, 2), (-.045, .045, .100, 1), (.045, .065, .098, 2), (.065, .108, .092, 1), (.108, .125, .086, 2)):
+        a = [bm.verts.new((r * math.cos(q), -(.50 + r * math.sin(q)), z0)) for q in np.arange(18) * math.tau / 18]
+        b = [bm.verts.new((r * math.cos(q), -(.50 + r * math.sin(q)), z1)) for q in np.arange(18) * math.tau / 18]
+        skin(bm, [a, b], mat)
+    ball(bm, -.15, 0, 0, .026, 2)
+    return finish(bm, 'CaskMallet', [leather(), wood(), iron()])
+
+
+def spear():
+    """A boar spear: a broad leaf of iron with a bar under it, so that nothing runs up the shaft."""
+    bm = bmesh.new(); haft(bm, -.72, .98, .016, (-.16, .12))
+    slab(bm, [(1.00, .022), (1.08, .062), (1.17, .052), (1.34, 0), (1.17, -.052), (1.08, -.062), (1.00, -.022)], .009, 2)
+    rod(bm, [(y, 0, 0, r) for y, r in ((.93, .019), (.97, .024), (1.02, .016))], 2)
+    rod(bm, [(.945, 0, z, r) for z, r in ((-.085, .006), (-.06, .009), (0, .011), (.06, .009), (.085, .006))], 2, 8)
+    rod(bm, [(y, 0, 0, r) for y, r in ((-.78, .006), (-.75, .020), (-.71, .019))], 2)
+    return finish(bm, 'BoarSpear', [leather(), wood(), iron()])
+
+
+def pitchfork():
+    bm = bmesh.new(); haft(bm, -.70, .82, .017, (-.14, .10))
+    rod(bm, [(y, 0, 0, r) for y, r in ((.76, .020), (.83, .023), (.86, .014))], 2)
+    rod(bm, [(.87, 0, z, .0105) for z in np.linspace(-.12, .12, 9)], 2, 8)
+    for z, reach in ((-.115, .30), (0, .34), (.115, .30)):
+        rod(bm, [(.87 + reach * k / 8, .035 * math.sin(k / 8 * math.pi * .8), z * (1 - .12 * k / 8), .0105 - .0085 * (k / 8) ** 2) for k in range(9)], 2, 8)
+    return finish(bm, 'Pitchfork', [leather(), wood(), iron()])
+
+
+def greatsword():
+    """The king's sword: longer and broader than a knight's, with a crowned crossguard."""
+    bm = bmesh.new()
+    def blade(w, t): return [(0, w), (t, w * .55), (t * .55, w * .2), (t * .55, -w * .2), (t, -w * .55), (0, -w), (-t, -w * .55), (-t * .55, -w * .2), (-t * .55, w * .2), (-t, w * .55)]
+    rows = [ring(bm, y, blade(w, t)) for y, w, t in ((.14, .046, .009), (.20, .062, .009), (.26, .050, .009), (.55, .048, .0085), (1.00, .044, .0075), (1.34, .046, .007), (1.48, .030, .0055), (1.60, .002, .001))]
+    skin(bm, rows, 2)
+    skin(bm, [ring(bm, -.33 + .46 * k / 44, disc(.0158 + .0016 * (k % 2))) for k in range(45)], 0)
+    ball(bm, -.375, 0, 0, .043, 2)
+    rod(bm, [(.135 + .09 * abs(z / .21) ** 2.2, 0, z, .019 - .009 * abs(z / .21)) for z in np.linspace(-.21, .21, 21)], 2, 10)
+    for z in (-.21, .21): ball(bm, .225, 0, z, .022, 2)
+    for z, h in ((-.05, .07), (0, .11), (.05, .07)): slab(bm, [(.13, z - .018), (.13 + h, z), (.13, z + .018)], .013, 2)
+    return finish(bm, 'KingSword', [leather(), wood(), iron()])
+
+
+def meat_hook():
+    bm = bmesh.new(); haft(bm, -.16, .36, .021, (-.12, .11))
+    rod(bm, [(y, 0, 0, r) for y, r in ((.33, .026), (.40, .030), (.43, .022))], 2)
+    bend = [(.42 + .12 * k / 6, 0, 0, .022) for k in range(6)]
+    bend += [(.54 + .17 * math.sin(a), 0, -.17 * (1 - math.cos(a)), .022 - .019 * (a / 4.4) ** 2) for a in np.linspace(0, 4.4, 36)]
+    rod(bm, bend, 2, 10)
+    for i in range(5):  # a few links swinging from the butt
+        c = (-.19 - .045 * i, 0, 0)
+        rod(bm, [(c[0] + .032 * math.cos(q), .018 * math.sin(q) * (i % 2), .018 * math.sin(q) * (1 - i % 2), .0055) for q in np.linspace(0, math.tau, 17)], 2, 6)
+    return finish(bm, 'MeatHook', [leather(), wood(), iron()])
+
+
+def maul():
+    """An iron block studded with blunt spikes, on a haft wrapped in chain."""
+    bm = bmesh.new(); haft(bm, -.18, .56, .022, (-.13, .12))
+    head = [[bm.verts.new((x, -(.62 + y), z)) for x, y in box(w, l, .016)] for z, w, l in ((-.15, .060, .066), (-.138, .074, .080), (-.09, .074, .080), (-.075, .064, .070), (.075, .064, .070), (.09, .074, .080), (.138, .074, .080), (.15, .060, .066))]
+    skin(bm, head, 2)
+    for z in (-.15, .15):
+        for y, x in ((.62, 0), (.655, .035), (.585, .035), (.655, -.035), (.585, -.035)):
+            rod(bm, [(y, x, z, .016), (y, x, z * 1.3, .002)], 2, 6)
+    rod(bm, [(y, .026 * math.cos(y * 62), .026 * math.sin(y * 62), .0065) for y in np.linspace(.17, .52, 130)], 2, 6)
+    ball(bm, -.19, 0, 0, .034, 2)
+    return finish(bm, 'SpikedMaul', [leather(), wood(), iron()])
+
+
+def cantor_staff():
+    """Silver-pale rod ending in a tuning fork."""
+    bm = bmesh.new(); rod(bm, [(y, 0, 0, .0115 + .0012 * math.sin(y * 30)) for y in np.linspace(-.98, .66, 60)], 2, 10)
+    rod(bm, [(y, 0, 0, .0140 + .0009 * (i % 2)) for i, y in enumerate(np.linspace(-.085, .085, 21))], 0)
+    ball(bm, .68, 0, 0, .030, 2)
+    for s in (-1, 1): rod(bm, [(.70 + .03 * min(1, k / 3) + .24 * max(0, k - 3) / 7, 0, s * .048 * math.sin(min(1, k / 3) * math.pi / 2), .0085) for k in range(11)], 2, 8)
+    for y in (-.6, .3, .55): rod(bm, [(y - .012, 0, 0, .017), (y + .012, 0, 0, .017)], 2, 10)
+    return finish(bm, 'CantorStaff', [leather(), wood(), iron()])
+
+
+def grave_staff():
+    """A sexton's black stick with a skull lashed to its head."""
+    bend = lambda y: (.014 * math.sin(y * 4.1), .012 * math.sin(y * 5.3 + 1)); bm = bmesh.new()
+    path = []
+    for k in range(61):
+        y = -.98 + 1.66 * k / 60; off = max(0., min(1., (abs(y) - .10) / .22)); x, z = bend(y); path.append((y, x * off, z * off, .0145 + .002 * max(0, y)))
+    rod(bm, path, 1); rod(bm, [(y, 0, 0, .0175 + .0009 * (i % 2)) for i, y in enumerate(np.linspace(-.085, .085, 21))], 0)
+    x, z = bend(.68)
+    ball(bm, .755, x, z, .068, 2, 12)
+    rod(bm, [(.70, x + .02, z, .036), (.665, x + .03, z, .026), (.66, x + .03, z, .004)], 2, 8)
+    for s in (-1, 1): ball(bm, .755, x + .058, z + s * .025, .019, 0)
+    for k in range(3): rod(bm, [(.66 + .012 * k + .006 * math.cos(q), x + .02 * math.cos(q), z + .02 * math.sin(q), .0045) for q in np.linspace(0, math.tau, 15)], 0, 6)
+    for s in (-1, 1): rod(bm, [(.66 + .20 * k / 8, x - .03 * k / 8, z + s * (.02 + .10 * math.sin(k / 8 * 2.2)), .011 - .009 * k / 8) for k in range(9)], 1, 8)
+    return finish(bm, 'GraveStaff', [leather(), wood(), bone()])
 
 
 def sword():
@@ -393,7 +545,29 @@ def within(p, shape, room):
     d = B - A; k = np.clip(((p - A) * d).sum(1) / (d * d).sum(1), 0, 1); return np.linalg.norm(A + d * k[:, None] - p, axis=1).min() >= room
 
 
-KIT = {'Warden': [cleaver], 'Guard': [guard_sword, guard_shield], 'Warrior': [sword], 'Paladin': [hammer, shield], 'Priest': [priest_staff], 'Mage': [mage_staff], 'Druid': [druid_staff], 'Ranger': [arrow, bow, string]}[NAME]
+def pictures():
+    for i in bpy.data.images:
+        n = {'Image_0': 'Colour.jpg', 'Image_1': 'Surface.png', 'normal': 'Normal.png'}.get(i.name)
+        if n: open(os.path.join(OUT, NAME + n), 'wb').write(i.packed_file.data)
+
+
+if NAME == 'Curdle':  # no bones: it is one heap, which the game squashes and stretches as a whole
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    bpy.ops.import_scene.gltf(filepath=SRC)
+    blob = bpy.data.objects['Mesh_0']; blob.name = blob.data.name = NAME
+    for o in list(bpy.data.objects):
+        if o != blob: bpy.data.objects.remove(o)
+    low = min((blob.matrix_world @ v.co).z for v in blob.data.vertices)
+    bpy.context.scene.unit_settings.scale_length = .01
+    blob.data.transform(Matrix.Scale(100, 4) @ Matrix.Translation((0, 0, -low)) @ blob.matrix_world); blob.matrix_world = Matrix()
+    blob.select_set(True); bpy.context.view_layer.objects.active = blob
+    bpy.ops.export_scene.fbx(filepath=os.path.join(OUT, NAME + '.fbx'), use_selection=True, object_types={'MESH'}, mesh_smooth_type='FACE', path_mode='STRIP', use_tspace=False)
+    pictures(); sys.exit(0)
+
+
+KIT = {'Warden': [cleaver], 'Guard': [guard_sword, guard_shield], 'Warrior': [sword], 'Paladin': [hammer, shield], 'Priest': [priest_staff], 'Mage': [mage_staff], 'Druid': [druid_staff], 'Ranger': [arrow, bow, string],
+       'Rusk': [great_axe], 'Gristle': [mallet], 'Brannoc': [spear], 'Ysolde': [cantor_staff], 'Malreth': [greatsword],
+       'Mudgett': [pitchfork], 'Grole': [meat_hook], 'Harrow': [maul], 'Vael': [grave_staff]}[NAME]
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.ops.import_scene.gltf(filepath=SRC)
@@ -402,11 +576,23 @@ for o in list(bpy.data.objects):
     if o not in (mesh, arm): bpy.data.objects.remove(o)
 corner = np.zeros(len(mesh.data.loops) * 3); mesh.data.corner_normals.foreach_get('vector', corner); corner = corner.reshape(-1, 3)
 of = np.zeros(len(mesh.data.loops), int); mesh.data.loops.foreach_get('vertex_index', of)
+if NAME in ROBED:
+    # A gown to the floor hangs from the hips. Tied to the legs, as it comes, it is torn apart by every step.
+    index = {g.name: g.index for g in mesh.vertex_groups}
+    legs = {index[s + n] for s in ('Left', 'Right') for n in ('UpLeg', 'Leg', 'Foot', 'ToeBase', 'Toe_End') if s + n in index}
+    hips = mesh.vertex_groups[index['Hips']]; top = arm.data.bones['Hips'].head_local.z
+    for v in mesh.data.vertices:
+        k = min(1., max(0., (top + .05 - v.co.z) / .2)) * .85
+        taken = 0.
+        for g in v.groups:
+            if g.group in legs: taken += g.weight * k; g.weight *= 1 - k
+        if taken: hips.add([v.index], taken, 'ADD')
+
 info = {}
 for side in ('Left', 'Right'):
-    ids, done, N, *info[side] = (fist if NAME in ('Warrior', 'Paladin') else close_fist)(mesh, arm, side)
+    ids, done, N, *info[side] = (fist if NAME in ('Warrior', 'Paladin') else loose_hand if NAME in LOOSE else close_fist)(mesh, arm, side)
     for i, p in zip(ids, done): mesh.data.vertices[i].co = p
-    table = np.zeros((len(mesh.data.vertices), 3)); table[ids] = N; hit = np.isin(of, ids); corner[hit] = table[of[hit]]
+    if len(ids): table = np.zeros((len(mesh.data.vertices), 3)); table[ids] = N; hit = np.isin(of, ids); corner[hit] = table[of[hit]]
 mesh.data.normals_split_custom_set(corner.tolist())
 mesh.name = mesh.data.name = NAME; kit = [make() for make in KIT]
 bpy.ops.wm.save_as_mainfile(filepath=os.path.join(OUT, 'preview.blend'))
@@ -432,6 +618,4 @@ def export(objs, name):
     bpy.ops.export_scene.fbx(filepath=os.path.join(OUT, name), use_selection=True, object_types={'ARMATURE', 'MESH'}, add_leaf_bones=False, bake_anim=False, mesh_smooth_type='FACE', path_mode='STRIP', use_tspace=False)
 export([mesh, arm], NAME + '.fbx')
 for o in kit: export([o], o.name + '.fbx')
-for i in bpy.data.images:
-    n = {'Image_0': 'Colour.jpg', 'Image_1': 'Surface.png', 'normal': 'Normal.png'}.get(i.name)
-    if n: open(os.path.join(OUT, NAME + n), 'wb').write(i.packed_file.data)
+pictures()
