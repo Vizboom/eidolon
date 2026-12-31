@@ -192,6 +192,7 @@ namespace Eidolon
 		Out.Row = Row;
 		const float Step = std::cos(Walk) * A * (0.35f + 0.65f * Run) * (bBrute ? 0.6f : 1.f) * (Mv.Forward < -0.3f ? -1.f : 1.f);
 		Out.LiftR = std::max(0.f, -Step); Out.LiftL = std::max(0.f, Step);
+		Out.Ready = Lerp(Out.Ready, Move ? 0.f : 1.f, std::min(1.f, Dt * (Move ? 9.f : 6.f)));
 		Out.Air = Lerp(Out.Air, Mv.Air, std::min(1.f, Dt * 14.f));
 		Out.Reach = Lerp(Out.Reach, Move && CurPhase > 0 ? 1.f : 0.f, std::min(1.f, Dt * (CurPhase == 1 ? 26.f : 7.f)));
 		Out.LegRX = R; Out.LegRZ = -W * SH - Low; Out.LegLX = L; Out.LegLZ = W * SH + Low;

@@ -76,21 +76,23 @@ namespace Eidolon
 	{
 		const Vec* B = Bind.At;
 		const float* V = P.Row.V;
-		const Quat Rig = Rx(P.RigPitch) * Ry(V[13]) * Rz(P.RigRoll), Twist = Ry(P.TorsoY) * Rx(P.TorsoX) * Rz(P.TorsoZ);
+		// Between blows a two-handed fighter stands a little side-on, which lets both arms reach.
+		const float Yaw = P.TorsoY + (bBothHands ? std::min(0.f, -0.5f - P.TorsoY) * 0.8f * P.Ready : 0.f);
+		const Quat Rig = Rx(P.RigPitch) * Ry(V[13]) * Rz(P.RigRoll), Twist = Ry(Yaw) * Rx(P.TorsoX) * Rz(P.TorsoZ);
 		// Straight legs have to drop the hips to stride; legs with knees need only half of that, and a shorter stride.
 		const float Splay = std::min(std::fabs(P.LegRX), std::fabs(P.LegLX));
 		const Vec RigAt(0, P.RigY + StandInHip * (1.f - std::cos(Splay)) * 0.55f, P.RigZ);
 		const auto Place = [&](int Bone, int Parent, const Quat& Turn) { Out.At[Bone] = Out.At[Parent] + Out.Turn[Parent] * (B[Bone] - B[Parent]); Out.Turn[Bone] = Turn; };
 
 		// Hips and spine. The twist is shared out from the hips to the chest.
-		const Quat HipTurn = Ry(P.TorsoY * 0.35f) * Rx(P.TorsoX * 0.25f) * Rz(P.TorsoZ * 0.3f);
+		const Quat HipTurn = Ry(Yaw * 0.35f) * Rx(P.TorsoX * 0.25f) * Rz(P.TorsoZ * 0.3f);
 		Out.At[BHips] = RigAt + Rig * (B[BHips] - Vec(0, 0.035f + P.TorsoDrop, 0));
 		Out.Turn[BHips] = Rig * HipTurn;
 		Place(BSpine1, BHips, Rig * Mix(HipTurn, Twist, 0.33f));
 		Place(BSpine2, BSpine1, Rig * Mix(HipTurn, Twist, 0.67f));
 		const Quat Chest = Rig * Twist;
 		Place(BChest, BSpine2, Chest);
-		const Quat Look = Rx(P.HeadX) * Ry(P.HeadY);
+		const Quat Look = Rx(P.HeadX) * Ry(P.HeadY - (Yaw - P.TorsoY) * 0.8f);
 		Place(BNeck, BChest, Chest * Mix(Quat(), Look, 0.4f));
 		Place(BHead, BNeck, Chest * Look);
 
@@ -107,7 +109,7 @@ namespace Eidolon
 			At.Y = i && V[12] != 0.f ? std::max(At.Y, Floor) : Floor + (std::max(At.Y, Floor) - Floor) * P.Air;
 			Place(Thigh, BHips, Quat());
 			const float Upper = Length(B[Shin] - B[Thigh]), Lower = Length(B[Foot] - B[Shin]);
-			const Vec Front = Rig * (Ry(P.TorsoY * 0.2f) * Vec(i ? -0.18f : 0.18f, 0, 1));
+			const Vec Front = Rig * (Ry(Yaw * 0.2f) * Vec(i ? -0.18f : 0.18f, 0, 1));
 			const Vec Knee = Bend(Out.At[Thigh], At, Upper, Lower, Front), Ahead(0, 0, 1);
 			Out.Turn[Thigh] = Align(Unit(B[Shin] - B[Thigh], Ahead), Ahead, Unit(Knee - Out.At[Thigh], Ahead), Front);
 			Out.At[Shin] = Knee;
@@ -119,7 +121,7 @@ namespace Eidolon
 
 		// The weapon goes where the animator swings it, then is drawn in to where both hands can hold it.
 		const Vec Waist = RigAt + Rig * Vec(0, StandInHip - P.TorsoDrop, 0);
-		const auto Reach = [&](int i) { const int U = i ? BArmR : BArmL; return Length(B[U + 1] - B[U]) + Length(B[U + 2] - B[U + 1]) + Length(Bind.Grip[i]) * 0.6f; };
+		const auto Reach = [&](int i) { const int U = i ? BArmR : BArmL; return Length(B[U + 1] - B[U]) + Length(B[U + 2] - B[U + 1]) + Length(Bind.Grip[i]) * 1.f; };
 		const Quat ArmTurn[2] = {Ry(V[8]) * Rx(V[7]) * Rz(V[9]), Ry(V[4]) * Rx(V[3]) * Rz(V[5])};
 		Vec Goal[2];
 		for (int i = 0; i < 2; ++i)
@@ -135,8 +137,9 @@ namespace Eidolon
 			Out.At[Collar + 1] = Out.At[Collar] + Out.Turn[Collar] * (B[Collar + 1] - B[Collar]);
 		}
 		Out.WeaponTurn = Chest * ArmTurn[1] * Rx(V[6]);
-		const float Stretch = 0.72f + 0.25f * P.Reach;
+		const float Stretch = 0.96f + 0.04f * P.Reach;
 		Vec Held = Out.At[BArmR] + (Goal[1] - Out.At[BArmR]) * Stretch;
+		if (bBothHands) Held = Held + Rig * Vec(0.f, 0.f, 0.36f) * P.Ready; // between blows, keep the sword well out in front
 		const Vec Haft = Out.WeaponTurn * Vec(0, 0, 1);
 		const auto Within = [&](const Vec& Point, int i) // how far Point has to move to be in reach of hand i
 		{
@@ -175,6 +178,12 @@ namespace Eidolon
 			for (int Pass = 0; Pass < 5; ++Pass)
 			{
 				Turn = bHolding ? Align(Bind.Haft[i], Bind.Along[i], Haft, Fist + (Fly - Haft * Dot(Fly, Haft)) * 1.2f) : Align(Bind.Along[i], Bind.Haft[i], Fly, Chest * Vec(0, 0.3f, 1));
+				if (bHolding) // the handle lies slantwise across the palm, which keeps the wrist nearly straight
+				{
+					const Vec Points = Turn * Bind.Along[i];
+					const float Off = std::acos(Bound(Dot(Points, Fly), -1.f, 1.f));
+					Turn = Mix(Quat(), Between(Points, Fly), std::min(0.6f, 0.6f / std::max(0.01f, Off))) * Turn;
+				}
 				Wrist = Goal[i] - Turn * Bind.Grip[i];
 				Elbow = Bend(Shoulder, Wrist, UL, FL, Way);
 				Fly = Unit(Fly + Unit(Wrist - Elbow, Down), Down);
