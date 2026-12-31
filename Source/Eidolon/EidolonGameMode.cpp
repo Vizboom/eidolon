@@ -48,6 +48,8 @@ APawn* AEidolonGameMode::SpawnDefaultPawnFor_Implementation(AController* NewPlay
 	Hero->GetCapsuleComponent()->IgnoreActorWhenMoving(Paladin, true);
 	Paladin->GetCapsuleComponent()->IgnoreActorWhenMoving(Hero, true);
 	StartBattle();
+	Note(TEXT("at the start"));
+	NoteIn = 5.f;
 	return Hero;
 }
 
@@ -115,6 +117,23 @@ void AEidolonGameMode::SelectNext(float ViewYaw)
 	else if (Battle.Units[0].Target != Before) Effects->Play(Eidolon::ESound::Ready, 0.35f);
 }
 
+void AEidolonGameMode::Note(const TCHAR* When) const
+{
+	for (int32 i = 0; i < 3; ++i)
+	{
+		const TCHAR* Name = i == 0 ? TEXT("hero") : i == 1 ? TEXT("warden") : TEXT("paladin");
+		const AEidolonFighter* Body = BodyOf(i);
+		if (Body)
+		{
+			UE_LOG(LogTemp, Display, TEXT("Eidolon: %s %s at %s, %s, %.0f health"), Name, When, *Body->GetActorLocation().ToString(), Body->HasModel() ? TEXT("own model") : Body->IsWearingArt() ? TEXT("pack model") : TEXT("plain shapes"), Battle.Units[i].Health);
+		}
+		else
+		{
+			UE_LOG(LogTemp, Error, TEXT("Eidolon: %s %s is missing"), Name, When);
+		}
+	}
+}
+
 void AEidolonGameMode::Walk(int32 Index)
 {
 	const Eidolon::Fighter& Unit = Battle.Units[Index];
@@ -153,6 +172,7 @@ void AEidolonGameMode::Tick(float DeltaSeconds)
 	Paladin->bAlert = Hero->bAlert && Foe.bAlive;
 	Warden->ShowWarning(Foe.Cast && Foe.Cast->bCone, FMath::RadiansToDegrees(Foe.CastDir), Foe.Cast ? Foe.Cast->Range : 0.f, Foe.Cast ? Foe.CastT / Foe.Cast->Cast : 0.f);
 
+	if (NoteIn > 0.f && (NoteIn -= DeltaSeconds) <= 0.f) Note(TEXT("after five seconds"));
 	WatchCooldowns(Dt);
 	NoticeLeft -= DeltaSeconds;
 	for (FEidolonFloater& F : Floaters) F.Age += DeltaSeconds;

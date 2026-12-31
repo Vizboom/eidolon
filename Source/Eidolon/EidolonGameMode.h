@@ -48,6 +48,9 @@ public:
 private:
 	void StartBattle();
 	void Walk(int32 Index);
+	/** Write where everyone is to the log, for the updater's report. */
+	void Note(const TCHAR* When) const;
+	float NoteIn = 0.f;
 	void WatchCooldowns(float Dt);
 	void Landed(const Eidolon::Event& Event, AEidolonFighter* From, AEidolonFighter* To);
 	void Float(const AEidolonFighter* Over, const FString& Text, const FLinearColor& Colour, float Size, float Height = 130.f);

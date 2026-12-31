@@ -47,10 +47,44 @@ function Move-EidolonUp($From, $Top) {
 	return $Top
 }
 
+# Which game file Unreal will load from this project, going by the list the build leaves behind.
+function Find-EidolonGame($Folder) {
+	$bin = Join-Path $Folder 'Binaries/Win64'
+	$list = Join-Path $bin 'UE4Editor.modules'
+	if (-not (Test-Path $list)) { return $null }
+	$name = (Get-Content $list -Raw | ConvertFrom-Json).Modules.Eidolon
+	if (-not $name -or -not (Test-Path (Join-Path $bin $name))) { return $null }
+	return Get-Item (Join-Path $bin $name)
+}
+
+# What Claude needs to know if something is wrong. Copied at the end of every run; the name of your home folder is left out.
+function Copy-EidolonReport {
+	$out = @('EIDOLON REPORT ' + (Get-Date -Format 's')) + @($global:EidolonNotes)
+	$folder = $global:EidolonFolder
+	if ($folder) {
+		$out += "project: $folder"
+		$game = Find-EidolonGame $folder
+		$out += if ($game) { "game file: $($game.Name), built $($game.LastWriteTime.ToString('s'))" } else { 'game file: none' }
+		$import = Join-Path $folder 'Saved/EidolonImport.txt'
+		$out += if (Test-Path $import) { 'models: ' + ((Get-Content $import -TotalCount 12) -join ' / ') } else { 'models: never brought in' }
+		$log = Join-Path $folder 'Saved/Logs/Eidolon.log'
+		if (Test-Path $log) {
+			$out += "last played: $((Get-Item $log).LastWriteTime.ToString('s'))"
+			$out += @(Select-String -Path $log -Pattern 'Eidolon: ', 'Error:', 'Fatal' | Select-Object -Last 25 | ForEach-Object { $_.Line })
+		} else { $out += 'last played: no log' }
+	}
+	$text = $out -join "`r`n"
+	foreach ($path in $HOME, $HOME.Replace('\', '/')) { $text = $text -replace [regex]::Escape($path), '~' }
+	$text | Set-Clipboard
+}
+
 function Update-Eidolon {
+	$global:EidolonNotes = @()
+	$global:EidolonFolder = $null
+	$note = { param($text) $global:EidolonNotes += $text }
 	$ErrorActionPreference = 'Stop'
 	$ProgressPreference = 'SilentlyContinue'
-	$say = { param($text, $colour) Write-Host ''; Write-Host $text -ForegroundColor $colour }
+	$say = { param($text, $colour) Write-Host ''; Write-Host $text -ForegroundColor $colour; $global:EidolonNotes += "said: $text" }
 
 	if (Get-Process -Name 'UE4Editor*' -ErrorAction SilentlyContinue) {
 		& $say 'Unreal is still open. Save your work, close Unreal, then run this again. Nothing was changed.' 'Yellow'
@@ -81,9 +115,10 @@ function Update-Eidolon {
 		return
 	}
 	$project = Join-Path $folder 'Eidolon.uproject'
+	$global:EidolonFolder = $folder
 	$copies = @($copies | Select-Object -Skip 1 | Where-Object { Test-Path $_.FullName })
 	& $say "Updating $project" 'Cyan'
-	if ($copies.Count -gt 0) { Write-Host 'Other copies, left alone:'; $copies | ForEach-Object { Write-Host "  $($_.FullName)" } }
+	if ($copies.Count -gt 0) { Write-Host 'Other copies, left alone:'; $copies | ForEach-Object { Write-Host "  $($_.FullName)"; & $note "another copy: $($_.FullName)" } }
 
 	$temp = Join-Path ([IO.Path]::GetTempPath()) 'eidolon-update'
 	if (Test-Path $temp) { Remove-Item $temp -Recurse -Force }
@@ -101,9 +136,23 @@ function Update-Eidolon {
 	$log = "$HOME\Documents\eidolon-build-log.txt"
 	$ErrorActionPreference = 'Continue'
 	& $build EidolonEditor Win64 Development "-Project=$project" -WaitMutex | Tee-Object $log
+	$game = Find-EidolonGame $folder
+	if ($LASTEXITCODE -eq 0 -and (-not $game -or $game.LastWriteTime -lt $now.AddSeconds(-5))) {
+		# Unreal says it is done but the game is still the old one. Throw away what it built before and have it start afresh.
+		& $say 'Unreal kept the old game. Building it again from scratch.' 'Yellow'
+		if (Test-Path "$folder\Intermediate\Build") { Remove-Item "$folder\Intermediate\Build" -Recurse -Force }
+		Get-ChildItem "$folder\Binaries\Win64\UE4Editor*" -File -ErrorAction SilentlyContinue | Remove-Item -Force
+		& $build EidolonEditor Win64 Development "-Project=$project" -WaitMutex | Tee-Object $log
+		$game = Find-EidolonGame $folder
+		if ($LASTEXITCODE -eq 0 -and (-not $game -or $game.LastWriteTime -lt $now.AddSeconds(-5))) {
+			Get-Content $log -Tail 12 | ForEach-Object { & $note $_ }
+			& $say 'THE GAME WAS NOT REBUILT. A report has been copied: click in the chat with Claude and press Ctrl+V.' 'Red'
+			return
+		}
+	}
 	if ($LASTEXITCODE -ne 0) {
 		$lines = @(Select-String -Path $log -Pattern 'error' | Select-Object -First 30 | ForEach-Object { $_.Line }) + @(Get-Content $log -Tail 8)
-		$lines | Set-Clipboard
+		$lines | ForEach-Object { & $note $_ }
 		& $say 'THE BUILD FAILED. The errors have been copied: click in the chat with Claude and press Ctrl+V.' 'Red'
 		return
 	}
@@ -124,13 +173,16 @@ function Update-Eidolon {
 		& $editor $project "-run=pythonscript" "-script=eidolon_import.py" -unattended -nosplash -nopause *> $importLog
 		$have = if (Test-Path $result) { (Get-Content $result -Raw) } else { 'Unreal wrote no result.' }
 		if ($have -ne "ok $env:EIDOLON_ART") {
-			(@($have) + @(Select-String -Path $importLog -Pattern 'error' | Select-Object -First 30 | ForEach-Object { $_.Line }) + @(Get-Content $importLog -Tail 8)) | Set-Clipboard
+			(@($have) + @(Select-String -Path $importLog -Pattern 'error' | Select-Object -First 30 | ForEach-Object { $_.Line }) + @(Get-Content $importLog -Tail 8)) | ForEach-Object { & $note $_ }
 			& $say 'The game was updated, but THE MODELS DID NOT COME IN, so you will see plain shapes. The reason has been copied: click in the chat with Claude and press Ctrl+V.' 'Red'
 			Invoke-Item $project
 			return
 		}
 	}
-	& $say 'UPDATED. Opening Eidolon now; press Play when it is ready.' 'Green'
+	& $say "UPDATED. The game was built at $($game.LastWriteTime.ToString('HH:mm')). Opening Eidolon now; press Play when it is ready." 'Green'
+	Write-Host 'If anything is wrong, close Unreal, run this again, then click in the chat with Claude and press Ctrl+V.'
 	Invoke-Item $project
 }
-Update-Eidolon
+try { Update-Eidolon }
+catch { $global:EidolonNotes += "stopped: $($_.Exception.Message)"; Write-Host $_.Exception.Message -ForegroundColor Red; Write-Host 'The update stopped. A report has been copied: click in the chat with Claude and press Ctrl+V.' -ForegroundColor Red }
+finally { Copy-EidolonReport }

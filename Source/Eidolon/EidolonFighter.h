@@ -32,6 +32,7 @@ public:
 	float SwingImpact = 0.f;
 	/** From the hand to the end of the weapon, for its trail, in centimetres before Size is applied. */
 	float WeaponReach = 142.f;
+	bool HasModel() const { return Model != nullptr; }
 	bool IsWearingArt() const { return Art != nullptr; }
 	/** Shove the body along Way, in centimetres a second. */
 	void Push(const FVector& Way, float Speed);

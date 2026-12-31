@@ -36,6 +36,11 @@ void AEidolonHUD::DrawHUD()
 	// The paladin, with a gold edge while his shield is up.
 	if (Friend.ShieldT > 0.f) DrawRect(FLinearColor(1.f, 0.8f, 0.25f, 0.9f), 35.f, 35.f, 250.f, 30.f);
 	Bar(40.f, 40.f, 240.f, 20.f, Friend.Health / Friend.Stats.Health, FLinearColor(0.62f, 0.32f, 0.42f), Friend.bAlive ? FString::Printf(TEXT("Paladin  %d%%"), FMath::CeilToInt(Friend.Health / Friend.Stats.Health * 100.f)) : FString(TEXT("Paladin  fallen")));
+	if (const AEidolonFighter* Body = Friend.bAlive ? Game->BodyOf(2) : nullptr)
+	{
+		const FVector Name = Project(Body->GetActorLocation() + FVector(0.f, 0.f, 135.f));
+		if (Name.Z > 0.f) Centred(TEXT("Paladin"), Name.X, Name.Y, FLinearColor(0.55f, 0.9f, 0.55f));
+	}
 	const int32 Count = static_cast<int32>(Eidolon::EAbility::BarCount);
 	for (int32 i = 0; i < Count; ++i)
 	{
