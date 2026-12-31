@@ -161,7 +161,7 @@ function Update-Eidolon {
 	$env:EIDOLON_ART = ($art -join '') + (Get-FileHash "$folder\Content\Python\eidolon_import.py" -Algorithm MD5).Hash.Substring(0, 6)
 	$result = "$folder\Saved\EidolonImport.txt"
 	$made = 'Warrior', 'Paladin' | ForEach-Object { "$folder\Content\Eidolon\$_\$_" }
-	$lacking = @($made | Where-Object { -not (Test-Path "$_.uasset") -or -not (Test-Path "${_}_Skeleton.uasset") }).Count
+	$lacking = @($made | Where-Object { -not (Test-Path "$_.uasset") -or -not (Test-Path "${_}_Skeleton.uasset") }).Count + [int](-not (Test-Path "$folder\Content\Eidolon\Castle\UnderWalls.uasset"))
 	$have = if (Test-Path $result) { (Get-Content $result -Raw) } else { '' }
 	if (($have -ne "ok $env:EIDOLON_ART") -or $lacking) {
 		& $say 'Bringing in the new models. The first time can take several minutes.' 'Cyan'

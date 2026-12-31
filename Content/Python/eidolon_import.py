@@ -33,7 +33,7 @@ def bring(name, options=None):
     return asset
 
 
-def fbx(skeletal):
+def fbx(skeletal, painted=False):
     ui = unreal.FbxImportUI()
     ui.set_editor_property('automated_import_should_detect_type', False)
     ui.set_editor_property('import_mesh', True)
@@ -49,6 +49,9 @@ def fbx(skeletal):
     if not skeletal:
         data.set_editor_property('combine_meshes', True)
         data.set_editor_property('auto_generate_collision', False)
+        if painted:
+            data.set_editor_property('vertex_color_import_option', unreal.VertexColorImportOption.REPLACE)
+            data.set_editor_property('generate_lightmap_u_vs', False)
     return ui
 
 
@@ -127,9 +130,95 @@ def dress(name, carried):
         raise RuntimeError('These were imported but not saved: ' + ', '.join(lost))
 
 
+def castle_look(slot, colour=None, normal=None, surface=None):
+    """Stone, wood and cloth tinted by the colour painted on the mesh. Its root was stored, so it is squared here."""
+    lib, prop, kind = unreal.MaterialEditingLibrary, unreal.MaterialProperty, unreal.MaterialSamplerType
+
+    def build(made):
+        def node(what, x, y):
+            return lib.create_material_expression(made, what, x, y)
+
+        def number(value, x, y):
+            one = node(unreal.MaterialExpressionConstant, x, y)
+            one.set_editor_property('r', value)
+            return one
+
+        def times(a, b, x, y):
+            one = node(unreal.MaterialExpressionMultiply, x, y)
+            lib.connect_material_expressions(a[0], a[1], one, 'A')
+            lib.connect_material_expressions(b[0], b[1], one, 'B')
+            return one, ''
+
+        if slot in ('Roof', 'Leaf'):
+            made.set_editor_property('two_sided', True)
+        if slot == 'Leaf':
+            made.set_editor_property('used_with_instanced_static_meshes', True)
+        if slot in ('Timber', 'Stuff'):
+            made.set_editor_property('used_with_instanced_static_meshes', True)
+        if slot == 'Water':
+            tint = node(unreal.MaterialExpressionConstant3Vector, -400, -200)
+            tint.set_editor_property('constant', unreal.LinearColor(.02, .06, .07, 1.0))
+            lib.connect_material_property(tint, '', prop.MP_BASE_COLOR)
+            lib.connect_material_property(number(.06, -400, 0), '', prop.MP_ROUGHNESS)
+            return
+        paint = node(unreal.MaterialExpressionVertexColor, -900, -300), ''
+        paint = times(paint, paint, -700, -300)
+        if slot == 'Glow':
+            made.set_editor_property('shading_model', unreal.MaterialShadingModel.MSM_UNLIT)
+            glow = times(paint, (number(5.0, -700, -100), ''), -450, -300)
+            lib.connect_material_property(glow[0], glow[1], prop.MP_EMISSIVE_COLOR)
+            return
+
+        def sample(texture, y, sampler):
+            one = node(unreal.MaterialExpressionTextureSample, -900, y)
+            one.set_editor_property('texture', texture)
+            one.set_editor_property('sampler_type', sampler)
+            return one
+        # The textures under painted things are grey, half as bright as white.
+        strength = 3.4 if slot in ('Ground', 'Leaf') else 2.2 if slot in PAINTED else 1.0
+        base = times(times((sample(colour, 0, kind.SAMPLERTYPE_COLOR), 'RGB'), paint, -450, -200), (number(strength, -450, 0), ''), -250, -200)
+        lib.connect_material_property(base[0], base[1], prop.MP_BASE_COLOR)
+        lib.connect_material_property(sample(normal, 300, kind.SAMPLERTYPE_NORMAL), 'RGB', prop.MP_NORMAL)
+        packed = sample(surface, 600, kind.SAMPLERTYPE_MASKS)
+        lib.connect_material_property(packed, 'R', prop.MP_AMBIENT_OCCLUSION)
+        lib.connect_material_property(packed, 'G', prop.MP_ROUGHNESS)
+        lib.connect_material_property(packed, 'B', prop.MP_METALLIC)
+    return build
+
+
+PAINTED = ('Stuff', 'Gold', 'Iron', 'Timber', 'Leaf', 'Rock', 'Marble', 'Cloth', 'Ground')
+
+
+def castle():
+    """The castle: its textures, a material for each, and the pieces it is built from. Made by Art/Tools/castle.py."""
+    hero('Castle')
+    packing = unreal.TextureCompressionSettings
+    files = sorted(os.listdir(os.path.join(ART, 'Castle')))
+    wanted = []
+    for slot in [one[:-len('Colour.jpg')] for one in files if one.endswith('Colour.jpg')]:
+        colour, normal, surface = bring(slot + 'Colour.jpg'), bring(slot + 'Normal.jpg'), bring(slot + 'Surface.jpg')
+        for texture, how in ((normal, packing.TC_NORMALMAP), (surface, packing.TC_MASKS)):
+            texture.set_editor_property('srgb', False)
+            texture.set_editor_property('compression_settings', how)
+            unreal.EditorAssetLibrary.save_loaded_asset(texture)
+        material('M_' + slot, castle_look(slot, colour, normal, surface))
+        wanted += [slot + 'Colour', slot + 'Normal', slot + 'Surface', 'M_' + slot]
+    for slot in ('Glow', 'Water'):
+        material('M_' + slot, castle_look(slot))
+        wanted.append('M_' + slot)
+    for piece in [one for one in files if one.endswith('.fbx')]:
+        bring(piece, fbx(False, True))
+        wanted.append(piece[:-4])
+    folder = os.path.join(os.path.dirname(ART), 'Content', 'Eidolon', 'Castle')
+    lost = [one for one in wanted if not os.path.exists(os.path.join(folder, one + '.uasset'))]
+    if lost:
+        raise RuntimeError('These were imported but not saved: ' + ', '.join(lost))
+
+
 def run():
     for name, carried in HEROES.items():
         dress(name, carried)
+    castle()
 
 
 try:

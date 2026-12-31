@@ -36,6 +36,10 @@ public:
 	void SelectNext(float ViewYaw);
 	/** The paladin follows the hero's jump a beat later. */
 	void HeroJumped();
+	/** On to the next room of the castle. */
+	void Travel();
+
+	bool IsTravelNotice() const { return bTravelled; }
 
 	Eidolon::Battle Battle;
 	TArray<FEidolonFloater> Floaters;
@@ -49,6 +53,14 @@ public:
 
 private:
 	void StartBattle();
+	void StartAt(int32 Index);
+	void GoTo(int32 Index);
+	void BringPaladin();
+	/** Whether the castle is there, or only the plain hall that stands in for it. */
+	bool bCastle = false, bTravelled = false;
+	int32 Place = 0;
+	float ApartFor = 0.f;
+	FVector HeroStart = FVector(-1200.f, 0.f, 100.f), PaladinStart = FVector(-1150.f, -220.f, 100.f), WardenStart = FVector(500.f, 0.f, 140.f);
 	void Walk(int32 Index);
 	/** Write where everyone is to the log, for the updater's report. */
 	void Note(const TCHAR* When) const;

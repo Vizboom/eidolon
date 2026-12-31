@@ -2,7 +2,7 @@
 
 A fantasy dungeon crawler for a party of three, being rebuilt in Unreal 4.27. The complete two-dungeon version that plays in a web browser is in [`browser/`](browser/README.md).
 
-A first slice of the move to Unreal: one warrior, one Undercroft warden and one hall, with a paladin fighting beside you as the tank. The warden and room are plain stand-in shapes, there is no music yet, and the healer who completes the party of three is still to come.
+A first slice of the move to Unreal: one warrior, one Undercroft warden and the whole of Hollowmoor, with a paladin fighting beside you as the tank. The warden is still made of plain stand-in shapes and is the only enemy, there is no music yet, and the healer who completes the party of three is still to come.
 
 **Status:** builds and opens in Unreal 4.27 on Windows. The combat rules and swing motion have automated tests; the Unreal layer is checked by playing it.
 
@@ -15,7 +15,7 @@ A first slice of the move to Unreal: one warrior, one Undercroft warden and one 
 
 If the build fails, right-click `Eidolon.uproject`, choose *Generate Visual Studio project files*, open `Eidolon.sln` and build *Development Editor / Win64*. The Output window shows the errors. *Error while enumerating Visual Studio toolchains* means Visual Studio is not installed.
 
-The map looks empty in the editor: the hall, hero and warden are made when you press Play.
+The map looks empty in the editor: the castle, heroes and warden are made when you press Play.
 
 ## Update it
 
@@ -49,7 +49,7 @@ Clips are picked by name. What was found and chosen is written to `Saved/Eidolon
 
 ## Controls
 
-WASD move, Tab targets the nearest enemy and then the next one, left click targets the one you point at (click empty space to let go outside a fight), hold the right mouse button to turn the camera, wheel zoom, Space jump, R restart. The zoom stays where you leave it, and only the outer walls bring the camera closer.
+WASD move, Tab targets the nearest enemy and then the next one, left click targets the one you point at (click empty space to let go outside a fight), hold the right mouse button to turn the camera, wheel zoom, Space jump, T goes on to the next room of the castle, R starts the fight again at the door of the great hall. The zoom stays where you leave it, and only the outer walls bring the camera closer.
 
 | Key | Ability | |
 | --- | --- | --- |
@@ -76,7 +76,9 @@ Damage lands when the weapon does. A key pressed up to 0.4 s early is remembered
 | `Source/Eidolon/EidolonHero.*` | The player's hero, camera and controls |
 | `Source/Eidolon/EidolonGameMode.*` | Runs the battle and turns its events into swings, flinches and numbers |
 | `Source/Eidolon/EidolonEffects.*` | Weapon trails, sparks, shockwaves and sound; sounds are made in `Core/EidolonSound.*` |
-| `Source/Eidolon/EidolonHall.*`, `EidolonHUD.*` | The room and the on-screen bars |
+| `Source/Eidolon/EidolonCastle.*` | The gardens, the castle and the undercroft: puts the pieces, plants and lights in place |
+| `Art/Castle`, `Art/Tools/castle.mjs`, `Art/Tools/castle.py` | The castle's pieces and surfaces, and the tools that make them from the browser game's layout |
+| `Source/Eidolon/EidolonHall.*`, `EidolonHUD.*` | The plain room used if the castle has not been imported, and the on-screen bars |
 | `Tests/run.sh` | Tests the core without Unreal: motion against a recording of the browser game, then 1,000 whole fights, alone and with the paladin |
 | `Tools/export.mjs` | Copies the numbers again after a change to the browser game: `node Tools/export.mjs` |
 

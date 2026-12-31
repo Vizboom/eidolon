@@ -1,17 +1,26 @@
 #include "EidolonGameMode.h"
 
 #include "Components/CapsuleComponent.h"
+#include "EidolonCastle.h"
 #include "EidolonEffects.h"
 #include "EidolonHall.h"
 #include "EidolonHero.h"
 #include "EidolonHUD.h"
 #include "Engine/World.h"
+#include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
 
 namespace
 {
-	const FVector HeroStart(-1200.f, 0.f, 100.f), WardenStart(500.f, 0.f, 140.f);
-	const FVector PaladinStart(-1150.f, -220.f, 100.f);
+	/** Where T takes you, in order. The first is where the game begins. */
+	struct FPlace { const TCHAR* Name; float X, Y, Z, Yaw; };
+	const FPlace Places[] = {
+		{TEXT("The King's Gardens"), -16300.f, 0.f, 130.f, 0.f}, {TEXT("The Grand Parterre"), -12800.f, 0.f, 580.f, 0.f}, {TEXT("The Forecourt"), -5200.f, 0.f, 1530.f, 0.f},
+		{TEXT("The Fountain Court"), -1500.f, 0.f, 1530.f, 0.f}, {TEXT("The Great Hall"), 3350.f, 0.f, 1640.f, 0.f}, {TEXT("The Music Room"), 5300.f, 2400.f, 1640.f, 90.f},
+		{TEXT("The King's Library"), 5300.f, -2850.f, 1020.f, -90.f}, {TEXT("The Wine Cellar"), 1000.f, -4900.f, 640.f, 0.f}, {TEXT("Throne of the Hollow King"), 9250.f, 0.f, 1920.f, 0.f},
+		{TEXT("The Broken Vault"), 10000.f, 4000.f, 170.f, 0.f}, {TEXT("The Undercroft: Settling Hall"), -2200.f, 20000.f, -6480.f, 0.f}, {TEXT("The Undercroft: Charnel Stores"), -700.f, 17000.f, -6780.f, -90.f},
+		{TEXT("The Undercroft: Rendering Vats"), -700.f, 23000.f, -6880.f, 90.f}, {TEXT("The Undercroft: Warden Cells"), 3200.f, 20000.f, -7380.f, 0.f}, {TEXT("The Undercroft: The Sump"), 8250.f, 20000.f, -7980.f, 0.f}};
+	const int32 GreatHall = 4;
 	const float HeroYaw = 0.f, WardenYaw = 180.f, PaladinYaw = 0.f;
 	const int32 AbilityCount = static_cast<int32>(Eidolon::EAbility::BarCount);
 	const FLinearColor Ember(1.f, 0.55f, 0.15f), Blood(0.8f, 0.05f, 0.03f), Gold(1.f, 0.8f, 0.2f);
@@ -32,7 +41,18 @@ APawn* AEidolonGameMode::SpawnDefaultPawnFor_Implementation(AController* NewPlay
 	Always.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 	if (!Warden)
 	{
-		World->SpawnActor<AEidolonHall>(FVector::ZeroVector, FRotator::ZeroRotator, Always);
+		bCastle = AEidolonCastle::IsImported();
+		if (bCastle)
+		{
+			World->SpawnActor<AEidolonCastle>(FVector::ZeroVector, FRotator::ZeroRotator, Always);
+			WardenStart = FVector(5300.f, 0.f, 1665.f);
+			StartAt(0);
+		}
+		else
+		{
+			World->SpawnActor<AEidolonHall>(FVector::ZeroVector, FRotator::ZeroRotator, Always);
+			UE_LOG(LogTemp, Error, TEXT("Eidolon: the castle has not been imported, so this is the plain hall"));
+		}
 		Warden = World->SpawnActor<AEidolonWarden>(WardenStart, FRotator(0.f, WardenYaw, 0.f), Always);
 		Paladin = World->SpawnActor<AEidolonPaladin>(PaladinStart, FRotator(0.f, PaladinYaw, 0.f), Always);
 	}
@@ -53,6 +73,44 @@ APawn* AEidolonGameMode::SpawnDefaultPawnFor_Implementation(AController* NewPlay
 	return Hero;
 }
 
+void AEidolonGameMode::StartAt(int32 Index)
+{
+	Place = Index;
+	HeroStart = FVector(Places[Index].X, Places[Index].Y, Places[Index].Z);
+	PaladinStart = HeroStart + FVector(-60.f, -200.f, 0.f);
+}
+
+void AEidolonGameMode::Travel()
+{
+	if (!bCastle || !Hero || Hero->bFallen) return;
+	if (Battle.InCombat()) { Notice = TEXT("Not while you are fighting"); NoticeLeft = 1.5f; bTravelled = false; return; }
+	GoTo((Place + 1) % UE_ARRAY_COUNT(Places));
+}
+
+void AEidolonGameMode::GoTo(int32 Index)
+{
+	Place = Index;
+	const FPlace& To = Places[Index];
+	Hero->GetCharacterMovement()->StopMovementImmediately();
+	Hero->SetActorLocation(FVector(To.X, To.Y, To.Z), false, nullptr, ETeleportType::TeleportPhysics);
+	Hero->WantYaw = To.Yaw;
+	Hero->SetActorRotation(FRotator(0.f, To.Yaw, 0.f));
+	if (AController* Player = Hero->GetController()) Player->SetControlRotation(FRotator(-12.f, To.Yaw, 0.f));
+	BringPaladin();
+	Notice = To.Name;
+	bTravelled = true;
+	NoticeLeft = 3.f;
+}
+
+void AEidolonGameMode::BringPaladin()
+{
+	// From where the hero stands towards his left shoulder, stopping at anything in the way.
+	Paladin->GetCharacterMovement()->StopMovementImmediately();
+	Paladin->SetActorLocation(Hero->GetActorLocation() + FVector(0.f, 0.f, 5.f), false, nullptr, ETeleportType::TeleportPhysics);
+	Paladin->SetActorLocation(Paladin->GetActorLocation() - Hero->GetActorRightVector() * 170.f - Hero->GetActorForwardVector() * 60.f, true, nullptr, ETeleportType::TeleportPhysics);
+	ApartFor = 0.f;
+}
+
 void AEidolonGameMode::StartBattle()
 {
 	Battle.Random.State = static_cast<unsigned>(FMath::Rand()) + 1u;
@@ -66,6 +124,7 @@ void AEidolonGameMode::StartBattle()
 void AEidolonGameMode::ResetFight()
 {
 	if (!Hero || !Warden || !Paladin) return;
+	if (bCastle) StartAt(GreatHall); // back to the door of the hall rather than all the way through the gardens
 	Hero->ResetBody(HeroStart, HeroYaw);
 	Warden->ResetBody(WardenStart, WardenYaw);
 	Paladin->ResetBody(PaladinStart, PaladinYaw);
@@ -150,6 +209,16 @@ void AEidolonGameMode::Tick(float DeltaSeconds)
 	Super::Tick(DeltaSeconds);
 	if (!Hero || !Warden || !Paladin || Battle.Units.size() < 3) return;
 	const float Dt = FMath::Min(DeltaSeconds, 0.05f);
+
+	if (bCastle)
+	{
+		// Out of the world, or so far from the paladin that he has lost his way.
+		if (Hero->GetActorLocation().Z < -9500.f) GoTo(Place);
+		const FVector Gap = Hero->GetActorLocation() - Paladin->GetActorLocation();
+		const bool bApart = !Paladin->bFallen && !Hero->bFallen && (Gap.Size2D() > 1800.f || FMath::Abs(Gap.Z) > 450.f);
+		ApartFor = bApart ? ApartFor + Dt : 0.f;
+		if (ApartFor > 1.f && Hero->GetCharacterMovement()->IsMovingOnGround()) BringPaladin();
+	}
 
 	// Unreal owns where everyone stands; the battle decides everything else.
 	for (int32 i = 0; i < 3; ++i)

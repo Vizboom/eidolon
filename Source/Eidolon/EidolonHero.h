@@ -39,6 +39,7 @@ private:
 	/** Jump, and the paladin with him. */
 	void Leap();
 	void RestartFight();
+	void Travel();
 	void Select();
 	void SelectNext();
 
