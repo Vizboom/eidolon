@@ -101,10 +101,10 @@ bool UEidolonModel::Measure()
 	return FMath::Abs(Mirror) > 0.5f && Unit > 0.001f;
 }
 
-void UEidolonModel::Pose(const Eidolon::BodyPose& Now, bool bBothHands)
+void UEidolonModel::Pose(const Eidolon::BodyPose& Now)
 {
 	Eidolon::RigPose Rig;
-	Eidolon::SolveRig(Eidolon::WarriorRig, Now, bBothHands, Rig);
+	Eidolon::SolveRig(Eidolon::WarriorRig, Now, Rig);
 	for (int32 i = 0; i < Eidolon::BoneCount; ++i) // parents come before their children
 	{
 		const Eidolon::Quat& Q = Rig.Turn[i];

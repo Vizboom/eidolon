@@ -9,6 +9,7 @@ class AEidolonEffects;
 class AEidolonFighter;
 class AEidolonHero;
 class AEidolonWarden;
+class APlayerController;
 
 /** A number that floats up from a fighter. */
 struct FEidolonFloater { FVector Where; FString Text; FLinearColor Colour; float Age, Size; };
@@ -26,6 +27,10 @@ public:
 
 	void UseAbility(int32 Slot);
 	void ResetFight();
+	/** Target the enemy under the pointer, or none. */
+	void SelectAtPointer(const APlayerController* Player);
+	/** Target the enemy if it is close enough to see clearly. */
+	void SelectNearest();
 
 	Eidolon::Battle Battle;
 	TArray<FEidolonFloater> Floaters;

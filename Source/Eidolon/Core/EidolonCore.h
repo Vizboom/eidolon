@@ -34,17 +34,26 @@ namespace Eidolon
 	/** How the body is moving this frame. */
 	struct Motion
 	{
-		float Speed = 0, Forward = 0, Side = 0, Air = 0, Guard = 0, LeanX = 0, LeanZ = 0;
+		float Speed = 0, Forward = 0, Side = 0, Air = 0, Guard = 0, LeanX = 0, LeanZ = 0, Turn = 0; // Turn is radians a second, positive to the left
 		bool bAlive = true;
 	};
+	/** One foot of a body with knees, relative to the character. X, Y and Z are the ball of the foot, with Y above the floor. Pitch lifts the heel. */
+	struct FootPose { float X, Y, Z, Pitch, Yaw; bool bDown; };
 	/** Joint rotations use the browser game's axes: x pitches down, y turns left, z rolls the left side up. Offsets are unscaled metres. */
 	struct BodyPose
 	{
 		PoseRow Row;
 		float RigY, RigZ, RigPitch, RigRoll, TorsoX, TorsoY, TorsoZ, TorsoDrop, HeadX, HeadY;
 		float LegRX, LegRZ, LegLX, LegLZ;
-		/** For bodies with knees and elbows: how far each foot is picked up, and how far the arms stretch into a blow, 0 to 1. Air is 1 off the ground, Ready is 1 between blows. */
-		float LiftR, LiftL, Reach, Air, Ready;
+		/** For bodies with knees and elbows: how far the arms stretch into a blow, 0 to 1. Ready is 1 between blows. */
+		float Reach, Ready;
+		/** Only filled in when bFootwork is on. Left foot, then right. */
+		FootPose Foot[2];
+		float HipX, HipDrop, HipYaw, HipRoll;
+		/** Two is how firmly the left hand holds the weapon, Carry is 1 with the weapon resting on the shoulder. ArmSwing runs -1 to 1, forward to back for the left arm. */
+		float Two, Carry, ArmSwing, Jog;
+		/** 1 standing about with nothing to fight. */
+		float Rest;
 	};
 
 	/** Plays blows on a biped. Same clock and curves as src/motion.js. */
@@ -53,6 +62,8 @@ namespace Eidolon
 	public:
 		EStyle Style = EStyle::Two;
 		float Scale = 1.f;
+		/** Plant and step the feet, for bodies with knees and elbows. */
+		bool bFootwork = false;
 		Rng Random;
 
 		/** Start a blow. Leave Name empty to let the last one flow into the next. bQuick is for abilities that land at once. */
@@ -84,6 +95,8 @@ namespace Eidolon
 
 	private:
 		void Advance(float Dt, const Motion& Mv);
+		void Pace(float Dt, const Motion& Mv);
+		void Footwork(float Dt, const Motion& Mv, const PoseRow& Row);
 		PoseRow ActPose(const PoseRow& Base, float Dt);
 		const MoveDef* Move = nullptr;
 		std::string Last;
@@ -93,6 +106,11 @@ namespace Eidolon
 		int CurPhase = 0, Swings = 0;
 		float T = 0, Walk = 0, Amt = 0, Run = 0, GuardK = 0, Head = 0, SwayX = 0, SwayZ = 0, SwayVX = 0, SwayVZ = 0;
 		BodyPose Out{};
+		/** A foot is planted, or U of the way through a step from where it left the floor. */
+		struct Tread { float X, Y, Z, Pitch, Yaw, FromX, FromY, FromZ, FromPitch, FromYaw, TanX, TanZ, ToX, ToZ, High, U, Time; bool bStep, bAimed; };
+		Tread Feet[2] = {};
+		float Cycle = 0, Cadence = 1, Duty = 0.6f, Drop = 0, Fast = 0, CarryK = 0, TwoK = 1;
+		bool bPlaced = false, bPacing = false, bCarry = false;
 	};
 
 	enum class EAbility { Mortal, Heroic, Charge, Pummel, Whirlwind, Execute, Count };
@@ -151,6 +169,8 @@ namespace Eidolon
 		const char* Use(EAbility Id);
 		/** Like Use, but a press up to QueueWindow early is remembered and used the moment it can be. */
 		const char* Press(EAbility Id);
+		/** Pick an enemy without attacking it, or -1 for none. Nothing can be let go in the middle of a fight. */
+		void Select(int Index);
 		static constexpr float QueueWindow = 0.4f, ExposedBonus = 1.5f;
 		bool InCombat() const;
 		int NearestFoe(const Fighter& From, float Range) const;

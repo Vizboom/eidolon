@@ -53,6 +53,6 @@ namespace Eidolon
 		Vec WeaponAt;
 		Quat WeaponTurn;
 	};
-	/** bBothHands keeps the left hand on the handle. */
-	void SolveRig(const RigBind& Bind, const BodyPose& Pose, bool bBothHands, RigPose& Out);
+	/** Needs a pose from an Animator with bFootwork on. */
+	void SolveRig(const RigBind& Bind, const BodyPose& Pose, RigPose& Out);
 }

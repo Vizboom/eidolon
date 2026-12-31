@@ -57,21 +57,60 @@ static void Swings()
 }
 
 /** The full body has to hold its weapon, keep its feet on the floor and never jump, whatever the animator does. */
+/** Feet: planted ones stay where they are on the ground while he sets off, runs, turns, fights and stops. Selecting an enemy changes how he stands. */
+static void Footing()
+{
+	const float Dt = 1.f / 120; float Slide = 0, Jump = 0; std::string SlideAt, JumpAt;
+	for (const char* Name : {"", "cleave", "overhead", "thrust", "sweep"})
+		for (float Speed : {0.f, 1.5f, 3.f, 7.f, -4.f})
+			for (float Turn : {0.f, 2.f})
+				for (int Guard : {0, 1})
+				{
+					Animator A; A.bFootwork = true; Motion M; RigPose Prev, R; float V = 0, Total = 0; bool bDown[2] = {false, false};
+					const std::string At = std::string(Name) + " speed " + std::to_string(static_cast<int>(Speed)) + (Guard ? " ready" : " relaxed") + (Turn > 0 ? " turning" : "");
+					for (int i = 0; i < 480; ++i)
+					{
+						const float Want = i < 60 || i > 340 ? 0.f : Speed; V += std::max(-0.2f, std::min(0.2f, Want - V));
+						M.Guard = static_cast<float>(Guard); M.Forward = V; M.Speed = std::fabs(V); M.Turn = i > 60 && i < 200 ? Turn : 0.f;
+						if (i == 150 && *Name) A.Strike(Name);
+						const BodyPose& P = A.Step(Dt, M); SolveRig(WarriorRig, P, R);
+						for (int f = 0; f < 2; ++f)
+						{
+							const int B = f ? BToeR : BToeL; const bool bNow = P.Foot[f].bDown;
+							const float X = Prev.At[B].X, Z = Prev.At[B].Z - V * Dt, C = std::cos(M.Turn * Dt), N = std::sin(M.Turn * Dt);
+							if (i && bNow && bDown[f]) Total += std::hypot(R.At[B].X - (X * C - Z * N), R.At[B].Z - (Z * C + X * N));
+							bDown[f] = bNow;
+						}
+						if (i) for (int B = 0; B < BoneCount; ++B) { const float J = Length(R.At[B] - Prev.At[B]) - Length(R.WeaponAt - Prev.WeaponAt); if (!(J <= Jump)) { Jump = J; JumpAt = At + " at " + std::to_string(i); } }
+						Prev = R;
+					}
+					if (!(Total <= Slide)) { Slide = Total; SlideAt = At; }
+				}
+	std::printf("feet: planted ones slide %.1f cm in 4 s (%s), fastest limb %.1f cm a frame (%s)\n", static_cast<double>(Slide * 100), SlideAt.c_str(), static_cast<double>(Jump * 100), JumpAt.c_str());
+	Expect(Slide < 0.15f, "planted feet stay put"); Expect(Jump < 0.12f, "no limb jumps when starting, stopping or readying");
+	Animator A; A.bFootwork = true; Motion M; float Relaxed = 0;
+	for (int i = 0; i < 120; ++i) Relaxed = A.Step(Dt, M).Carry;
+	M.Guard = 1; BodyPose P{}; for (int i = 0; i < 120; ++i) P = A.Step(Dt, M);
+	Expect(Relaxed > 0.99f && P.Carry < 0.01f && P.Two > 0.99f && P.Foot[0].Z - P.Foot[1].Z > 0.4f, "he readies his weapon and stance for an enemy");
+	Battle B; B.Reset(0, 0, 0); B.AddWarden(20, 0, 3.14f); B.Select(1);
+	Expect(B.Units[0].Target == 1 && !B.Units[0].bAuto && !B.InCombat(), "selecting is not attacking"); B.Select(-1); Expect(B.Units[0].Target == -1, "a target can be let go");
+}
+
 static void Body()
 {
 	const float Dt = 1.f / 120; float Slip = 0, Sunk = 0, Jump = 0, Inside = 0; std::string SlipAt, SunkAt, JumpAt, InsideAt;
 	for (const char* Name : {"", "slash", "backhand", "chop", "thrust", "rise", "cleave", "recleave", "overhead", "sweep", "kick", "whirl"})
 		for (float Speed : {0.f, 3.f, 7.f, -4.f})
 		{
-			Animator A; A.Style = EStyle::Two; Motion M; M.Guard = 1; M.Speed = std::fabs(Speed); M.Forward = Speed;
+			Animator A; A.Style = EStyle::Two; A.bFootwork = true; Motion M; M.Guard = 1; M.Speed = std::fabs(Speed); M.Forward = Speed;
 			RigPose Prev, R; bool bFirst = true;
 			for (int i = 0; i < 360; ++i)
 			{
 				if (i == 60 && *Name) A.Strike(Name);
 				if (i == 200) A.Strike();
 				const BodyPose& P = A.Step(Dt, M);
-				const bool bBoth = !(A.IsSwinging() && A.LastMove() == "kick");
-				SolveRig(WarriorRig, P, bBoth, R);
+				const bool bBoth = P.Two > 0.999f;
+				SolveRig(WarriorRig, P, R);
 				const std::string At = std::string(Name) + " at " + std::to_string(i) + " speed " + std::to_string(static_cast<int>(Speed));
 				const auto Worst = [&At](float V, float& Most, std::string& Where) { if (!(V <= Most)) { Most = V; Where = At; } };
 				const Vec Haft = R.WeaponTurn * Vec(0, 0, 1), Left = R.At[BHandL] + R.Turn[BHandL] * WarriorRig.Grip[0] - R.WeaponAt;
@@ -140,7 +179,7 @@ static bool Fight(unsigned Seed, bool bDodge, float& Seconds, float& HealthLeft)
 
 int main()
 {
-	Parity(); Swings(); Body(); Abilities(); Sounds();
+	Parity(); Swings(); Body(); Footing(); Abilities(); Sounds();
 	{ // damage lands at contact, not when the arm starts moving
 		Battle B; B.Reset(0, 0, 0); B.AddWarden(2, 0, 3.14f); float Swing = -1, Hit = -1; B.OnEvent = [&](const Event& E) { if (E.Source == 0 && E.Type == EEvent::Swing && Swing < 0) Swing = B.Time; if (E.Source == 0 && E.Type == EEvent::Hit && Hit < 0) Hit = B.Time; };
 		B.Units[0].Target = 1; B.Units[0].bAuto = true; for (int i = 0; i < 200; ++i) B.Step(0.01f); Expect(Swing >= 0 && std::fabs(Hit - Swing - ContactTime(EStyle::Two)) < 0.02f, "damage lands on contact");

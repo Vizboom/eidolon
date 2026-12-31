@@ -25,6 +25,8 @@ public:
 	/** Direction the body is turning towards, in degrees of world yaw. */
 	float WantYaw = 0.f;
 	bool bFighting = false;
+	/** Has picked an enemy, so stands ready even before the first blow. */
+	bool bAlert = false;
 	bool bFallen = false;
 	/** How weighty the current blow is, 0 to 1. Drives its trail and sound. */
 	float SwingImpact = 0.f;

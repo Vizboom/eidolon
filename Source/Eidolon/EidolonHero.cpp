@@ -114,6 +114,8 @@ void AEidolonHero::SetupPlayerInputComponent(UInputComponent* Input)
 	Input->BindAxis("Zoom", this, &AEidolonHero::Zoom);
 	Input->BindAction("Jump", IE_Pressed, this, &ACharacter::Jump);
 	Input->BindAction("Jump", IE_Released, this, &ACharacter::StopJumping);
+	Input->BindAction("Select", IE_Pressed, this, &AEidolonHero::Select);
+	Input->BindAction("NextTarget", IE_Pressed, this, &AEidolonHero::SelectNearest);
 	Input->BindAction("Restart", IE_Pressed, this, &AEidolonHero::RestartFight);
 	for (int32 i = 0; i < static_cast<int32>(Eidolon::EAbility::Count); ++i)
 		Input->BindAction<FEidolonAbilityDelegate>(*FString::Printf(TEXT("Ability%d"), i + 1), IE_Pressed, this, &AEidolonHero::UseAbility, i);
@@ -121,4 +123,6 @@ void AEidolonHero::SetupPlayerInputComponent(UInputComponent* Input)
 
 void AEidolonHero::Zoom(float Value) { if (Value != 0.f) Distance = FMath::Clamp(Distance * (1.f - Value * 0.1f), Nearest, Farthest); }
 void AEidolonHero::UseAbility(int32 Slot) { if (AEidolonGameMode* Game = GetWorld()->GetAuthGameMode<AEidolonGameMode>()) Game->UseAbility(Slot); }
+void AEidolonHero::Select() { if (AEidolonGameMode* Game = GetWorld()->GetAuthGameMode<AEidolonGameMode>()) Game->SelectAtPointer(Cast<APlayerController>(GetController())); }
+void AEidolonHero::SelectNearest() { if (AEidolonGameMode* Game = GetWorld()->GetAuthGameMode<AEidolonGameMode>()) Game->SelectNearest(); }
 void AEidolonHero::RestartFight() { if (AEidolonGameMode* Game = GetWorld()->GetAuthGameMode<AEidolonGameMode>()) Game->ResetFight(); }

@@ -17,7 +17,7 @@ public:
 	/** Put the model called Name, from /Game/Eidolon/Name, on Body with Weapon in Hand. Returns null, changing nothing, if it has not been imported. */
 	static UEidolonModel* Dress(AActor* Wearer, USceneComponent* Body, USceneComponent* Hand, const FString& Name, const FString& Weapon);
 	/** Pose every bone, and move Hand to where the weapon is held. */
-	void Pose(const Eidolon::BodyPose& Now, bool bBothHands);
+	void Pose(const Eidolon::BodyPose& Now);
 
 private:
 	bool Measure();

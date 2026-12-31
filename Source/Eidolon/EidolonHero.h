@@ -37,6 +37,8 @@ private:
 	void Zoom(float Value);
 	void UseAbility(int32 Slot);
 	void RestartFight();
+	void Select();
+	void SelectNearest();
 
 	UPROPERTY() USpringArmComponent* Boom;
 	UPROPERTY() UCameraComponent* Camera;

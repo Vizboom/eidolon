@@ -105,6 +105,7 @@ void AEidolonFighter::BeginPlay()
 	}
 	WantYaw = GetActorRotation().Yaw;
 	Model = UEidolonModel::Dress(this, Body, Hand, ModelName, WeaponName);
+	Anim.bFootwork = Model != nullptr;
 	if (!Model) Art = UEidolonArt::Dress(this, ArtKey, ArtHeight);
 	if (Model || Art) for (UStaticMeshComponent* C : Shapes) if (C) C->SetVisibility(false);
 }
@@ -127,7 +128,7 @@ void AEidolonFighter::ResetBody(const FVector& Where, float Yaw)
 	Anim = Eidolon::Animator();
 	Anim.Style = Style; Anim.Scale = Size; Anim.Random.State = static_cast<unsigned>(FMath::Rand()) + 1u;
 	DashLeft = YawSpeed = Fall = 0.f;
-	bFallen = bFighting = false;
+	bFallen = bFighting = bAlert = false;
 	SwingImpact = 0.f;
 	WantYaw = Yaw;
 	LastVelocity = Lean = FVector::ZeroVector;
@@ -171,12 +172,13 @@ void AEidolonFighter::Tick(float DeltaSeconds)
 	Move.Forward = IsDashing() ? Move.Speed : FVector::DotProduct(Velocity, Ahead) / 100.f;
 	Move.Side = -FVector::DotProduct(Velocity, Right) / 100.f; // positive to the left
 	Move.Air = GetCharacterMovement()->IsFalling() ? 1.f : 0.f;
-	Move.Guard = bFighting && !bFallen ? 1.f : 0.f;
+	Move.Guard = (bFighting || bAlert) && !bFallen ? 1.f : 0.f;
 	Move.LeanX = FMath::Clamp(FVector::DotProduct(Lean, Ahead) * 0.00008f, -0.2f, 0.2f);
 	Move.LeanZ = FMath::Clamp(FMath::DegreesToRadians(YawSpeed) * Move.Speed * 0.009f, -0.22f, 0.22f);
+	Move.Turn = bFallen ? 0.f : -FMath::DegreesToRadians(YawSpeed);
 	Move.bAlive = !bFallen;
 	const Eidolon::BodyPose& Pose = Anim.Step(Dt, Move);
-	if (Model) Model->Pose(Pose, HoldsWithBothHands());
+	if (Model) Model->Pose(Pose);
 	else ApplyPose(Pose);
 
 	Fall = FMath::FInterpConstantTo(Fall, bFallen ? 1.f : 0.f, Dt, 1.6f);

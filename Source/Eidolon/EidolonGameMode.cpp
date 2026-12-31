@@ -6,7 +6,7 @@
 #include "EidolonHero.h"
 #include "EidolonHUD.h"
 #include "Engine/World.h"
-#include "GameFramework/Controller.h"
+#include "GameFramework/PlayerController.h"
 
 namespace
 {
@@ -78,6 +78,29 @@ void AEidolonGameMode::UseAbility(int32 Slot)
 	if (const char* Why = Battle.Press(static_cast<Eidolon::EAbility>(Slot))) { Notice = ANSI_TO_TCHAR(Why); NoticeLeft = 1.2f; }
 }
 
+void AEidolonGameMode::SelectAtPointer(const APlayerController* Player)
+{
+	float X, Y;
+	if (!Player || Battle.Units.size() < 2 || !Player->GetMousePosition(X, Y)) return;
+	int32 Found = -1;
+	for (int32 i = 1; i < 2; ++i)
+	{
+		// Clicking anywhere on the body will do, measured on screen from the floor to over its head.
+		const FVector Middle = BodyOf(i)->GetActorLocation();
+		FVector2D Top, Foot;
+		if (!Player->ProjectWorldLocationToScreen(Middle + FVector(0.f, 0.f, 150.f), Top) || !Player->ProjectWorldLocationToScreen(Middle - FVector(0.f, 0.f, 130.f), Foot)) continue;
+		if (Y > Top.Y && Y < Foot.Y && FMath::Abs(X - (Top.X + Foot.X) / 2.f) < (Foot.Y - Top.Y) * 0.35f) Found = i;
+	}
+	Battle.Select(Found);
+}
+
+void AEidolonGameMode::SelectNearest()
+{
+	if (Battle.Units.size() < 2) return;
+	const Eidolon::Fighter &Me = Battle.Units[0], &Foe = Battle.Units[1];
+	if (FMath::Square(Me.X - Foe.X) + FMath::Square(Me.Y - Foe.Y) < 40.f * 40.f) Battle.Select(1);
+}
+
 void AEidolonGameMode::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
@@ -101,6 +124,7 @@ void AEidolonGameMode::Tick(float DeltaSeconds)
 	if (bWalking) Warden->AddMovementInput(FVector(Foe.WantX, Foe.WantY, 0.f));
 	Warden->WantYaw = FMath::RadiansToDegrees(bWalking ? FMath::Atan2(Foe.WantY, Foe.WantX) : Foe.Dir);
 	Hero->bFighting = Battle.InCombat();
+	Hero->bAlert = Me.Target >= 0;
 	Warden->bFighting = Foe.bEngaged;
 	Warden->ShowWarning(Foe.Cast && Foe.Cast->bCone, FMath::RadiansToDegrees(Foe.CastDir), Foe.Cast ? Foe.Cast->Range : 0.f, Foe.Cast ? Foe.CastT / Foe.Cast->Cast : 0.f);
 

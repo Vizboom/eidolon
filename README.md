@@ -31,6 +31,8 @@ It finds the copy of the project you played last in your Documents folder, fetch
 
 The warrior is Eidolon's own model, in `Art/Warrior`. The updater brings it into Unreal as `Content/Eidolon/Warrior` the first time, and again whenever the files change. If that fails, the game still runs with plain shapes, and the reason is in `Saved/EidolonImport.txt` and `Documents\eidolon-import-log.txt`.
 
+With nothing targeted he is relaxed, with the sword on his shoulder and his left arm free. Target an enemy and he takes up a low two-handed stance. His feet plant and step, so they do not slide; how he paces and steps is in `Animator::Pace` and `Animator::Footwork`.
+
 It needs no animation clips. `EidolonRig` bends the knees and elbows and keeps both hands on the sword, following the same combat animator as everything else. `Art/Tools/warrior.py` made the files from the original model: it closes the hands into fists, forges the sword and writes `Core/Warrior.inl`.
 
 ## Character packs
@@ -45,7 +47,7 @@ Clips are picked by name. What was found and chosen is written to `Saved/Eidolon
 
 ## Controls
 
-WASD move, hold the right mouse button to turn the camera, wheel zoom, Space jump, R restart. The zoom stays where you leave it, and only the outer walls bring the camera closer.
+WASD move, left click or Tab targets an enemy (click empty space to let go outside a fight), hold the right mouse button to turn the camera, wheel zoom, Space jump, R restart. The zoom stays where you leave it, and only the outer walls bring the camera closer.
 
 | Key | Ability | |
 | --- | --- | --- |
