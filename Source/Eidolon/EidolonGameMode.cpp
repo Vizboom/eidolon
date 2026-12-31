@@ -279,20 +279,19 @@ void AEidolonGameMode::BringPaladin()
 	ApartFor = 0.f;
 }
 
-void AEidolonGameMode::ToggleRayTracing()
+void AEidolonGameMode::SetRayTracing(bool bOn, bool bSay)
 {
+	IConsoleVariable* Force = IConsoleManager::Get().FindConsoleVariable(TEXT("r.RayTracing.ForceAllRayTracingEffects"));
+	const bool bCan = GRHISupportsRayTracing && Force;
+	if (bCan) Force->Set(bOn ? -1 : 0, ECVF_SetByConsole); // -1 leaves each effect as the config has it
+	if (!bSay) return;
 	bTravelled = false;
 	NoticeLeft = 2.5f;
-	IConsoleVariable* Force = IConsoleManager::Get().FindConsoleVariable(TEXT("r.RayTracing.ForceAllRayTracingEffects"));
-	if (!GRHISupportsRayTracing || !Force)
-	{
-		Notice = TEXT("Ray tracing is not available on this PC");
-		return;
-	}
-	bRaysOff = !bRaysOff;
-	Force->Set(bRaysOff ? 0 : -1, ECVF_SetByConsole); // -1 leaves each effect as the config has it
-	Notice = bRaysOff ? TEXT("Ray tracing off") : TEXT("Ray tracing on");
+	Notice = !bCan ? TEXT("Ray tracing is not available on this PC") : bOn ? TEXT("Ray tracing on") : TEXT("Ray tracing off");
 }
+
+void AEidolonGameMode::SetLight(float Brightness, float Bloom) { if (Air) Air->Prefer(Brightness, Bloom); }
+void AEidolonGameMode::Click() { if (Effects) Effects->Play(Eidolon::ESound::Ready, 0.3f); }
 
 void AEidolonGameMode::StartBattle()
 {
@@ -374,21 +373,25 @@ void AEidolonGameMode::UseAbility(int32 Slot)
 	if (const char* Why = Battle.Press(static_cast<Eidolon::EAbility>(Slot))) { Notice = ANSI_TO_TCHAR(Why); NoticeLeft = 1.2f; }
 }
 
-void AEidolonGameMode::SelectAtPointer(const APlayerController* Player)
+void AEidolonGameMode::SelectAt(const APlayerController* Player, float X, float Y, bool bKeep)
 {
-	float X, Y;
-	if (!Player || Battle.Units.size() < 2 || !Player->GetMousePosition(X, Y)) return;
+	if (!Player || Battle.Units.size() < 2) return;
 	int32 Found = -1;
+	float Closest = 0.f;
+	FVector View;
+	FRotator Facing;
+	Player->GetPlayerViewPoint(View, Facing);
 	for (int32 i = 1; BodyOf(i); ++i)
 	{
 		if (Battle.Units[i].bAlly || !Battle.Units[i].bAlive || BodyOf(i)->IsHidden()) continue;
-		// Clicking anywhere on the body will do, measured on screen from the floor to over its head.
+		// Clicking anywhere on the body will do, measured on screen from the floor to over its head. Of two, the nearer.
 		const FVector Middle = BodyOf(i)->GetActorLocation();
-		const float Half = BodyOf(i)->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+		const float Half = BodyOf(i)->GetCapsuleComponent()->GetScaledCapsuleHalfHeight(), Away = FVector::DistSquared(View, Middle);
 		FVector2D Top, Foot;
 		if (!Player->ProjectWorldLocationToScreen(Middle + FVector(0.f, 0.f, Half + 15.f), Top) || !Player->ProjectWorldLocationToScreen(Middle - FVector(0.f, 0.f, Half), Foot)) continue;
-		if (Y > Top.Y && Y < Foot.Y && FMath::Abs(X - (Top.X + Foot.X) / 2.f) < (Foot.Y - Top.Y) * 0.35f) Found = i;
+		if (Y > Top.Y && Y < Foot.Y && FMath::Abs(X - (Top.X + Foot.X) / 2.f) < (Foot.Y - Top.Y) * 0.35f && (Found < 0 || Away < Closest)) { Found = i; Closest = Away; }
 	}
+	if (Found < 0 && bKeep) return;
 	const int32 Before = Battle.Units[0].Target;
 	Battle.Select(Found);
 	if (Found > 0 && Found != Before) Effects->Play(Eidolon::ESound::Ready, 0.35f);

@@ -23,6 +23,8 @@ public:
 	virtual void Tick(float DeltaSeconds) override;
 
 	void Watch(AEidolonCastle* Castle) { Keep = Castle; }
+	/** The player's own brightness and glow round lights, each 1 as designed. Takes effect at once, even while the game waits. */
+	void Prefer(float Brightness, float Bloom);
 	/** Blood thrown along Way. Impact runs from 0 to 1. */
 	void Splash(const FVector& Where, const FVector& Way, float Impact);
 	/** Dust kicked up round a spot on the floor. */
@@ -47,6 +49,8 @@ private:
 	static int32 Due(float Rate, float Dt) { return FMath::FloorToInt(Rate * Dt + FMath::FRand()); }
 
 	UPROPERTY() UPostProcessComponent* Film;
+	/** The room's own exposure and bloom, and what the player adds to them. */
+	float Exposure = 0.f, Glow = 0.8f, Brighter = 0.f, Glowier = 1.f;
 	/** A great ball of cloud round the camera, over the castle. */
 	UPROPERTY() UStaticMeshComponent* Clouds;
 	UPROPERTY() TArray<UInstancedStaticMeshComponent*> Sprites;

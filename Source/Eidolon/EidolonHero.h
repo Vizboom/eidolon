@@ -7,8 +7,6 @@
 class UCameraComponent;
 class USpringArmComponent;
 
-DECLARE_DELEGATE_OneParam(FEidolonAbilityDelegate, int32);
-
 UCLASS()
 class AEidolonHero : public AEidolonFighter
 {
@@ -18,6 +16,8 @@ public:
 	AEidolonHero(const FObjectInitializer& ObjectInitializer);
 	virtual void Tick(float DeltaSeconds) override;
 	virtual void SetupPlayerInputComponent(UInputComponent* Input) override;
+	/** Jump, and the paladin with him. */
+	void Leap();
 
 protected:
 	virtual void BeginPlay() override;
@@ -28,21 +28,13 @@ public:
 	bool IsSteering() const { return FMath::Abs(Ahead) > 0.1f || FMath::Abs(Across) > 0.1f; }
 
 private:
-	void MoveAhead(float Value) { Ahead = Value; }
-	void MoveAcross(float Value) { Across = Value; }
+	/** Read the movement keys, which are the player's to choose. */
+	void Steer();
 	/** The camera turns only while the right mouse button is held. */
 	bool IsLooking() const;
-	void LookAcross(float Value) { if (IsLooking()) AddControllerYawInput(Value); }
-	void LookUpDown(float Value) { if (IsLooking()) AddControllerPitchInput(Value); }
+	void LookAcross(float Value);
+	void LookUpDown(float Value);
 	void Zoom(float Value);
-	void UseAbility(int32 Slot);
-	/** Jump, and the paladin with him. */
-	void Leap();
-	void RestartFight();
-	void Travel();
-	void ToggleRays();
-	void Select();
-	void SelectNext();
 
 	UPROPERTY() USpringArmComponent* Boom;
 	UPROPERTY() UCameraComponent* Camera;

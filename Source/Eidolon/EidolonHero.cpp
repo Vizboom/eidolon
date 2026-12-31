@@ -4,6 +4,7 @@
 #include "Components/CapsuleComponent.h"
 #include "Components/InputComponent.h"
 #include "EidolonGameMode.h"
+#include "EidolonHUD.h"
 #include "Engine/World.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
@@ -72,14 +73,59 @@ void AEidolonHero::EndPlay(const EEndPlayReason::Type Reason)
 	Super::EndPlay(Reason);
 }
 
+namespace
+{
+	/** The player's choices, which the HUD keeps. */
+	const Eidolon::Ui::Options* ChoicesOf(const APlayerController* Player)
+	{
+		const AEidolonHUD* Hud = Player ? Cast<AEidolonHUD>(Player->GetHUD()) : nullptr;
+		return Hud ? &Hud->Choices() : nullptr;
+	}
+}
+
 bool AEidolonHero::IsLooking() const
 {
 	const APlayerController* Player = Cast<APlayerController>(GetController());
 	return Player && Player->IsInputKeyDown(EKeys::RightMouseButton);
 }
 
+void AEidolonHero::LookAcross(float Value)
+{
+	const Eidolon::Ui::Options* Choices = ChoicesOf(Cast<APlayerController>(GetController()));
+	if (IsLooking()) AddControllerYawInput(Value * (Choices ? Choices->MouseSpeed / 100.f : 1.f));
+}
+
+void AEidolonHero::LookUpDown(float Value)
+{
+	const Eidolon::Ui::Options* Choices = ChoicesOf(Cast<APlayerController>(GetController()));
+	if (IsLooking()) AddControllerPitchInput(Value * (Choices ? Choices->MouseSpeed / 100.f * (Choices->bInvert ? -1.f : 1.f) : 1.f));
+}
+
+void AEidolonHero::Steer()
+{
+	Ahead = Across = 0.f;
+	const APlayerController* Player = Cast<APlayerController>(GetController());
+	const Eidolon::Ui::Options* Choices = ChoicesOf(Player);
+	if (!Choices) return;
+	const auto Down = [&](int Bind)
+	{
+		for (const Eidolon::Ui::Chord& Chord : Choices->Keys[Bind])
+		{
+			if (Chord.Key.empty() || !Player->IsInputKeyDown(FKey(FName(UTF8_TO_TCHAR(Chord.Key.c_str()))))) continue;
+			if (Chord.bShift && !Player->IsInputKeyDown(EKeys::LeftShift) && !Player->IsInputKeyDown(EKeys::RightShift)) continue;
+			if (Chord.bCtrl && !Player->IsInputKeyDown(EKeys::LeftControl) && !Player->IsInputKeyDown(EKeys::RightControl)) continue;
+			if (Chord.bAlt && !Player->IsInputKeyDown(EKeys::LeftAlt) && !Player->IsInputKeyDown(EKeys::RightAlt)) continue;
+			return true;
+		}
+		return false;
+	};
+	Ahead = (Down(Eidolon::Ui::BindForward) ? 1.f : 0.f) - (Down(Eidolon::Ui::BindBack) ? 1.f : 0.f);
+	Across = (Down(Eidolon::Ui::BindRight) ? 1.f : 0.f) - (Down(Eidolon::Ui::BindLeft) ? 1.f : 0.f);
+}
+
 void AEidolonHero::Tick(float DeltaSeconds)
 {
+	Steer();
 	const float Facing = GetControlRotation().Yaw;
 	if (IsSteering() && !bFallen && !IsDashing())
 	{
@@ -93,7 +139,8 @@ void AEidolonHero::Tick(float DeltaSeconds)
 
 	Boom->TargetArmLength = FMath::FInterpTo(Boom->TargetArmLength, Distance, DeltaSeconds, 16.f); // just enough to smooth each notch of the wheel
 	ShakeLeft = FMath::Max(0.f, ShakeLeft - DeltaSeconds * 0.9f);
-	Boom->SocketOffset = FMath::VRand() * ShakeLeft * 40.f;
+	const Eidolon::Ui::Options* Choices = ChoicesOf(Cast<APlayerController>(GetController()));
+	Boom->SocketOffset = FMath::VRand() * ShakeLeft * 40.f * (Choices ? Choices->Shake / 100.f : 1.f);
 }
 
 void AEidolonHero::SetupPlayerInputComponent(UInputComponent* Input)
@@ -107,31 +154,15 @@ void AEidolonHero::SetupPlayerInputComponent(UInputComponent* Input)
 		Player->SetInputMode(Mode);
 		Player->bShowMouseCursor = true;
 	}
-	Input->BindAxis("MoveForward", this, &AEidolonHero::MoveAhead);
-	Input->BindAxis("MoveRight", this, &AEidolonHero::MoveAcross);
+	// The mouse only. Keys and buttons are read by the HUD, where the player can change them.
 	Input->BindAxis("Turn", this, &AEidolonHero::LookAcross);
 	Input->BindAxis("LookUp", this, &AEidolonHero::LookUpDown);
 	Input->BindAxis("Zoom", this, &AEidolonHero::Zoom);
-	Input->BindAction("Jump", IE_Pressed, this, &AEidolonHero::Leap);
-	// Bound to the keys themselves, so that targeting works whatever the project's input settings say.
-	Input->BindKey(EKeys::LeftMouseButton, IE_Pressed, this, &AEidolonHero::Select);
-	Input->BindKey(EKeys::Tab, IE_Pressed, this, &AEidolonHero::SelectNext);
-	Input->BindKey(EKeys::T, IE_Pressed, this, &AEidolonHero::Travel);
-	Input->BindKey(EKeys::G, IE_Pressed, this, &AEidolonHero::ToggleRays);
-	Input->BindAction("Restart", IE_Pressed, this, &AEidolonHero::RestartFight);
-	for (int32 i = 0; i < static_cast<int32>(Eidolon::EAbility::Count); ++i)
-		Input->BindAction<FEidolonAbilityDelegate>(*FString::Printf(TEXT("Ability%d"), i + 1), IE_Pressed, this, &AEidolonHero::UseAbility, i);
 }
 
 void AEidolonHero::Zoom(float Value) { if (Value != 0.f) Distance = FMath::Clamp(Distance * (1.f - Value * 0.1f), Nearest, Farthest); }
-void AEidolonHero::UseAbility(int32 Slot) { if (AEidolonGameMode* Game = GetWorld()->GetAuthGameMode<AEidolonGameMode>()) Game->UseAbility(Slot); }
 void AEidolonHero::Leap()
 {
 	if (!StartJump()) return;
 	if (AEidolonGameMode* Game = GetWorld()->GetAuthGameMode<AEidolonGameMode>()) Game->HeroJumped();
 }
-void AEidolonHero::Select() { if (AEidolonGameMode* Game = GetWorld()->GetAuthGameMode<AEidolonGameMode>()) Game->SelectAtPointer(Cast<APlayerController>(GetController())); }
-void AEidolonHero::SelectNext() { if (AEidolonGameMode* Game = GetWorld()->GetAuthGameMode<AEidolonGameMode>()) Game->SelectNext(GetControlRotation().Yaw); }
-void AEidolonHero::RestartFight() { if (AEidolonGameMode* Game = GetWorld()->GetAuthGameMode<AEidolonGameMode>()) Game->ResetFight(); }
-void AEidolonHero::ToggleRays() { if (AEidolonGameMode* Game = GetWorld()->GetAuthGameMode<AEidolonGameMode>()) Game->ToggleRayTracing(); }
-void AEidolonHero::Travel() { if (AEidolonGameMode* Game = GetWorld()->GetAuthGameMode<AEidolonGameMode>()) Game->Travel(); }

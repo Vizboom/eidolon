@@ -49,7 +49,7 @@ It needs no animation clips. `EidolonRig` bends the knees and elbows and keeps b
 
 The picture is graded differently outdoors, indoors and underground, with bloom, a vignette and stronger ambient occlusion. Haze catches the light round torches and in beams from the windows, and the three nearest torches cast shadows. Torches and chandeliers have moving flames, there are dust, mist, drips and falling leaves, and the undercroft has puddles. A hit lights up whoever takes it, throws blood and can stain the floor, the screen edge reddens when you are hurt, and your target has a red outline.
 
-**Ray tracing** is on, for reflections, shadows, ambient occlusion and bounced light. It needs Windows 10 (1809 or later) and a graphics card that supports it, such as an NVIDIA RTX; without one the game runs as before. G turns it off and on. The project now uses DirectX 12, and the first opening after this change compiles shaders for a long while. If the editor will not start, set `DefaultGraphicsRHI` to `DefaultGraphicsRHI_DX11` and `r.RayTracing` to `False` in `Config/DefaultEngine.ini`.
+**Ray tracing** is on, for reflections, shadows, ambient occlusion and bounced light. It needs Windows 10 (1809 or later) and a graphics card that supports it, such as an NVIDIA RTX; without one the game runs as before. G turns it off and on, as does the switch in the options. The project now uses DirectX 12, and the first opening after this change compiles shaders for a long while. If the editor will not start, set `DefaultGraphicsRHI` to `DefaultGraphicsRHI_DX11` and `r.RayTracing` to `False` in `Config/DefaultEngine.ini`.
 
 The mood of each place is the `Grades` table in `EidolonAtmosphere.cpp`. The materials are made by `Content/Python/eidolon_import.py`.
 
@@ -65,9 +65,19 @@ Clips are picked by name. What was found and chosen is written to `Saved/Eidolon
 
 ## Controls
 
-WASD move, Tab targets the nearest enemy and then the next one, left click targets the one you point at (click empty space to let go outside a fight), hold the right mouse button to turn the camera, wheel zoom, Space jump, G turns ray tracing off and on, T goes on to the next room of the castle, R starts the fight again at the door of the great hall. The zoom stays where you leave it, and only the outer walls bring the camera closer.
+WASD or the arrows move, Tab targets the nearest enemy and then the next one, Space jumps, the wheel zooms, T goes on to the next room of the castle, R starts the fight again at the door of the great hall. The zoom stays where you leave it, and only the outer walls bring the camera closer.
 
-| Key | Ability | |
+**Mouse.** Click an enemy, with either button, to target it. Holding the right button and dragging turns the camera and does not change the target. A left click on empty space lets go of the target outside a fight. Click an ability to use it.
+
+**Options.** Press O, or click Options in the corner. The game waits while the window is open. Escape ends play in the Unreal editor, so it is not the menu key.
+
+- **Graphics:** presets from Low to Epic, a setting each for view distance, shadows, textures, effects, post processing and anti-aliasing, then resolution scale, brightness, bloom, frame rate limit, ray tracing and V-sync.
+- **Controls:** every key can be changed, two to an action, with Shift, Ctrl or Alt if you like. Mouse speed, inverted mouse and screen shake are here too.
+- **Action bars:** drag abilities onto buttons, show a second bar (Shift+1 to 6), choose its shape and the size of the buttons, and use "Move the screen" to drag the bars, health and target frames where you want them.
+
+Your choices are remembered. The interface pictures are `UI/Atlas.png`, painted by `Tools/ui/paint.js`; `node Tools/ui/build.mjs` makes it and `Core/Atlas.inl` again.
+
+| Key to begin with | Ability | |
 | --- | --- | --- |
 | 1 | Mortal Strike | 8 s. Builds 20 rage, bleeds, and makes the next Heroic Strike within 6 s hit 50% harder |
 | 2 | Heroic Strike | 3 s. Spends 30 rage |
@@ -98,7 +108,9 @@ Damage lands when the weapon does. A key pressed up to 0.4 s early is remembered
 | `Art/Tools/models` | Every prop, tree and piece of stonework in the two dungeons, modelled in code to the look of `Art/Designs/castle-look.jpg` |
 | `Art/Designs` | Design pictures for the enemies and the castle; the game does not read them |
 | `Art/Tools/painted.py` | Turns paintings of stone, slate, wood, cloth and grass into the castle's repeating surfaces, in the same style as the heroes |
-| `Source/Eidolon/EidolonHall.*`, `EidolonHUD.*` | The plain room used if the castle has not been imported, and the on-screen bars |
+| `Source/Eidolon/EidolonHall.*` | The plain room used if the castle has not been imported |
+| `Source/Eidolon/Core/EidolonUI.*`, `EidolonHUD.*` | The interface: what it looks like and does is in `Core`; the HUD draws it and passes on the mouse and keys |
+| `UI`, `Tools/ui` | The interface pictures, and the code that paints them |
 | `Tests/run.sh` | Tests the core without Unreal: motion against a recording of the browser game, then 1,000 whole fights, alone and with the paladin |
 | `Tools/export.mjs` | Copies the numbers again after a change to the browser game: `node Tools/export.mjs` |
 

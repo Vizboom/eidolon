@@ -38,16 +38,20 @@ public:
 	void ResetFight();
 	/** 0 is the hero, then the enemies, then the paladin, as in Battle.Units. */
 	AEidolonFighter* BodyOf(int32 Index) const;
-	/** Target the enemy under the pointer, or none. */
-	void SelectAtPointer(const APlayerController* Player);
+	/** Target the enemy at a point on the screen, or none. With bKeep, a miss changes nothing. */
+	void SelectAt(const APlayerController* Player, float X, float Y, bool bKeep);
 	/** Target the next enemy, nearest to where the camera looks first. */
 	void SelectNext(float ViewYaw);
 	/** The paladin follows the hero's jump a beat later. */
 	void HeroJumped();
 	/** On to the next room of the castle. */
 	void Travel();
-	/** Off and on again, to compare the look and the speed. */
-	void ToggleRayTracing();
+	/** Ray tracing on or off, to suit the PC. Nothing happens on one that cannot do it. */
+	void SetRayTracing(bool bOn, bool bSay);
+	/** The player's own brightness and glow, each 1 as designed. */
+	void SetLight(float Brightness, float Bloom);
+	/** The sound of a button. */
+	void Click();
 
 	bool IsTravelNotice() const { return bTravelled; }
 
@@ -72,7 +76,7 @@ private:
 	void GoTo(int32 Index);
 	void BringPaladin();
 	/** Whether the castle is there, or only the plain hall that stands in for it. */
-	bool bCastle = false, bTravelled = false, bRaysOff = false;
+	bool bCastle = false, bTravelled = false;
 	int32 Place = 0;
 	float ApartFor = 0.f;
 	FVector HeroStart = FVector(-1200.f, 0.f, 100.f), PaladinStart = FVector(-1150.f, -220.f, 100.f), WardenStart = FVector(1250.f, 0.f, 140.f), GuardStart = FVector(0.f, 180.f, 100.f);

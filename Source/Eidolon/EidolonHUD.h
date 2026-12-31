@@ -2,8 +2,14 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/HUD.h"
+#include "Core/EidolonUI.h"
 #include "EidolonHUD.generated.h"
 
+class AEidolonGameMode;
+class APlayerController;
+class UTexture2D;
+
+/** Feeds Eidolon::Ui::Screen the mouse, the keys and the state of the fight, draws what it asks for, and does what the player asks. */
 UCLASS()
 class AEidolonHUD : public AHUD
 {
@@ -11,11 +17,27 @@ class AEidolonHUD : public AHUD
 
 public:
 	virtual void DrawHUD() override;
+	/** The player's keys and settings. */
+	const Eidolon::Ui::Options& Choices() const { return Face.Chosen; }
+
+protected:
+	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 
 private:
-	void Bar(float X, float Y, float W, float H, float Fill, const FLinearColor& Colour, const FString& Label);
-	/** Redden the edges of the screen, by Strength from 0 to 1. */
-	void Wound(float Strength);
-	float LastHealth = 0.f, Hurt = 0.f;
-	void Centred(const FString& Text, float X, float Y, const FLinearColor& Colour, float Scale = 1.f);
+	void Listen(APlayerController& Player, Eidolon::Ui::Input& In) const;
+	void Look(AEidolonGameMode& Game, Eidolon::Ui::View& View);
+	void Obey(AEidolonGameMode& Game, APlayerController& Player, const Eidolon::Ui::Orders& Do);
+	/** Put the graphics settings into force. Only what has changed is touched. */
+	void Apply(AEidolonGameMode& Game, APlayerController& Player, bool bSayRays);
+	void Keep();
+
+	Eidolon::Ui::Screen Face;
+	/** The picture everything is drawn from, UI/Atlas.png. */
+	UPROPERTY() UTexture2D* Atlas;
+	float LastHealth = 0.f, Hurt = 0.f, MouseX = -1.f, MouseY = -1.f;
+	int32 Applied[11];
+	/** How the console variables the options change stood before play, to be put back after. */
+	TArray<FString> Before;
+	bool bApplied = false, bUnsaved = false, bWasOpen = false, bPointerFree = false;
 };

@@ -37,6 +37,7 @@ void AEidolonEffects::BeginPlay()
 		UAudioComponent* Voice = NewObject<UAudioComponent>(this);
 		Voice->bAutoDestroy = false;
 		Voice->bAllowSpatialization = false;
+		Voice->bIsUISound = true; // heard in the menus too, while the game waits
 		Voice->SetSound(Wave);
 		Voice->RegisterComponent();
 		Voice->Play();

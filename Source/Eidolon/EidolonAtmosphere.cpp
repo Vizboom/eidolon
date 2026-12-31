@@ -211,12 +211,22 @@ void AEidolonAtmosphere::Grade(const FVector& Feet, float Dt)
 		G.Vignette += Grades[i].Vignette * K; G.Bloom += Grades[i].Bloom * K; G.Gain += Grades[i].Gain * K;
 	}
 	FPostProcessSettings& S = Film->Settings;
-	S.AutoExposureBias = G.Exposure;
+	Exposure = G.Exposure;
+	Glow = G.Bloom;
+	S.AutoExposureBias = Exposure + Brighter;
 	S.ColorSaturation = FVector4(G.Saturation, G.Saturation, G.Saturation, 1.f);
 	S.ColorContrast = FVector4(G.Contrast, G.Contrast, G.Contrast, 1.f);
 	S.ColorGain = FVector4(G.Gain.X, G.Gain.Y, G.Gain.Z, 1.f);
 	S.VignetteIntensity = G.Vignette;
-	S.BloomIntensity = G.Bloom;
+	S.BloomIntensity = Glow * Glowier;
+}
+
+void AEidolonAtmosphere::Prefer(float Brightness, float Bloom)
+{
+	Brighter = FMath::Log2(FMath::Max(Brightness, 0.1f)); // exposure counts in doublings
+	Glowier = Bloom;
+	Film->Settings.AutoExposureBias = Exposure + Brighter;
+	Film->Settings.BloomIntensity = Glow * Glowier;
 }
 
 void AEidolonAtmosphere::Tick(float DeltaSeconds)
