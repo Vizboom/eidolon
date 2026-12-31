@@ -1,5 +1,6 @@
 // Drives the interface with a pretend mouse and keyboard, and checks what it asks the game to do.
 #include "../Source/Eidolon/Core/EidolonCore.h"
+#include "../Source/Eidolon/Core/EidolonLoot.h"
 #include "../Source/Eidolon/Core/EidolonUI.h"
 
 #include <cmath>
@@ -196,6 +197,42 @@ static void Mouse()
 	Expect(P.Ui.IsMenu(), "the options button");
 }
 
+static void Bag()
+{
+	using Eidolon::Loot::ItemBandage;
+	Player P;
+	P.Game.Bag = {0, ItemBandage};
+	P.Frame();
+	Expect(P.Ui.Find(Screen::IdBag).W == 0, "the bag starts shut");
+	P.Press("B");
+	Expect(P.Ui.IsBag() && !P.Ui.IsOpen(), "B opens it, and the game goes on");
+	Expect(P.Press("One").Use == std::vector<int>{0} && P.Press("SpaceBar").bJump, "keys still work with it open");
+	Orders O = P.Click(Screen::IdBag + 0);
+	Expect(O.BagUse < 0 && O.BagDrop < 0 && O.Use.empty() && !O.bSelect, "treasure is not used, and the click goes no further");
+	Expect(P.Click(Screen::IdBag + 1).BagUse == 1, "a click uses a bandage");
+	Expect(P.RightClick(Screen::IdBag + 0).BagDrop == 0, "a right click puts a thing down");
+	O = P.RightClick(Screen::IdBag + 20);
+	Expect(O.BagDrop < 0 && !O.bSelect, "nothing to do with a locked place");
+	P.Game.SlotPrice = 100000; P.Game.Level = 45; P.Game.Capacity = 24; P.Game.Bank = 50;
+	Expect(!P.Click(Screen::IdButton + 8).bBuySlot, "cannot buy without the money");
+	P.Game.Bank = 200000;
+	Expect(P.Click(Screen::IdButton + 8).bBuySlot, "can with it");
+	P.Press("Escape");
+	Expect(!P.Ui.IsBag(), "escape shuts it");
+	P.Click(Screen::IdButton + 7);
+	Expect(P.Ui.IsBag(), "so there is a button for it");
+	P.Click(Screen::IdButton + 9);
+	Expect(!P.Ui.IsBag(), "and a cross");
+	P.Press("I"); P.Press("O");
+	Expect(P.Ui.IsOpen() && !P.Ui.IsBag(), "the options put it away");
+	P.Press("O");
+	Expect(P.Press("H").bHeal, "H heals");
+
+	// An old file of saved keys keeps its places, and gets the new ones.
+	Options Old; Old.Load("key10.0=Q|0;key21.0=E|0");
+	Expect(Old.Keys[BindSlot][0].Key == "Q" && Old.Keys[BindSlot + 11][0].Key == "E" && Old.Keys[BindBag][0].Key == "B", "saved keys from before still fit");
+}
+
 /** Everything that can be clicked is on the screen, and nothing covers anything else. */
 static void Fits()
 {
@@ -225,8 +262,30 @@ static void Fits()
 	{
 		Player P;
 		P.Now.Width = Size[0]; P.Now.Height = Size[1];
+		P.Press("B");
+		P.Game.SlotPrice = 100000;
+		P.Frame();
+		const Screen::Box Shut = P.Ui.Find(Screen::IdButton + 9), Buy = P.Ui.Find(Screen::IdButton + 8), Sack = P.Ui.Find(Screen::IdButton + 7);
+		for (const Screen::Box& B : {Shut, Buy, Sack}) Expect(B.W > 0 && B.X >= 0 && B.Y >= 0 && B.X + B.W <= Size[0] && B.Y + B.H <= Size[1], "the bag is on the screen");
+		for (int i = 0; i < 36; ++i)
+		{
+			const Screen::Box B = P.Ui.Find(Screen::IdBag + i);
+			Expect(B.W > 0 && B.X >= 0 && B.Y >= 0 && B.X + B.W <= Size[0] && B.Y + B.H <= Size[1], "all of its places are too");
+			Expect(B.Y + B.H <= Buy.Y && B.Y >= Shut.Y + Shut.H && B.Y + B.H <= Sack.Y, "clear of its buttons");
+		}
+	}
+	for (const auto& Size : Sizes)
+	{
+		Player P;
+		P.Now.Width = Size[0]; P.Now.Height = Size[1];
 		P.Ui.Chosen.bSecondBar = true;
 		P.Ui.Arrange(); P.Frame();
+		const Screen::Box Gear{Size[0] - 168 * Size[1] / 1080, Size[1] - 130 * Size[1] / 1080, 168 * Size[1] / 1080, 130 * Size[1] / 1080}; // the corner the options and bag buttons live in
+		for (int i = 0; i < PartCount; ++i)
+		{
+			const Screen::Box A = P.Ui.Find(Screen::IdPart + i);
+			Expect(Size[1] < 0.66f * 1080 || A.X + A.W <= Gear.X || A.Y + A.H <= Gear.Y, "nothing starts on the bag button");
+		}
 		for (int i = 0; i < PartCount; ++i)
 			for (int j = i + 1; j < PartCount; ++j)
 			{
@@ -243,6 +302,7 @@ int main()
 	Settings();
 	Bars();
 	Mouse();
+	Bag();
 	Fits();
 	std::printf("ui ok\n");
 	return 0;

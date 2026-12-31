@@ -347,6 +347,120 @@ function paintGear() {
 }
 function paintWhite() { const c = canvas(8, 8), g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, 8, 8); return c; }
 
+// ------------------------------------------------------------------ money, and what enemies carry
+
+/** A struck coin: a milled rim and a crown. */
+function paintCoin(face, edge) {
+  const c = canvas(48, 48), g = c.getContext('2d');
+  shadow(g, 4, 2); disc(g, 24, 24, 21, lin(g, 6, 4, 42, 44, ...edge)); noShadow(g);
+  g.strokeStyle = '#0007'; g.lineWidth = 1; for (let i = 0; i < 36; i++) { const a = i / 36 * 6.283; poly(g, [[24 + Math.cos(a) * 18.5, 24 + Math.sin(a) * 18.5], [24 + Math.cos(a) * 21, 24 + Math.sin(a) * 21]], false); g.stroke(); }
+  disc(g, 24, 24, 16.5, rad(g, 18, 16, 1, 30, ...face)); g.strokeStyle = '#0008'; g.lineWidth = 1.4; g.beginPath(); g.arc(24, 24, 16.5, 0, 7); g.stroke();
+  poly(g, [[14, 31], [12.5, 17], [19, 23], [24, 14], [29, 23], [35.5, 17], [34, 31]]); g.fillStyle = edge[2]; g.fill(); g.strokeStyle = face[0]; g.lineWidth = 1.2; g.stroke();
+  g.fillStyle = edge[2]; g.fillRect(14, 33, 20, 3);
+  g.strokeStyle = '#1009'; g.lineWidth = 1.6; g.beginPath(); g.arc(24, 24, 21, 0, 7); g.stroke();
+  return c;
+}
+/** A drawstring sack with coins at its foot. */
+function paintBag() {
+  const c = canvas(64, 64), g = c.getContext('2d');
+  shadow(g, 5, 2); g.beginPath(); g.moveTo(25, 20); g.bezierCurveTo(6, 32, 4, 58, 20, 59); g.lineTo(44, 59); g.bezierCurveTo(60, 58, 58, 32, 39, 20); g.closePath(); g.fillStyle = rad(g, 24, 32, 2, 42, '#b9884f', '#6f4522', '#2c180a'); g.fill(); noShadow(g); g.strokeStyle = '#170c04'; g.lineWidth = 1.8; g.stroke();
+  poly(g, [[24, 20], [17, 7], [27, 11], [32, 5], [37, 11], [47, 7], [40, 20]]); g.fillStyle = lin(g, 17, 5, 47, 20, '#a87a45', '#4a2c14'); g.fill(); g.stroke();
+  g.fillStyle = lin(g, 0, 17, 0, 24, ...GOLD); g.fillRect(22, 18, 20, 5); g.strokeRect(22, 18, 20, 5);
+  for (const [x, y] of [[46, 55], [53, 50]]) { disc(g, x, y, 7, rad(g, x - 2, y - 2, 0, 9, ...GOLD)); g.strokeStyle = '#2a1a04'; g.lineWidth = 1.2; g.beginPath(); g.arc(x, y, 7, 0, 7); g.stroke(); }
+  return c;
+}
+/** The way out: an open arch with daylight beyond, and an arrow leading through. */
+function paintExit() {
+  const c = canvas(96, 96), g = c.getContext('2d');
+  disc(g, 48, 48, 45, rad(g, 48, 48, 4, 46, '#10301c', '#06140b'));
+  g.lineWidth = 5; g.strokeStyle = lin(g, 0, 0, 0, 96, ...GOLD); g.beginPath(); g.arc(48, 48, 44, 0, 7); g.stroke();
+  const arch = () => { g.beginPath(); g.moveTo(29, 76); g.lineTo(29, 42); g.arc(48, 42, 19, Math.PI, 0); g.lineTo(67, 76); g.closePath(); };
+  arch(); g.fillStyle = lin(g, 0, 22, 0, 76, '#f4ffe4', '#9fe37a', '#2f7a34'); g.fill(); g.strokeStyle = '#8a8076'; g.lineWidth = 6; arch(); g.stroke(); g.strokeStyle = '#120d08'; g.lineWidth = 1.5; arch(); g.stroke();
+  shadow(g, 4, 2); poly(g, [[48, 34], [61, 50], [53, 50], [53, 70], [43, 70], [43, 50], [35, 50]]); g.fillStyle = '#10301c'; g.fill(); noShadow(g); g.strokeStyle = '#f4ffe4'; g.lineWidth = 1.5; g.stroke();
+  return c;
+}
+function paintLock() {
+  const c = canvas(48, 48), g = c.getContext('2d');
+  g.strokeStyle = lin(g, 14, 6, 34, 24, '#b8aea4', '#4a423c'); g.lineWidth = 5; g.beginPath(); g.moveTo(15, 24); g.lineTo(15, 17); g.arc(24, 17, 9, Math.PI, 0); g.lineTo(33, 24); g.stroke();
+  shadow(g, 4, 2); g.beginPath(); g.roundRect(10, 22, 28, 21, 4); g.fillStyle = lin(g, 10, 22, 38, 43, '#a89070', '#5e4a30', '#2c2014'); g.fill(); noShadow(g); g.strokeStyle = '#120c06'; g.lineWidth = 1.5; g.stroke();
+  disc(g, 24, 30, 3.4, '#120c06'); g.fillStyle = '#120c06'; g.fillRect(22.5, 31, 3, 7);
+  return c;
+}
+
+const SILVER = ['#ffffff', '#b9c2cc', '#565f69'], PEWTER = ['#dfe2e0', '#8f9693', '#3d4341'], BRASS = ['#ffe9a8', '#c79a3e', '#5e3f10'], COPPER = ['#ffc9a0', '#c46a38', '#57240c'];
+const shine = (g, pts, fill, edge = '#140d06', wide = 1.6) => { shadow(g, 6, 3); poly(g, pts); g.fillStyle = fill; g.fill(); noShadow(g); g.strokeStyle = edge; g.lineWidth = wide; g.lineJoin = 'round'; poly(g, pts); g.stroke(); };
+function goblet(g, metal, jewel) {
+  shadow(g, 7, 3); g.beginPath(); g.moveTo(24, 16); g.lineTo(72, 16); g.bezierCurveTo(72, 42, 62, 52, 52, 54); g.lineTo(52, 68); g.bezierCurveTo(52, 74, 70, 76, 70, 84); g.lineTo(26, 84); g.bezierCurveTo(26, 76, 44, 74, 44, 68); g.lineTo(44, 54); g.bezierCurveTo(34, 52, 24, 42, 24, 16); g.closePath();
+  g.fillStyle = lin(g, 24, 0, 72, 0, metal[2], metal[0], metal[1], metal[2]); g.fill(); noShadow(g); g.strokeStyle = '#140d06'; g.lineWidth = 1.6; g.stroke();
+  g.fillStyle = lin(g, 0, 12, 0, 20, '#3a0606', '#8c140e'); g.beginPath(); g.ellipse(48, 16, 24, 5, 0, 0, 7); g.fill(); g.strokeStyle = metal[0]; g.lineWidth = 2; g.stroke();
+  if (jewel) for (const [x, r] of [[34, 4], [48, 5.5], [62, 4]]) disc(g, x, 32, r, rad(g, x - 1, 30, 0, r + 1, '#ffd0d0', jewel, '#300'));
+  g.fillStyle = metal[0]; g.fillRect(43, 61, 10, 3);
+}
+/** In the order of Loot::EPicture. */
+const LOOT = {
+  Spoon(g) {
+    g.save(); g.translate(48, 48); g.rotate(.7); shadow(g, 6, 3);
+    g.beginPath(); g.ellipse(0, -24, 15, 20, 0, 0, 7); g.fillStyle = lin(g, -15, -44, 15, -4, ...PEWTER); g.fill(); noShadow(g); g.strokeStyle = '#141615'; g.lineWidth = 1.6; g.stroke();
+    g.beginPath(); g.ellipse(-1, -25, 9, 13, 0, 0, 7); g.fillStyle = lin(g, 9, -12, -9, -38, '#e8ecea', '#5d6462'); g.fill();
+    shine(g, [[-3, -5], [3, -5], [5, 34], [9, 42], [0, 47], [-9, 42], [-5, 34]], lin(g, -6, 0, 6, 0, ...PEWTER)); g.restore();
+  },
+  Candle(g) {
+    glow(g, 48, 17, 22, '#ffb040', .9);
+    shine(g, [[36, 78], [60, 78], [68, 86], [28, 86]], lin(g, 28, 0, 68, 0, ...BRASS));
+    shine(g, [[44, 50], [52, 50], [51, 62], [56, 66], [51, 70], [52, 78], [44, 78], [45, 70], [40, 66], [45, 62]], lin(g, 40, 0, 56, 0, ...BRASS));
+    shine(g, [[37, 44], [59, 44], [54, 51], [42, 51]], lin(g, 37, 0, 59, 0, ...BRASS));
+    shine(g, [[43, 25], [53, 25], [53, 44], [43, 44]], lin(g, 43, 0, 53, 0, '#fff6dc', '#d9c9a0', '#8a7a58'));
+    g.beginPath(); g.moveTo(48, 6); g.bezierCurveTo(55, 15, 55, 23, 48, 24); g.bezierCurveTo(41, 23, 42, 15, 48, 6); g.fillStyle = rad(g, 48, 19, 1, 12, '#fffbe0', '#ffc23a', '#e0560a'); g.fill();
+  },
+  Ring(g) {
+    shadow(g, 7, 3); g.lineWidth = 11; g.strokeStyle = lin(g, 22, 30, 74, 86, ...BRASS); g.beginPath(); g.ellipse(48, 58, 26, 24, 0, 0, 7); g.stroke(); noShadow(g);
+    g.lineWidth = 1.5; g.strokeStyle = '#1a1005'; for (const r of [31.5, 20.5]) { g.beginPath(); g.ellipse(48, 58, r, r - 2, 0, 0, 7); g.stroke(); }
+    g.strokeStyle = '#fff4c8aa'; g.lineWidth = 2; g.beginPath(); g.ellipse(48, 58, 27, 25, 0, 3.4, 4.6); g.stroke();
+    shine(g, [[32, 26], [40, 14], [56, 14], [64, 26], [56, 40], [40, 40]], lin(g, 32, 14, 64, 40, ...BRASS));
+    disc(g, 48, 27, 8.5, rad(g, 45, 24, 1, 12, '#ffb0a0', '#b0140e', '#3a0302')); g.strokeStyle = '#1a1005'; g.lineWidth = 1.2; g.beginPath(); g.arc(48, 27, 8.5, 0, 7); g.stroke();
+  },
+  Goblet(g) { goblet(g, SILVER, '#c01818'); },
+  Medal(g) {
+    g.lineCap = 'round'; shadow(g, 5, 2); g.strokeStyle = '#7a1a14'; g.lineWidth = 9; poly(g, [[24, 6], [44, 42]], false); g.stroke(); poly(g, [[72, 6], [52, 42]], false); g.stroke(); noShadow(g);
+    g.strokeStyle = '#e6c374'; g.lineWidth = 1.5; poly(g, [[24, 6], [44, 42]], false); g.stroke(); poly(g, [[72, 6], [52, 42]], false); g.stroke();
+    shadow(g, 7, 3); disc(g, 48, 62, 25, lin(g, 23, 37, 73, 87, ...SILVER)); noShadow(g); g.strokeStyle = '#141615'; g.lineWidth = 1.6; g.beginPath(); g.arc(48, 62, 25, 0, 7); g.stroke();
+    disc(g, 48, 62, 18, rad(g, 42, 54, 2, 30, '#e9eef2', '#8a939c', '#3a4148'));
+    shine(g, [[48, 47], [52, 57], [63, 58], [54, 65], [58, 76], [48, 69], [38, 76], [42, 65], [33, 58], [44, 57]], lin(g, 33, 47, 63, 76, ...BRASS), '#2a1a04', 1.2);
+  },
+  Gem(g) {
+    glow(g, 48, 50, 40, '#d01830', .5);
+    shine(g, [[30, 20], [66, 20], [84, 40], [48, 84], [12, 40]], lin(g, 12, 20, 84, 84, '#ff8090', '#c01028', '#4a020c'), '#1a0004', 2);
+    g.strokeStyle = '#ffd0d8aa'; g.lineWidth = 1.3;
+    for (const l of [[[30, 20], [38, 40], [12, 40]], [[66, 20], [58, 40], [84, 40]], [[38, 40], [58, 40], [48, 84], [38, 40], [48, 20], [58, 40]]]) { poly(g, l, false); g.stroke(); }
+    poly(g, [[31, 22], [46, 22], [37, 38], [17, 38]]); g.fillStyle = '#ffffff44'; g.fill();
+    sparks(g, 33, 27, 6, 14, '#ffc0c8');
+  },
+  Tome(g) {
+    shine(g, [[24, 16], [72, 12], [76, 80], [28, 86]], '#e8dcc0');
+    shine(g, [[18, 12], [66, 8], [70, 76], [22, 82]], lin(g, 18, 8, 70, 82, '#8a2a20', '#561410', '#2a0806'));
+    shine(g, [[18, 12], [27, 11], [31, 81], [22, 82]], '#3a0c08');
+    g.strokeStyle = lin(g, 30, 14, 66, 74, ...BRASS); g.lineWidth = 2.6; poly(g, [[33, 17], [60, 15], [63, 70], [36, 73]]); g.stroke();
+    poly(g, [[47, 28], [56, 43], [48, 60], [39, 44]]); g.fillStyle = lin(g, 39, 28, 56, 60, ...BRASS); g.fill(); disc(g, 47.5, 44, 4.5, rad(g, 46, 42, 0, 6, '#9fd0ff', '#1a4aa0'));
+    for (const [x, y] of [[34, 18], [59, 16], [62, 68], [37, 71]]) rivet(g, x, y, 3);
+  },
+  Bandage(g) {
+    shine(g, [[20, 34], [58, 24], [66, 64], [28, 74]], lin(g, 20, 24, 66, 74, '#f4efe0', '#cfc4a8', '#8d8268'));
+    g.strokeStyle = '#8d826888'; g.lineWidth = 1.4; for (let i = 1; i < 5; i++) { poly(g, [[20 + i * 2, 34 + i * 8], [58 + i * 2, 24 + i * 8]], false); g.stroke(); }
+    shadow(g, 6, 3); g.beginPath(); g.ellipse(64, 45, 15, 22, -.25, 0, 7); g.fillStyle = rad(g, 60, 38, 2, 28, '#fbf7ea', '#c9bd9e', '#7a6f55'); g.fill(); noShadow(g); g.strokeStyle = '#2a2418'; g.lineWidth = 1.5; g.stroke();
+    for (const r of [.72, .45, .2]) { g.beginPath(); g.ellipse(64, 45, 15 * r, 22 * r, -.25, 0, 7); g.stroke(); }
+    g.fillStyle = '#a8231c'; g.fillRect(33, 42, 8, 22); g.fillRect(26, 49, 22, 8);
+  },
+  Draught(g) {
+    glow(g, 48, 60, 40, '#ff3020', .55);
+    const flask = () => { g.beginPath(); g.moveTo(41, 20); g.lineTo(55, 20); g.lineTo(55, 36); g.bezierCurveTo(80, 46, 78, 86, 48, 86); g.bezierCurveTo(18, 86, 16, 46, 41, 36); g.closePath(); };
+    shadow(g, 7, 3); flask(); g.fillStyle = '#cfe4ee55'; g.fill(); noShadow(g);
+    g.save(); flask(); g.clip(); g.fillStyle = rad(g, 40, 56, 2, 44, '#ff8a6a', '#d01810', '#5a0402'); g.fillRect(14, 48, 68, 42); g.fillStyle = '#ffb0a0'; g.fillRect(14, 47, 68, 2.5); for (let i = 0; i < 9; i++) disc(g, rnd(32, 64), rnd(54, 80), rnd(1, 2.6), '#ffd0c088'); g.restore();
+    g.strokeStyle = '#dceaf2'; g.lineWidth = 2.6; flask(); g.stroke(); g.strokeStyle = '#ffffffaa'; g.lineWidth = 3; g.beginPath(); g.arc(48, 62, 19, 2.5, 3.9); g.stroke();
+    shine(g, [[39, 12], [57, 12], [55, 22], [41, 22]], lin(g, 39, 0, 57, 0, '#b9884f', '#6f4522'));
+  },
+};
+function paintLoot(name) { const c = canvas(96, 96), g = c.getContext('2d'); seed = 301 + name.length * 17; LOOT[name](g); noShadow(g); return c; }
+
 // ------------------------------------------------------------------ everything, packed
 
 const FACES = [['Title', 'Grenze Gotisch', 700, 28], ['Title', 'Grenze Gotisch', 700, 48], ['Body', 'Alegreya Sans', 500, 16], ['Body', 'Alegreya Sans', 500, 22], ['Body', 'Alegreya Sans', 500, 32], ['Bold', 'Alegreya Sans', 800, 16], ['Bold', 'Alegreya Sans', 800, 22], ['Bold', 'Alegreya Sans', 800, 32]];
@@ -358,7 +472,10 @@ async function paintAll() {
   sprites.push(['Panel', paintPanel()], ['Plate', paintPlate()],
     ['Button', paintButton(['#3b302a', '#1f1916'], IRON, '#8a6a34')], ['ButtonHover', paintButton(['#56443a', '#2c221d'], ['#8b8078', '#3a332e', '#1a1613'], '#d8b160')], ['ButtonOn', paintButton(['#8a231c', '#430d0a'], ['#d8b670', '#7d5c28', '#3d2a0e'], '#f0d08a')],
     ['Slot', paintSlot()], ['SlotEmpty', paintEmptySlot()], ['Glow', paintGlow()], ['BarBack', paintBarFrame()], ['BarFill', paintFill()], ['BarEdge', paintBarEdge()], ['Knob', paintKnob()], ['Rule', paintRule()],
-    ['Warrior', paintRound(emblemWarrior)], ['Paladin', paintRound(emblemPaladin)], ['Gear', paintGear()], ['White', paintWhite()]);
+    ['Warrior', paintRound(emblemWarrior)], ['Paladin', paintRound(emblemPaladin)], ['Gear', paintGear()], ['White', paintWhite()],
+    ['CoinGold', paintCoin(['#fff0b0', '#e0ac3c', '#8a5e10'], BRASS)], ['CoinSilver', paintCoin(SILVER, SILVER)], ['CoinCopper', paintCoin(['#ffd0b0', '#c87040', '#6a2c10'], COPPER)],
+    ['Bag', paintBag()], ['Exit', paintExit()], ['Lock', paintLock()]);
+  for (const n in LOOT) sprites.push(['Item' + n, paintLoot(n)]);
 
   const W = 1024; let x = 2, y = 2, row = 0;
   const atlas = canvas(W, 2048), a = atlas.getContext('2d');

@@ -13,6 +13,7 @@
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
 #include "HAL/IConsoleManager.h"
+#include "Misc/ConfigCacheIni.h"
 #include "RHI.h"
 
 namespace
@@ -27,6 +28,9 @@ namespace
 		{TEXT("The Broken Vault"), 10050.f, 4000.f, 170.f, 0.f}, {TEXT("The Undercroft: Settling Hall"), -2650.f, 20000.f, -6480.f, 0.f}, {TEXT("The Undercroft: Charnel Stores"), -700.f, 17900.f, -6600.f, -90.f},
 		{TEXT("The Undercroft: Rendering Vats"), -700.f, 22350.f, -6720.f, 90.f}, {TEXT("The Undercroft: Warden Cells"), 2300.f, 20000.f, -7090.f, 0.f}, {TEXT("The Undercroft: The Sump"), 8250.f, 21050.f, -7980.f, 0.f}};
 	const int32 GreatHall = 4;
+	/** Those of the Places where the loot can be got out: the gate, the fountain court, the wine cellar, the broken vault, and two in the undercroft. */
+	const int32 WaysOut[] = {0, 3, 7, 9, 10, 13};
+	const TCHAR* const HeroSection = TEXT("Eidolon.Hero");
 	/**
 	 * The bosses, in the order of Eidolon::Boss: how much bigger than a man, the weapon and how far it reaches from the hand, whether it has no point to thrust with,
 	 * where each waits (the floor, from browser/src/maps.js), the way it faces, and the colour of what it casts.
@@ -99,6 +103,12 @@ APawn* AEidolonGameMode::SpawnDefaultPawnFor_Implementation(AController* NewPlay
 				Guards.Add(Guard);
 			}
 		}
+		FString Kept;
+		if (GConfig->GetString(HeroSection, TEXT("Progress"), Kept, GGameUserSettingsIni)) Career.Load(std::string(TCHAR_TO_ANSI(*Kept)));
+		Delve.Bag = Career.Kit;
+		Chance.State = static_cast<unsigned>(FMath::Rand()) + 1u;
+		if (bCastle) for (int32 Way : WaysOut) Exits.Add(FVector(Places[Way].X, Places[Way].Y, Places[Way].Z));
+		else Exits.Add(HeroStart);
 		Paladin = World->SpawnActor<AEidolonPaladin>(PaladinStart, FRotator(0.f, PaladinYaw, 0.f), Always);
 		if (bCastle) { SpawnBosses(); SpawnMobs(); }
 	}
@@ -252,6 +262,7 @@ void AEidolonGameMode::Travel()
 {
 	if (!bCastle || !Hero || Hero->bFallen) return;
 	if (Battle.InCombat()) { Notice = TEXT("Not while you are fighting"); NoticeLeft = 1.5f; bTravelled = false; return; }
+	if (!Abandon(1)) return;
 	GoTo((Place + 1) % UE_ARRAY_COUNT(Places));
 }
 
@@ -332,16 +343,22 @@ void AEidolonGameMode::StartBattle()
 
 void AEidolonGameMode::ResetFight()
 {
-	if (!Hero || !Paladin) return;
-	if (bCastle)
-	{
-		// Back to the nearest of the places T goes to, rather than all the way through the gardens. None of them is near enough to an enemy to start the fight again.
-		const FVector Here = Hero->GetActorLocation();
-		int32 Near = GreatHall;
-		for (int32 i = 0; i < static_cast<int32>(UE_ARRAY_COUNT(Places)); ++i)
-			if (FVector::DistSquared(Here, FVector(Places[i].X, Places[i].Y, Places[i].Z)) < FVector::DistSquared(Here, FVector(Places[Near].X, Places[Near].Y, Places[Near].Z))) Near = i;
-		StartAt(Near);
-	}
+	if (!Hero || !Paladin || Battle.Units.empty()) return;
+	if (Battle.Units[0].bAlive && !Abandon(2)) return;
+	// Back to the nearest of the places T goes to, rather than all the way through the gardens. None of them is near enough to an enemy to start the fight again.
+	const FVector Here = Hero->GetActorLocation();
+	int32 Near = GreatHall;
+	for (int32 i = 0; i < static_cast<int32>(UE_ARRAY_COUNT(Places)); ++i)
+		if (FVector::DistSquared(Here, FVector(Places[i].X, Places[i].Y, Places[i].Z)) < FVector::DistSquared(Here, FVector(Places[Near].X, Places[Near].Y, Places[Near].Z))) Near = i;
+	BeginAgain(Near);
+}
+
+void AEidolonGameMode::BeginAgain(int32 At)
+{
+	if (bCastle) StartAt(At);
+	Delve.Piles.clear();
+	Delve.Leaving = Delve.HealWait = 0.f;
+	Lost.Empty();
 	Hero->ResetBody(HeroStart, HeroYaw);
 	if (Warden) Warden->ResetBody(WardenStart, WardenYaw);
 	for (int32 i = 0; i < Guards.Num(); ++i) Guards[i]->ResetBody(FVector(GuardStart.X, GuardStart.Y * (i ? 1.f : -1.f), GuardStart.Z), WardenYaw);
@@ -425,6 +442,164 @@ void AEidolonGameMode::Note(const TCHAR* When) const
 	}
 }
 
+void AEidolonGameMode::EndPlay(const EEndPlayReason::Type Reason)
+{
+	KeepCareer(true);
+	Super::EndPlay(Reason);
+}
+
+void AEidolonGameMode::KeepCareer(bool bNow)
+{
+	if (!Paladin) return; // nothing has been loaded yet, so there is nothing to write over it with
+	GConfig->SetString(HeroSection, TEXT("Progress"), *FString(ANSI_TO_TCHAR(Career.Save().c_str())), GGameUserSettingsIni);
+	if (bNow) GConfig->Flush(false, GGameUserSettingsIni);
+}
+
+void AEidolonGameMode::Reward(int32 Index)
+{
+	const Eidolon::Fighter& One = Battle.Units[Index];
+	const AEidolonFighter* Body = BodyOf(Index);
+	// What breaks out of a slime carries nothing of its own, and the dead earn nothing.
+	if (!Body || One.Parent >= 0 || !Battle.Units[0].bAlive) return;
+	const bool bBoss = Body == Warden || Bosses.Contains(Body);
+	Eidolon::Loot::Pile Drop = Eidolon::Loot::Roll(Career.Level, bBoss, Chance);
+	const FVector At = Body->GetActorLocation();
+	Drop.X = At.X / 100.f;
+	Drop.Y = At.Y / 100.f;
+	Drop.Z = (At.Z - Body->GetCapsuleComponent()->GetScaledCapsuleHalfHeight()) / 100.f;
+	if (Drop.Coins > 0 || !Drop.Items.empty()) Delve.Piles.push_back(Drop);
+
+	const int32 Before = Career.Level;
+	if (Career.GainXp(Eidolon::Loot::XpForKill(Career.Level, bBoss)) > 0)
+	{
+		FString News = FString::Printf(TEXT("Level %d!"), Career.Level);
+		if (Before < Eidolon::Loot::ExtraFrom && Career.Level >= Eidolon::Loot::ExtraFrom) News += TEXT("  More of your bag can now be bought with gold.");
+		else if (Eidolon::Loot::Tier(Before) != Eidolon::Loot::Tier(Career.Level)) News += TEXT("  Your bag is bigger, and enemies carry more.");
+		if (NoticeLeft > 0.f && bTravelled) News = Notice + TEXT("   ") + News; // after a boss's last words, say
+		Announce(News, 5.f, true);
+		Effects->Play(Eidolon::ESound::Combo, 1.f);
+		KeepCareer(true);
+	}
+	else KeepCareer(false);
+}
+
+void AEidolonGameMode::LoseRun()
+{
+	const Eidolon::Loot::Haul Gone = Eidolon::Loot::Lose(Delve, Career, true);
+	Lost.Empty();
+	if (Gone.Items > 0 || Gone.Coins > 0)
+		Lost = FString::Printf(TEXT("What you carried is lost: %d in the bag and %s"), Gone.Items, ANSI_TO_TCHAR(Eidolon::Loot::Money(Gone.Coins).c_str()));
+	KeepCareer(true);
+}
+
+bool AEidolonGameMode::Abandon(int32 What)
+{
+	if (!Delve.Carrying()) return true;
+	if (Abandoning == What && AbandonLeft > 0.f)
+	{
+		AbandonLeft = 0.f;
+		Eidolon::Loot::Lose(Delve, Career, false);
+		return true;
+	}
+	Abandoning = What;
+	AbandonLeft = 3.f;
+	Announce(TEXT("You are carrying loot. Press again to leave it behind."), 3.f, false);
+	return false;
+}
+
+void AEidolonGameMode::Scavenge(float Dt)
+{
+	Delve.HealWait = FMath::Max(0.f, Delve.HealWait - Dt);
+	AbandonLeft = FMath::Max(0.f, AbandonLeft - Dt);
+	const Eidolon::Fighter& Me = Battle.Units[0];
+	const FVector At = Hero->GetActorLocation();
+	const float Half = Hero->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+	if (Me.bAlive)
+	{
+		const Eidolon::Loot::Took Got = Eidolon::Loot::Gather(Delve, Career, At.X / 100.f, At.Y / 100.f, (At.Z - Half) / 100.f);
+		if (Got.Coins > 0) Float(Hero, FString::Printf(TEXT("+%s"), ANSI_TO_TCHAR(Eidolon::Loot::Money(Got.Coins).c_str())), Gold, 1.3f, 110.f);
+		for (int Id : Got.Items) Float(Hero, ANSI_TO_TCHAR(Eidolon::Loot::Item(Id).Name), Gold, 1.1f, 150.f);
+		if (Got.Coins > 0 || !Got.Items.empty()) Effects->Play(Eidolon::ESound::Ready, 0.4f);
+		if (Got.bFull && !bFullSaid) Announce(TEXT("Your bag is full"), 2.f, false);
+		bFullSaid = Got.bFull;
+	}
+
+	bool bAtExit = false;
+	BeaconIn -= Dt;
+	for (const FVector& Way : Exits)
+	{
+		const float Away = FVector::Dist2D(At, Way);
+		bAtExit |= Away < Eidolon::Loot::ExitReach * 100.f && FMath::Abs(At.Z - Way.Z) < 250.f;
+		// A ring of green light on the floor marks each one.
+		if (BeaconIn <= 0.f && Away < 4000.f) Effects->Shockwave(Way - FVector(0.f, 0.f, Half - 6.f), Eidolon::Loot::ExitReach * 100.f, FLinearColor(0.25f, 1.f, 0.35f));
+	}
+	if (BeaconIn <= 0.f) BeaconIn = 1.2f;
+
+	if (Eidolon::Loot::Leave(Delve, Dt, bAtExit, Battle.InCombat(), Me.bAlive) != Eidolon::Loot::EOut::Out) return;
+	const Eidolon::Loot::Haul Out = Eidolon::Loot::Extract(Delve, Career);
+	KeepCareer(true);
+	// The run is over. A new one starts at the gate, with everything that was in the way back in its place.
+	BeginAgain(0);
+	if (AController* Player = Hero->GetController()) Player->SetControlRotation(FRotator(-12.f, HeroYaw, 0.f));
+	Announce(FString::Printf(TEXT("You got out!  %s banked, %d treasures sold."), ANSI_TO_TCHAR(Eidolon::Loot::Money(Out.Coins + Out.Goods).c_str()), Out.Items), 6.f, true);
+	Effects->Play(Eidolon::ESound::Slain, 0.8f);
+}
+
+bool AEidolonGameMode::NearestExit(FVector& Where) const
+{
+	if (!Hero || Exits.Num() == 0) return false;
+	const FVector Here = Hero->GetActorLocation();
+	Where = Exits[0];
+	for (const FVector& Way : Exits) if (FVector::DistSquared(Here, Way) < FVector::DistSquared(Here, Where)) Where = Way;
+	return true;
+}
+
+void AEidolonGameMode::UseFromBag(int32 Index)
+{
+	if (!Hero || Battle.Units.empty() || !Battle.Units[0].bAlive) return;
+	Eidolon::Fighter& Me = Battle.Units[0];
+	if (Me.Health >= Me.Stats.Health) { Announce(TEXT("You are not hurt"), 1.2f, false); return; }
+	const float Share = Eidolon::Loot::Use(Delve, Index);
+	if (Share <= 0.f)
+	{
+		if (Delve.HealWait > 0.f) Announce(TEXT("Wait a moment before another"), 1.2f, false);
+		return;
+	}
+	const float Given = FMath::Min(Share * Me.Stats.Health, Me.Stats.Health - Me.Health);
+	Me.Health += Given;
+	Float(Hero, FString::Printf(TEXT("+%d"), FMath::RoundToInt(Given)), FLinearColor(0.35f, 1.f, 0.4f), 1.6f);
+	Effects->Play(Eidolon::ESound::Ready, 0.6f);
+}
+
+void AEidolonGameMode::Heal()
+{
+	if (Battle.Units.empty()) return;
+	const Eidolon::Fighter& Me = Battle.Units[0];
+	const int32 Index = Eidolon::Loot::BestHeal(Delve, 1.f - Me.Health / Me.Stats.Health);
+	if (Index >= 0) UseFromBag(Index);
+	else Announce(TEXT("You have nothing to heal with"), 1.5f, false);
+}
+
+void AEidolonGameMode::DropFromBag(int32 Index)
+{
+	if (!Hero || Battle.Units.empty() || !Battle.Units[0].bAlive) return;
+	const FVector At = Hero->GetActorLocation();
+	Eidolon::Loot::PutDown(Delve, Index, At.X / 100.f, At.Y / 100.f, (At.Z - Hero->GetCapsuleComponent()->GetScaledCapsuleHalfHeight()) / 100.f);
+}
+
+void AEidolonGameMode::BuyBagSlot()
+{
+	if (Career.BuySlot()) KeepCareer(true);
+}
+
+void AEidolonGameMode::EidolonLevel(int32 Level)
+{
+	Career.Level = FMath::Clamp(Level, 1, Eidolon::Loot::MaxLevel);
+	Career.Xp = 0;
+	KeepCareer(true);
+	Announce(FString::Printf(TEXT("Level %d"), Career.Level), 3.f, true);
+}
+
 void AEidolonGameMode::HeroJumped()
 {
 	if (Paladin) Paladin->StartJump(0.08f + 0.08f * FMath::FRand());
@@ -495,6 +670,7 @@ void AEidolonGameMode::Tick(float DeltaSeconds)
 	NoticeLeft -= DeltaSeconds;
 	for (FEidolonFloater& F : Floaters) F.Age += DeltaSeconds;
 	Floaters.RemoveAll([](const FEidolonFloater& F) { return F.Age > 1.1f; });
+	Scavenge(Dt); // last, because getting out starts the battle afresh
 }
 
 const Eidolon::Fighter* AEidolonGameMode::Goal() const
@@ -669,6 +845,8 @@ void AEidolonGameMode::Happened(const Eidolon::Event& Event)
 			Effects->Burst(To->GetActorLocation(), FVector::UpVector, 1.f, Gold);
 		}
 		else if (Event.Target > 0 && !Battle.Units[Event.Target].bAlly) Effects->Play(Eidolon::ESound::Slain, 0.45f);
+		if (Event.Target == 0) LoseRun();
+		else if (Event.Target > 0 && !Battle.Units[Event.Target].bAlly) Reward(Event.Target);
 		break;
 	case Eidolon::EEvent::Hit: if (To) Landed(Event, From, To); break;
 	case Eidolon::EEvent::Engage:

@@ -1,5 +1,6 @@
 #include "EidolonUI.h"
 #include "EidolonCore.h"
+#include "EidolonLoot.h"
 
 #include <algorithm>
 #include <cmath>
@@ -18,6 +19,7 @@ namespace
 #include "Atlas.inl"
 	static_assert(SprIconExecute - SprIconMortal == AbilityCount - 1, "a picture for each ability, in order");
 	static_assert(static_cast<int>(EAbility::BarCount) == AbilityCount, "the abilities a player has");
+	static_assert(SprItemDraught - SprItemSpoon == Loot::PicCount - 1, "a picture for each kind of thing, in order");
 
 	enum EFont { Title, Body, Bold };
 	enum EAlign { AlignLeft, AlignCentre, AlignRight };
@@ -36,6 +38,12 @@ namespace
 		"A killing blow for an enemy below a quarter of its health."};
 
 	const char* const BindName[BindSlot] = {"Move forward", "Move back", "Step left", "Step right", "Jump", "Next enemy", "Open options", "Next room", "Start the fight again", "Ray tracing on or off"};
+	std::string NameOfBind(int Bind)
+	{
+		if (Bind == BindBag) return "Open the bag";
+		if (Bind == BindHeal) return "Bandage or draught";
+		return Bind < BindSlot ? std::string(BindName[Bind]) : "Action button " + std::to_string(Bind - BindSlot + 1);
+	}
 
 	const char* const Modifiers[] = {"LeftShift", "RightShift", "LeftControl", "RightControl", "LeftAlt", "RightAlt"};
 	bool IsModifier(const std::string& Key) { for (const char* M : Modifiers) if (Key == M) return true; return false; }
@@ -64,7 +72,7 @@ namespace
 		{
 			const Chord Want{Key, Pass == 0 && Shift, Pass == 0 && Ctrl, Pass == 0 && Alt};
 			for (int i = BindJump; i < BindCount; ++i) // the first four are held, not pressed
-				if (i < BindSlot + BarSlots || O.bSecondBar) // a hidden bar's keys are free for what is under them
+				if (i < BindSlot + BarSlots || i >= BindSlot + SlotCount || O.bSecondBar) // a hidden bar's keys are free for what is under them
 				for (const Chord& C : O.Keys[i]) if (Same(C, Want)) return i;
 		}
 		return -1;
@@ -158,6 +166,30 @@ namespace
 			if (!Label.empty()) Text(Bold, Px, X + W / 2, Y + H / 2, Label, Ink, AlignCentre);
 		}
 
+		/** Money in its coins, starting at X, or ending there if bFromRight. Returns the width. */
+		float Money(float X, float Y, long long Copper, float Px, bool bFromRight, Colour C = Ink)
+		{
+			const Loot::Coins Split = Loot::Split(Copper);
+			const long long Count[3] = {Split.Gold, Split.Silver, Split.Copper};
+			const int Coin[3] = {SprCoinGold, SprCoinSilver, SprCoinCopper};
+			const bool bNothing = Copper <= 0;
+			const float Across = Px * 1.15f, Gap = Px * 0.4f;
+			float Wide = 0;
+			for (int i = 0; i < 3; ++i) if (Count[i] > 0 || (bNothing && i == 2)) Wide += Width(Bold, Px, std::to_string(Count[i])) + 2 + Across + Gap;
+			Wide -= Gap;
+			float At = bFromRight ? X - Wide : X;
+			for (int i = 0; i < 3; ++i)
+			{
+				if (Count[i] <= 0 && !(bNothing && i == 2)) continue;
+				const std::string Number = std::to_string(Count[i]);
+				Text(Bold, Px, At, Y, Number, C);
+				At += Width(Bold, Px, Number) + 2;
+				Picture(Coin[i], At, Y - Across / 2, Across, Across, Fade(White, C.A));
+				At += Across + Gap;
+			}
+			return Wide;
+		}
+
 		/** Darken what is left of a cooldown, like the hand of a clock. Left runs from 1 to 0. */
 		void Sweep(float X, float Y, float Size, float Left, Colour C)
 		{
@@ -243,6 +275,7 @@ void Options::ResetControls()
 {
 	MouseSpeed = Shake = 100; bInvert = false;
 	for (auto& Two : Keys) for (Chord& C : Two) C = Chord();
+	Keys[BindBag][0].Key = "B"; Keys[BindBag][1].Key = "I"; Keys[BindHeal][0].Key = "H";
 	const char* const First[BindSlot] = {"W", "S", "A", "D", "SpaceBar", "Tab", "O", "T", "R", "G"};
 	for (int i = 0; i < BindSlot; ++i) Keys[i][0].Key = First[i];
 	const char* const Arrows[4] = {"Up", "Down", "Left", "Right"};
@@ -408,7 +441,7 @@ void Screen::Frame(const Input& Now, const View& Game, std::vector<Quad>& Out, O
 					if ((i != Bind || k != Which) && Same(O.Keys[i][k], C))
 					{
 						O.Keys[i][k] = Chord();
-						Note = KeyLabel(C, false) + " no longer does \"" + (i < BindSlot ? std::string(BindName[i]) : "Action button " + std::to_string(i - BindSlot + 1)) + "\"";
+						Note = KeyLabel(C, false) + " no longer does \"" + NameOfBind(i) + "\"";
 						NoteLeft = 4;
 					}
 			O.Keys[Bind][Which] = C;
@@ -433,11 +466,13 @@ void Screen::Frame(const Input& Now, const View& Game, std::vector<Quad>& Out, O
 		for (const std::string& Key : Now.Pressed)
 		{
 			if (Key == "LeftMouseButton" || Key == "RightMouseButton") continue;
-			if (Key == "Escape") { if (IsOpen()) Close(); continue; }
+			if (Key == "Escape") { if (IsOpen()) Close(); else bBag = false; continue; }
 			const int Bind = Meaning(O, Key, Now);
 			if (Bind == BindMenu) { if (IsOpen()) Close(); else Open(Tab); continue; }
 			if (IsOpen() || Bind < 0) continue;
 			if (Bind == BindJump) Do.bJump = true;
+			else if (Bind == BindBag) bBag = !bBag;
+			else if (Bind == BindHeal) Do.bHeal = true;
 			else if (Bind == BindTarget) Do.bNextTarget = true;
 			else if (Bind == BindTravel) Do.bTravel = true;
 			else if (Bind == BindRestart) Do.bRestart = true;
@@ -472,6 +507,11 @@ void Screen::Frame(const Input& Now, const View& Game, std::vector<Quad>& Out, O
 		}
 	}
 
+	for (const Spoils& One : Game.Loot)
+	{
+		const float Big = (One.bThings ? 40 : 30) * S, Bob = 3 * S * std::sin(Now.Time * 3 + One.X * 0.05f);
+		P.Picture(One.bThings ? SprBag : SprCoinGold, One.X - Big / 2, One.Y - Big + Bob, Big, Big);
+	}
 	for (const Tag& One : Game.Friends) P.Text(Bold, 17 * S, One.X, One.Y, One.Text, Rgb(0xa9dd93), AlignCentre);
 	for (const Foe& One : Game.Foes)
 	{
@@ -500,6 +540,10 @@ void Screen::Frame(const Input& Now, const View& Game, std::vector<Quad>& Out, O
 		P.Picture(SprWarrior, R.X, R.Y + 4 * K, 76 * K, 76 * K);
 		P.Bar(R.X + 82 * K, R.Y + 12 * K, 354 * K, 34 * K, Game.Health / Game.MaxHealth, Rgb(0x3f9d35), S, Whole(Game.Health) + " / " + Whole(Game.MaxHealth), 18 * S);
 		P.Bar(R.X + 82 * K, R.Y + 48 * K, 322 * K, 24 * K, Game.Rage / 100, Rgb(0xb51d12), S, Whole(Game.Rage) + " rage", 15 * S);
+		P.Rect(R.X + 84 * K, R.Y + 75 * K, 318 * K, 7 * K, Fade(Black, 0.8f));
+		P.Rect(R.X + 85 * K, R.Y + 76 * K, 316 * K * Limit(Game.Xp, 0, 1), 5 * K, Rgb(0x9a6ae0));
+		P.Frame(SprPlate, R.X + 44 * K, R.Y + 55 * K, 36 * K, 28 * K, 16, S * 0.45f);
+		P.Text(Bold, 15 * S, R.X + 62 * K, R.Y + 69 * K, std::to_string(Game.Level), Gold, AlignCentre);
 	};
 	const auto DrawFriend = [&](const Rect4& R)
 	{
@@ -573,6 +617,21 @@ void Screen::Frame(const Input& Now, const View& Game, std::vector<Quad>& Out, O
 	Mark(IdButton, Gear.X, Gear.Y, Gear.W, Gear.H);
 
 	if (!Game.Notice.empty() && bPlay) P.Text(Title, 34 * S, W / 2, H * 0.3f, Game.Notice, Game.bGoodNews ? Rgb(0xffdc92) : Bad, AlignCentre);
+	if (Game.bExit && bPlay)
+	{
+		const float Big = 46 * S, Edge = 16 * S;
+		const std::string Far = "Way out  " + Whole(Game.ExitMetres) + " m";
+		float X = Limit(Game.ExitX, Edge + 70 * S, W - Edge - 70 * S), Y = Limit(Game.ExitY, Edge + 110 * S, H - 190 * S);
+		if (Game.ExitSide != 0)
+		{
+			X = Game.ExitSide < 0 ? Edge + 70 * S : W - Edge - 70 * S;
+			Y = H * 0.4f;
+		}
+		P.Picture(SprExit, X - Big / 2, Y - Big / 2, Big, Big);
+		P.Text(Bold, 15 * S, X, Y + Big / 2 + 12 * S, Game.ExitSide < 0 ? "< " + Far : Game.ExitSide > 0 ? Far + " >" : Far, Rgb(0xbdf0a0), AlignCentre);
+	}
+	if (Game.Leaving >= 0 && bPlay) P.Bar(W / 2 - 200 * S, H * 0.6f, 400 * S, 32 * S, Game.Leaving, Rgb(0x49a83c), S, "Getting out... hold here", 17 * S);
+	if (!Game.bAlive && bPlay && !Game.Lost.empty()) P.Text(Bold, 19 * S, W / 2, H * 0.38f + 88 * S, Game.Lost, Bad, AlignCentre);
 	if (!Game.bAlive && bPlay)
 	{
 		P.Text(Title, 64 * S, W / 2, H * 0.38f, "You have died", Rgb(0xff8a64), AlignCentre);
@@ -592,9 +651,115 @@ void Screen::Frame(const Input& Now, const View& Game, std::vector<Quad>& Out, O
 			if ((i != PartTarget || !Game.TargetName.empty()) && (i != PartBar2 || O.bSecondBar) && In(Parts[i], Mx, My)) bOver = true;
 		bOver = bOver || bGear;
 
+		// Above the options button: the bag, and the money in it.
+		const Rect4 Sack{Gear.X, Gear.Y - Cog - 8 * S, Gear.W, Cog};
+		const bool bSack = In(Sack, Mx, My);
+		bOver = bOver || bSack;
+		Mark(IdButton + 7, Sack.X, Sack.Y, Sack.W, Sack.H);
+		P.Frame(bBag ? SprButtonOn : bSack ? SprButtonHover : SprButton, Sack.X, Sack.Y, Sack.W, Sack.H, 14, S * 0.7f);
+		P.Picture(SprBag, Sack.X + 7 * S, Sack.Y + 5 * S, 30 * S, 30 * S);
+		const bool bFull = static_cast<int>(Game.Bag.size()) >= Game.Capacity;
+		P.Text(Bold, 17 * S, Sack.X + 42 * S, Sack.Y + Cog / 2, std::to_string(Game.Bag.size()) + " / " + std::to_string(Game.Capacity), bFull ? Bad : Ink);
+		const std::string SackKey = KeyLabel(O.Keys[BindBag][0], false);
+		P.Text(Bold, 14 * S, Sack.X + Sack.W - 10 * S, Sack.Y + Cog / 2, SackKey == "-" ? "" : SackKey, Gold, AlignRight);
+		P.Money(Sack.X + Sack.W - 4 * S, Sack.Y - 18 * S, Game.Purse, 18 * S, true);
+
+		int Cell = -1; // the place in the bag under the pointer
+		float BagX = 0, BagY = 0, K = S;
+		if (bBag)
+		{
+			const float PW = 420, PH = 600;
+			K = std::min({S, (W - 16) / PW, (H - 16) / PH});
+			BagX = std::floor(W - PW * K - 12 * S);
+			BagY = std::floor(Limit(Sack.Y - 44 * S - PH * K, 8, H - PH * K - 8));
+			const Rect4 Window{BagX, BagY, PW * K, PH * K};
+			if (In(Window, Mx, My)) { bOver = true; Under = -1; }
+			P.Frame(SprPanel, Window.X, Window.Y, Window.W, Window.H, 48, K * 0.75f);
+			const auto At = [&](float X, float Y, float Wide, float High) { return Rect4{BagX + X * K, BagY + Y * K, Wide * K, High * K}; };
+			P.Text(Title, 32 * K, BagX + 26 * K, BagY + 34 * K, "Bag", Gold);
+			P.Text(Bold, 17 * K, BagX + 200 * K, BagY + 35 * K, "Level " + std::to_string(Game.Level), Ink, AlignCentre);
+			const Rect4 Shut = At(PW - 56, 18, 34, 34);
+			Mark(IdButton + 9, Shut.X, Shut.Y, Shut.W, Shut.H);
+			P.Frame(In(Shut, Mx, My) ? SprButtonHover : SprButton, Shut.X, Shut.Y, Shut.W, Shut.H, 14, K * 0.6f);
+			P.Text(Bold, 18 * K, Shut.X + Shut.W / 2, Shut.Y + Shut.H / 2, "x", Ink, AlignCentre);
+			P.Bar(BagX + 26 * K, BagY + 58 * K, (PW - 52) * K, 16 * K, Game.Xp, Rgb(0x9a6ae0), K * 0.6f);
+			P.Text(Body, 16 * K, BagX + 26 * K, BagY + 94 * K, "Carried, lost if you die", Dim);
+			P.Money(BagX + (PW - 26) * K, BagY + 94 * K, Game.Purse, 17 * K, true);
+			P.Text(Body, 16 * K, BagX + 26 * K, BagY + 120 * K, "Banked, safe", Dim);
+			P.Money(BagX + (PW - 26) * K, BagY + 120 * K, Game.Bank, 17 * K, true);
+
+			for (int i = 0; i < Loot::MostSlots; ++i)
+			{
+				const Rect4 R = At(21 + (i % 6) * 64.f, 140 + (i / 6) * 64.f, 58, 58);
+				const bool bHas = i < static_cast<int>(Game.Bag.size()), bOpen = bHas || i < Game.Capacity;
+				Mark(IdBag + i, R.X, R.Y, R.W, R.H);
+				if (In(R, Mx, My)) Cell = i;
+				if (!bOpen)
+				{
+					P.Picture(SprSlotEmpty, R.X, R.Y, R.W, R.H, Rgb(0x55504c));
+					P.Picture(SprLock, R.X + R.W * 0.27f, R.Y + R.H * 0.27f, R.W * 0.46f, R.H * 0.46f, Fade(White, 0.55f));
+					continue;
+				}
+				P.Picture(SprSlotEmpty, R.X, R.Y, R.W, R.H);
+				if (!bHas) continue;
+				const Loot::ItemDef& Thing = Loot::Item(Game.Bag[static_cast<size_t>(i)]);
+				P.Picture(SprItemSpoon + Thing.Picture, R.X + 3 * K, R.Y + 3 * K, R.W - 6 * K, R.H - 6 * K);
+				if (Thing.Kind != Loot::EKind::Treasure && Game.HealWait > 0) P.Sweep(R.X + 3 * K, R.Y + 3 * K, R.W - 6 * K, Game.HealWait / Loot::HealRest, Fade(Black, 0.64f));
+				P.Picture(SprSlot, R.X, R.Y, R.W, R.H, Cell == i ? Rgb(0xffe2a6) : White);
+			}
+
+			if (Game.SlotPrice > 0)
+			{
+				const Rect4 Buy = At(70, 534, 280, 38);
+				const bool bAt = In(Buy, Mx, My), bCan = Game.Bank >= Game.SlotPrice;
+				Mark(IdButton + 8, Buy.X, Buy.Y, Buy.W, Buy.H);
+				P.Frame(bAt && bCan ? SprButtonHover : SprButton, Buy.X, Buy.Y, Buy.W, Buy.H, 14, K * 0.7f);
+				P.Text(Bold, 16 * K, Buy.X + 20 * K, Buy.Y + Buy.H / 2, "Buy a slot", bCan ? Ink : Dim);
+				P.Money(Buy.X + Buy.W - 20 * K, Buy.Y + Buy.H / 2, Game.SlotPrice, 16 * K, true, bCan ? Ink : Bad);
+				if (bAt && bLeftClick) { bLeftClick = false; if (bCan) { Do.bBuySlot = true; Do.bClicked = true; } }
+			}
+			else P.Text(Body, 15 * K, BagX + PW * K / 2, BagY + 552 * K, "Click a bandage or draught to use it. Right click puts a thing down.", Dim, AlignCentre);
+
+			if (bLeftClick && In(Shut, Mx, My)) { bBag = false; bLeftClick = false; Do.bClicked = true; }
+			const bool bThere = Cell >= 0 && Cell < static_cast<int>(Game.Bag.size());
+			if (bThere && bLeftClick && Loot::Item(Game.Bag[static_cast<size_t>(Cell)]).Kind != Loot::EKind::Treasure) Do.BagUse = Cell;
+			if (bThere && bRightClick) Do.BagDrop = Cell;
+			if (In(Window, Mx, My)) bLeftClick = bRightClick = false;
+		}
+		if (bLeftClick && bSack) { bBag = !bBag; Do.bClicked = true; bLeftClick = false; }
+
 		if (bLeftClick && bGear) { Open(Tab); Do.bClicked = true; bLeftClick = false; }
 		if (bLeftClick && Under >= 0 && O.Slots[Under] >= 0) Do.Use.push_back(O.Slots[Under]);
 		if (bLeftClick && !bOver && !IsOpen()) { Do.bSelect = true; Do.bSelectKeeps = false; Do.SelectX = Mx; Do.SelectY = My; }
+
+		if (Cell >= 0)
+		{
+			// What the thing under the pointer is, or what the place needs before it can be used.
+			const bool bThere = Cell < static_cast<int>(Game.Bag.size());
+			std::string Head, First_, Second;
+			if (bThere)
+			{
+				const Loot::ItemDef& Thing = Loot::Item(Game.Bag[static_cast<size_t>(Cell)]);
+				Head = Thing.Name;
+				const bool bTreasure = Thing.Kind == Loot::EKind::Treasure;
+				First_ = bTreasure ? "Sold for " + Loot::Money(Thing.Value) + " when you get out" : "Gives back " + Whole(Thing.Heal * 100) + "% of your health";
+				Second = bTreasure ? "Right click to put it down" : "Click to use, right click to put down";
+			}
+			else if (Cell >= Game.Capacity)
+			{
+				Head = "Locked";
+				First_ = Cell < Loot::BaseSlots[1] ? "Opens at level 15" : Cell < Loot::BaseSlots[2] ? "Opens at level 30" : "Bought with gold from level 45";
+			}
+			if (!Head.empty())
+			{
+				const float Wide = 320 * K, High = (Second.empty() ? 70 : 92) * K;
+				const float X = std::max(0.f, BagX - Wide - 6 * K), Y = Limit(BagY + 140 * K + (Cell / 6) * 64 * K, 0, H - High);
+				P.Frame(SprPlate, X, Y, Wide, High, 16, K * 0.8f);
+				P.Text(Title, 23 * K, X + 14 * K, Y + 23 * K, Head, Gold);
+				P.Text(Body, 16 * K, X + 14 * K, Y + 50 * K, First_, Ink);
+				if (!Second.empty()) P.Text(Bold, 14 * K, X + 14 * K, Y + 73 * K, Second, Dim);
+			}
+		}
 
 		// A right click picks an enemy too, but a right drag only turns the camera.
 		if (bRightClick && !bOver) { bRightDown = true; RightTime = RightTravel = 0; RightX = Mx; RightY = My; }
@@ -806,6 +971,7 @@ void Screen::Frame(const Input& Now, const View& Game, std::vector<Quad>& Out, O
 		};
 		for (int i = 0; i < BindSlot; ++i) Row(i, 48, 210 + i * 36.f, BindName[i]);
 		for (int i = 0; i < SlotCount; ++i) Row(BindSlot + i, 580, 210 + i * 36.f, "Action button " + std::to_string(i + 1));
+		for (int i = BindBag; i < BindCount; ++i) Row(i, 580, 210 + (SlotCount + i - BindBag) * 36.f, NameOfBind(i));
 		Slider(48, 600, 476, "Mouse speed", O.MouseSpeed, 20, 300, 10, std::to_string(O.MouseSpeed) + "%");
 		Slider(48, 640, 476, "Screen shake", O.Shake, 0, 100, 10, std::to_string(O.Shake) + "%");
 		Toggle(48, 682, "Invert mouse", O.bInvert);

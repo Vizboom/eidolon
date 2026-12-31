@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/GameModeBase.h"
 #include "Core/EidolonCore.h"
+#include "Core/EidolonLoot.h"
 #include "EidolonGameMode.generated.h"
 
 class AEidolonAtmosphere;
@@ -55,6 +56,22 @@ public:
 
 	bool IsTravelNotice() const { return bTravelled; }
 
+	/** The hero's level and money, and the run he is on. */
+	const Eidolon::Loot::Progress& GetCareer() const { return Career; }
+	const Eidolon::Loot::Run& GetDelve() const { return Delve; }
+	/** By its place in the bag. */
+	void UseFromBag(int32 Index);
+	void DropFromBag(int32 Index);
+	/** A bandage or draught, whichever suits. */
+	void Heal();
+	void BuyBagSlot();
+	/** The way out nearest the hero. */
+	bool NearestExit(FVector& Where) const;
+	/** What death last took. */
+	const FString& GetLost() const { return Lost; }
+	/** For trying the higher levels: type "EidolonLevel 45" in the console. */
+	UFUNCTION(Exec) void EidolonLevel(int32 Level);
+
 	Eidolon::Battle Battle;
 	const TArray<AEidolonCompanion*>& GetCompanions() const { return Companions; }
 	TArray<FEidolonFloater> Floaters;
@@ -68,8 +85,29 @@ public:
 	/** Where the paladin is in Battle.Units. */
 	int32 FriendIndex() const { return Bodies.Num() - 1; }
 
+protected:
+	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
+
 private:
 	void StartBattle();
+	/** Everyone back to their places, with the hero at one of the places T goes to. */
+	void BeginAgain(int32 At);
+	/** XP and whatever he carried, for an enemy just killed. */
+	void Reward(int32 Index);
+	void LoseRun();
+	/** Pick up what is underfoot, and see whether he is getting out. */
+	void Scavenge(float Dt);
+	/** True if there is nothing to lose by going, or this is the second time of asking. */
+	bool Abandon(int32 What);
+	void KeepCareer(bool bNow);
+	Eidolon::Loot::Progress Career;
+	Eidolon::Loot::Run Delve;
+	Eidolon::Rng Chance;
+	TArray<FVector> Exits;
+	FString Lost;
+	int32 Abandoning = 0;
+	float AbandonLeft = 0.f, BeaconIn = 0.f;
+	bool bFullSaid = false;
 	/** The enemy an ability would go for: the one picked, or the nearest. */
 	const Eidolon::Fighter* Goal() const;
 	void StartAt(int32 Index);

@@ -65,7 +65,7 @@ Clips are picked by name. What was found and chosen is written to `Saved/Eidolon
 
 ## Controls
 
-WASD or the arrows move, Tab targets the nearest enemy and then the next one, Space jumps, the wheel zooms, T goes on to the next room of the castle, R starts the fight again at the door of the great hall. The zoom stays where you leave it, and only the outer walls bring the camera closer.
+WASD or the arrows move, Tab targets the nearest enemy and then the next one, Space jumps, the wheel zooms, T goes on to the next room of the castle, R starts the fight again at the nearest of those rooms. B or I opens the bag, H uses a bandage or draught. The zoom stays where you leave it, and only the outer walls bring the camera closer.
 
 **Mouse.** Click an enemy, with either button, to target it. Holding the right button and dragging turns the camera and does not change the target. A left click on empty space lets go of the target outside a fight. Click an ability to use it.
 
@@ -88,6 +88,21 @@ Your choices are remembered. The interface pictures are `UI/Atlas.png`, painted 
 
 Damage lands when the weapon does. A key pressed up to 0.4 s early is remembered. A glowing ability is one worth using now. Step out of the red cone before Wide Chop lands.
 
+## Loot and getting out
+
+Kills give experience (up to level 60) and drop money and things. Walk over them to pick them up. 100 copper make a silver, and 100 silver a gold. Levels do not yet change how hard anyone hits; they decide what enemies carry and how big your bag is.
+
+| Level | Enemies mostly carry | Bag slots |
+| --- | --- | --- |
+| 1 to 14 | copper | 12 |
+| 15 to 29 | silver | 18 |
+| 30 to 44 | more silver | 24 |
+| 45 and up | gold | 24, and up to 12 more bought with banked gold |
+
+**Nothing you pick up is yours until you get it out.** Stand on a way out, marked by rings of green light, for 6 seconds with no one fighting you. The ways out are the gate, the fountain court, the wine cellar, the broken vault, the settling hall and the warden cells. Your money is banked, treasures are sold, bandages and draughts stay in the bag, and a new run starts at the gate. **If you die, everything you carried is lost**, supplies and all. T and R ask a second time before leaving loot behind. Level and banked money are kept between sessions.
+
+Click a bandage or draught in the bag to use it, and right click anything to put it down. To try the higher levels, open the console (the key above Tab) and type `EidolonLevel 45`.
+
 ## Layout
 
 | Path | What it is |
@@ -95,6 +110,7 @@ Damage lands when the weapon does. A key pressed up to 0.4 s early is remembered
 | `Source/Eidolon/Core` | Combat rules and swing motion in plain C++, with no Unreal types |
 | `Source/Eidolon/Core/Generated.inl` | Moves, timings and stats copied from the browser game |
 | `Source/Eidolon/EidolonFighter.*` | The jointed body, and each kind of fighter that wears it |
+| `Source/Eidolon/Core/EidolonLoot.*` | Money, levels, what enemies drop, the bag and getting out |
 | `Source/Eidolon/Core/EidolonRig.*` | Turns the animator's pose into a full body with knees, elbows and gripping hands |
 | `Source/Eidolon/EidolonModel.*` | Wears one of Eidolon's own models |
 | `Art`, `Content/Python` | Model files, and the script that brings them into Unreal |

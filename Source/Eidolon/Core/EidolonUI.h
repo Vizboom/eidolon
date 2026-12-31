@@ -14,8 +14,8 @@ namespace Ui
 	/** One thing to draw: a part of UI/Atlas.png, in its pixels, tinted; or a flat colour. */
 	struct Quad { float X, Y, W, H, U, V, UW, VH; Colour Tint; bool bPicture; };
 
-	/** What can be given a key. The twelve action buttons start at BindSlot. */
-	enum EBind { BindForward, BindBack, BindLeft, BindRight, BindJump, BindTarget, BindMenu, BindTravel, BindRestart, BindRays, BindSlot, BindCount = BindSlot + 12 };
+	/** What can be given a key. The twelve action buttons start at BindSlot. What came later follows them, so that saved keys keep their places. */
+	enum EBind { BindForward, BindBack, BindLeft, BindRight, BindJump, BindTarget, BindMenu, BindTravel, BindRestart, BindRays, BindSlot, BindBag = BindSlot + 12, BindHeal, BindCount };
 	constexpr int SlotCount = 12, BarSlots = 6, AbilityCount = 6;
 	/** A key, by the name Unreal gives it, with what is held along with it. */
 	struct Chord { std::string Key; bool bShift = false, bCtrl = false, bAlt = false; };
@@ -73,6 +73,9 @@ namespace Ui
 	struct Number { float X, Y, Size, Alpha; Colour Tint; std::string Text; };
 	struct Ability { float Left = 0; bool bUsable = true, bTempting = false, bQueued = false; float PressAge = 10, ReadyAge = 10; };
 
+	/** Loot lying on the floor, at the point above it. */
+	struct Spoils { float X, Y; bool bThings; };
+
 	/** What the game has to show. */
 	struct View
 	{
@@ -95,6 +98,27 @@ namespace Ui
 		/** How red the edges of the screen are, 0 to 1. */
 		float Hurt = 0;
 		bool bRaysSupported = true;
+
+		/** The hero's level, and how far towards the next, 0 to 1. */
+		int Level = 1;
+		float Xp = 0;
+		/** Money carried and at risk, and money safely banked, in copper. */
+		long long Purse = 0, Bank = 0;
+		/** Loot::Item ids in the bag, the slots it has, and what another costs, or 0 if none can be bought. */
+		std::vector<int> Bag;
+		int Capacity = 12;
+		long long SlotPrice = 0;
+		std::vector<Spoils> Loot;
+		/** The nearest way out. Off the screen, ExitSide says which way to turn: -1 left, 1 right, 0 when it is at ExitX, ExitY. */
+		bool bExit = false;
+		float ExitX = 0, ExitY = 0, ExitMetres = 0;
+		int ExitSide = 0;
+		/** How far through getting out, 0 to 1, or below 0 when not. */
+		float Leaving = -1;
+		/** Seconds until another bandage or draught can be used. */
+		float HealWait = 0;
+		/** What death took, to say under the notice of it. */
+		std::string Lost;
 	};
 
 	/** What the player asked for this frame. */
@@ -102,6 +126,9 @@ namespace Ui
 	{
 		std::vector<int> Use; // abilities
 		bool bJump = false, bNextTarget = false, bTravel = false, bRestart = false;
+		/** Use or put down something in the bag, by its place there, or -1. Buy another slot. Use whichever supply suits best. */
+		int BagUse = -1, BagDrop = -1;
+		bool bBuySlot = false, bHeal = false;
 		/** A click on the world. A right click keeps the target if there is nothing there. */
 		bool bSelect = false, bSelectKeeps = false;
 		float SelectX = 0, SelectY = 0;
@@ -124,8 +151,10 @@ namespace Ui
 		/** Whether the pointer was over the interface in the last frame. */
 		bool IsOver() const { return bOver; }
 
-		void Open(ETab Which) { bMenu = true; bArranging = false; Tab = Which; Capture = -1; }
-		void Arrange() { bArranging = true; bMenu = false; Capture = -1; }
+		void Open(ETab Which) { bMenu = true; bArranging = false; Tab = Which; Capture = -1; bBag = false; }
+		void Arrange() { bArranging = true; bMenu = false; Capture = -1; bBag = false; }
+		/** The bag is looked into while the game goes on. */
+		bool IsBag() const { return bBag; }
 		void Close() { bMenu = bArranging = false; Capture = -1; Held = -1; Dragged = -1; Part = -1; }
 		bool IsMenu() const { return bMenu; }
 		bool IsArranging() const { return bArranging; }
@@ -135,12 +164,12 @@ namespace Ui
 		struct Box { float X, Y, W, H; bool Has(float Px, float Py) const { return Px >= X && Py >= Y && Px < X + W && Py < Y + H; } };
 		struct Spot { int Id; Box At; };
 		/** Ids of the things that can be clicked, for Find. */
-		enum EId { IdNone, IdTab = 100, IdPreset = 200, IdSlider = 300, IdToggle = 400, IdKey = 500, IdButton = 600, IdSlot = 700, IdBook = 800, IdShape = 900, IdPart = 1000 };
+		enum EId { IdNone, IdTab = 100, IdPreset = 200, IdSlider = 300, IdToggle = 400, IdKey = 500, IdButton = 600, IdSlot = 700, IdBook = 800, IdShape = 900, IdPart = 1000, IdBag = 1100 };
 		/** The box of something drawn in the last frame, or nothing of no size. */
 		Box Find(int Id) const;
 
 	private:
-		bool bMenu = false, bArranging = false, bOver = false;
+		bool bMenu = false, bArranging = false, bOver = false, bBag = false;
 		ETab Tab = TabGraphics;
 		int Capture = -1, Dragged = -1, Held = -1, HeldFrom = -1, Part = -1;
 		std::string WaitingModifier, Note;

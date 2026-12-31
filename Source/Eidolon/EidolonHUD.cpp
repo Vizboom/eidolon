@@ -178,7 +178,52 @@ void AEidolonHUD::Look(AEidolonGameMode& Game, Eidolon::Ui::View& View)
 	if (Game.NoticeLeft > 0.f) View.Notice = Plain(Game.Notice);
 	View.bGoodNews = Game.IsTravelNotice();
 	View.bRaysSupported = GRHISupportsRayTracing;
+	LookAtLoot(Game, View);
 	View.Build = std::string("Built ") + __DATE__ " " __TIME__; // tells an old build from a new one
+}
+
+void AEidolonHUD::LookAtLoot(AEidolonGameMode& Game, Eidolon::Ui::View& View)
+{
+	const Eidolon::Loot::Progress& Career = Game.GetCareer();
+	const Eidolon::Loot::Run& Delve = Game.GetDelve();
+	View.Level = Career.Level;
+	View.Xp = Career.Level >= Eidolon::Loot::MaxLevel ? 1.f : static_cast<float>(Career.Xp) / Eidolon::Loot::XpToNext(Career.Level);
+	View.Purse = Delve.Purse;
+	View.Bank = Career.Bank;
+	View.Bag = Delve.Bag;
+	View.Capacity = Career.Capacity();
+	View.SlotPrice = Career.SlotPrice();
+	View.HealWait = Delve.HealWait;
+	View.Leaving = Delve.Leaving > 0.f ? Delve.Leaving / Eidolon::Loot::LeaveTime : -1.f;
+	View.Lost = Plain(Game.GetLost());
+
+	const APlayerController* Player = GetOwningPlayerController();
+	const AEidolonFighter* Myself = Game.BodyOf(0);
+	if (!Player || !Myself) return;
+	const FVector Here = Myself->GetActorLocation();
+	for (const Eidolon::Loot::Pile& Drop : Delve.Piles)
+	{
+		const FVector Lying(Drop.X * 100.f, Drop.Y * 100.f, Drop.Z * 100.f);
+		if (FVector::Dist2D(Here, Lying) > 4000.f || FMath::Abs(Here.Z - Lying.Z) > 600.f) continue;
+		const FVector At = Project(Lying + FVector(0.f, 0.f, 40.f));
+		if (At.Z > 0.f) View.Loot.push_back({At.X, At.Y, !Drop.Items.empty()});
+	}
+	FVector Way;
+	if (!Game.NearestExit(Way)) return;
+	View.ExitMetres = FVector::Dist2D(Here, Way) / 100.f;
+	const FVector At = Project(Way - FVector(0.f, 0.f, 40.f));
+	const bool bSeen = At.Z > 0.f && At.X > 0.f && At.X < Canvas->ClipX && At.Y > 0.f && At.Y < Canvas->ClipY;
+	View.ExitX = At.X;
+	View.ExitY = At.Y;
+	if (!bSeen)
+	{
+		FVector Eye;
+		FRotator Facing;
+		Player->GetPlayerViewPoint(Eye, Facing);
+		View.ExitSide = FMath::FindDeltaAngleDegrees(Facing.Yaw, (Way - Eye).Rotation().Yaw) < 0.f ? -1 : 1;
+	}
+	// Pointed to when there is something to get out with, and otherwise only shown when it is in sight and near.
+	View.bExit = Delve.Carrying() || (bSeen && View.ExitMetres < 40.f && View.ExitMetres > Eidolon::Loot::ExitReach);
 }
 
 void AEidolonHUD::Apply(AEidolonGameMode& Game, APlayerController& Player, bool bSayRays)
@@ -223,6 +268,10 @@ void AEidolonHUD::Obey(AEidolonGameMode& Game, APlayerController& Player, const 
 	if (Do.bNextTarget) Game.SelectNext(Player.GetControlRotation().Yaw);
 	if (Do.bTravel) Game.Travel();
 	if (Do.bRestart) Game.ResetFight();
+	if (Do.BagUse >= 0) Game.UseFromBag(Do.BagUse);
+	if (Do.BagDrop >= 0) Game.DropFromBag(Do.BagDrop);
+	if (Do.bHeal) Game.Heal();
+	if (Do.bBuySlot) Game.BuyBagSlot();
 	if (Do.bSelect) Game.SelectAt(&Player, Do.SelectX, Do.SelectY, Do.bSelectKeeps);
 	if (Do.bClicked) Game.Click();
 	if (Do.bChanged)
