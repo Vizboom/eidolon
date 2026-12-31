@@ -88,3 +88,7 @@ npm test
 `node test/sim.mjs mage fire heroic` runs one class, tree and difficulty. Balance knobs are `DIFF`, `FOE_HP`, `FOE_DMG` and `ease` at the top of `src/sim.js`; levelling pace is `xpNeed` and `LEARN_AT` in `src/classes.js`. Heroic is hidden from players until the level 45 endgame exists.
 
 Three.js is vendored in `vendor/` under its MIT licence.
+
+## Unreal version
+
+A first slice in Unreal 4.27 lives in [`unreal/`](unreal/README.md). The browser game here stays the playable version for now.

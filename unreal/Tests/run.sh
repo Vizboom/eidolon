@@ -1,0 +1,8 @@
+#!/bin/sh
+# Compiles the engine-free core with strict warnings and runs its checks. Needs clang++ or g++, not Unreal.
+set -e
+cd "$(dirname "$0")"
+OUT="$(mktemp -d)"
+trap 'rm -rf "$OUT"' EXIT
+"${CXX:-clang++}" -std=c++14 -O1 -Wall -Wextra -Wshadow -Werror CoreTest.cpp ../Source/Eidolon/Core/EidolonCore.cpp -o "$OUT/coretest"
+"$OUT/coretest"

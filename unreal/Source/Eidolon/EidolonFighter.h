@@ -1,0 +1,82 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/Character.h"
+#include "Core/EidolonCore.h"
+#include "EidolonFighter.generated.h"
+
+class UStaticMesh;
+class UStaticMeshComponent;
+class UMaterialInterface;
+
+/** A body made of joints that Eidolon's animator drives. The shapes are stand-ins until there are real models. */
+UCLASS(Abstract)
+class AEidolonFighter : public ACharacter
+{
+	GENERATED_BODY()
+
+public:
+	AEidolonFighter(const FObjectInitializer& ObjectInitializer);
+	virtual void Tick(float DeltaSeconds) override;
+
+	Eidolon::Animator Anim;
+	/** Direction the body is turning towards, in degrees of world yaw. */
+	float WantYaw = 0.f;
+	bool bFighting = false;
+	bool bFallen = false;
+	/** Where the weapon was built, for effects. */
+	USceneComponent* GetHand() const { return Hand; }
+
+	void DashTo(const FVector& Where);
+	bool IsDashing() const { return DashLeft > 0.f; }
+	void ResetBody(const FVector& Where, float Yaw);
+
+protected:
+	virtual void BeginPlay() override;
+	/** Lay out the joints. Heights are in metres before Size is applied. */
+	void Skeleton(float HipHeight, float LegSpread, const FVector& Shoulder, const FVector& HeadAt, const FVector& HandAt, float Size);
+	/** Add a shape. Centre, Size and Turn use the browser game's axes: x to the left, y up, z forward, in metres and radians. */
+	void Shape(USceneComponent* Joint, UStaticMesh* Kind, const FVector& Centre, const FVector& Size, uint32 Colour, const FVector& Turn = FVector::ZeroVector);
+
+	UPROPERTY() USceneComponent* Body;
+	UPROPERTY() USceneComponent* Rig;
+	UPROPERTY() USceneComponent* Torso;
+	UPROPERTY() USceneComponent* Head;
+	UPROPERTY() USceneComponent* ArmR;
+	UPROPERTY() USceneComponent* ArmL;
+	UPROPERTY() USceneComponent* Hand;
+	UPROPERTY() USceneComponent* LegR;
+	UPROPERTY() USceneComponent* LegL;
+	UPROPERTY() UStaticMesh* Cube;
+	UPROPERTY() UStaticMesh* Ball;
+	UPROPERTY() UStaticMesh* Tube;
+	UPROPERTY() UStaticMesh* Spike;
+	UPROPERTY() UMaterialInterface* Paint;
+	UPROPERTY() TArray<UStaticMeshComponent*> Shapes;
+
+private:
+	void ApplyPose(const Eidolon::BodyPose& Pose);
+	TArray<FLinearColor> Colours;
+	float Hip = 94.f, YawSpeed = 0.f, Fall = 0.f, DashLeft = 0.f;
+	FVector DashGoal = FVector::ZeroVector, LastVelocity = FVector::ZeroVector, Lean = FVector::ZeroVector;
+};
+
+/** The Undercroft warden: big, slow and holding a cleaver. */
+UCLASS()
+class AEidolonWarden : public AEidolonFighter
+{
+	GENERATED_BODY()
+
+public:
+	AEidolonWarden(const FObjectInitializer& ObjectInitializer);
+	/** Show where a wide attack will land. Progress runs from 0 to 1. */
+	void ShowWarning(bool bShow, float Yaw = 0.f, float Range = 0.f, float Progress = 0.f);
+
+protected:
+	virtual void BeginPlay() override;
+
+private:
+	UPROPERTY() USceneComponent* Warning;
+	UPROPERTY() USceneComponent* WarningFill;
+	UPROPERTY() TArray<UStaticMeshComponent*> WarningParts;
+};

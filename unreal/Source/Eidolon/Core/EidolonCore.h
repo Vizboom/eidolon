@@ -1,0 +1,151 @@
+// Eidolon's combat rules and swing motion, with no Unreal types, so they can be compiled and tested anywhere (see Tests/run.sh).
+// Distances are metres, angles radians, time seconds. The Unreal layer converts.
+#pragma once
+
+#include <functional>
+#include <string>
+#include <vector>
+
+namespace Eidolon
+{
+	enum class EStyle { One, Two, Pole, Fist, Brute };
+
+	/** 0 twist, 1 lean, 2 roll | 3-5 right arm raise, swing, spread | 6 wrist | 7-9 left arm | 10 lunge, 11 crouch, 12 kick, 13 spin */
+	struct PoseRow { float V[14]; };
+	/** End of the wind-up, moment of contact, end of the follow-through. */
+	struct MoveDef { const char* Name; PoseRow Key[3]; };
+	struct FighterStats { float Health, Power, Armour, Crit, Speed, Radius; };
+	struct FoeAbility { const char* Name; bool bCone; float Every, First, Cast, Coef, Range; };
+
+	const MoveDef* FindMove(const std::string& Name);
+	/** Seconds of wind-up, strike, follow-through, recovery. */
+	const float* TempoOf(EStyle Style);
+	/** Delay between starting a basic attack and it connecting. */
+	float ContactTime(EStyle Style, float Haste = 1.f);
+	extern const FighterStats& WarlordStats;
+	extern const FighterStats& WardenStats;
+
+	struct Rng
+	{
+		unsigned State = 7;
+		float Next();
+	};
+
+	/** How the body is moving this frame. */
+	struct Motion
+	{
+		float Speed = 0, Forward = 0, Side = 0, Air = 0, Guard = 0, LeanX = 0, LeanZ = 0;
+		bool bAlive = true;
+	};
+	/** Joint rotations use the browser game's axes: x pitches down, y turns left, z rolls the left side up. Offsets are unscaled metres. */
+	struct BodyPose
+	{
+		PoseRow Row;
+		float RigY, RigZ, RigPitch, RigRoll, TorsoX, TorsoY, TorsoZ, TorsoDrop, HeadX, HeadY;
+		float LegRX, LegRZ, LegLX, LegLZ;
+	};
+
+	/** Plays blows on a biped. Same clock and curves as src/motion.js. */
+	class Animator
+	{
+	public:
+		EStyle Style = EStyle::Two;
+		float Scale = 1.f;
+		Rng Random;
+
+		/** Start a blow. Leave Name empty to let the last one flow into the next. bQuick is for abilities that land at once. */
+		void Strike(const std::string& Name = "", bool bQuick = false, float Haste = 1.f);
+		/** Strike with the move that belongs to an ability, or any move if it has none. */
+		void StrikeAbility(const std::string& Ability);
+		/** Hold a blow at the top of its wind-up until the next Strike. */
+		void WindUp(const std::string& Name, float CastTime);
+		void CancelWindUp();
+		/** Hit-stop. Waits for contact if the weapon has not arrived. */
+		void Bite(float Seconds);
+		/** Rock back from a blow travelling in direction Dir relative to the facing. */
+		void Flinch(float Dir, float Force);
+		void Freeze(float Seconds);
+		const BodyPose& Step(float Dt, const Motion& Move);
+
+		bool IsSwinging() const { return Move != nullptr; }
+		bool IsHolding() const { return bHold; }
+		/** 0 none, 1 striking, 2 following through. */
+		int Phase() const { return Move ? CurPhase : 0; }
+		const std::string& LastMove() const { return Last; }
+		/** True once for each swing (when the weapon starts to travel) and each footfall. */
+		bool TakeWhoosh() { const bool b = bWhoosh; bWhoosh = false; return b; }
+		bool TakeFootfall() { const bool b = bFoot; bFoot = false; return b; }
+
+	private:
+		void Advance(float Dt, const Motion& Mv);
+		PoseRow ActPose(const PoseRow& Base, float Dt);
+		const MoveDef* Move = nullptr;
+		std::string Last;
+		float ActT = 0, Dur[4] = {0, 0, 0, 0}, Stop = 0, FreezeT = 0;
+		PoseRow From{}, Cur{};
+		bool bHold = false, bWent = false, bContact = false, bWhoosh = false, bFoot = false, bHasCur = false;
+		int CurPhase = 0;
+		float T = 0, Walk = 0, Amt = 0, Run = 0, GuardK = 0, Head = 0, SwayX = 0, SwayZ = 0, SwayVX = 0, SwayVZ = 0;
+		BodyPose Out{};
+	};
+
+	enum class EAbility { Mortal, Heroic, Charge, Pummel, Whirlwind, Execute, Count };
+	struct AbilityDef { const char* Id; const char* Name; float Coef, Range, MinRange, Cooldown, Cost, Gain, Below; bool bOffGlobal, bAround; };
+	const AbilityDef& GetAbility(EAbility Id);
+
+	struct Fighter
+	{
+		int Id = 0;
+		FighterStats Stats{};
+		EStyle Style = EStyle::Two;
+		float X = 0, Y = 0, Dir = 0, HomeX = 0, HomeY = 0;
+		float Health = 0, Rage = 0, Gcd = 0, SwingT = 0, StunT = 0;
+		float Cooldown[static_cast<int>(EAbility::Count)] = {};
+		int Target = -1;
+		bool bPlayer = false, bAlive = true, bEngaged = false, bAuto = false;
+		// A basic attack on its way to landing.
+		float BlowT = -1;
+		int BlowTarget = -1;
+		// Bleed from Mortal Strike.
+		float BleedT = 0, BleedTick = 0;
+		// Enemy casting.
+		const FoeAbility* Cast = nullptr;
+		float CastT = 0, CastDir = 0, NextAbility = 0, EngagedAt = 0, AbilityT[2] = {0, 0};
+		/** Where the body should walk, as a unit vector or zero. The Unreal layer moves it and writes X, Y and Dir back. */
+		float WantX = 0, WantY = 0;
+	};
+
+	enum class EEvent { Swing, Ability, Hit, CastStart, CastDone, CastStop, Dash, Death };
+	struct Event { EEvent Type; int Source, Target; float Amount; bool bCrit; EAbility Ability; const FoeAbility* Cast; float X, Y; };
+
+	/** One hero against any number of wardens. */
+	class Battle
+	{
+	public:
+		std::vector<Fighter> Units; // Units[0] is the hero
+		std::function<void(const Event&)> OnEvent;
+		Rng Random;
+		/** The hero has no healer or tank in this slice, so enemies are eased and the hero is hardier. 1 and 1 are the real numbers. */
+		float FoeDamageScale = 0.32f, HeroHealthScale = 3.f;
+		float Time = 0;
+
+		void Reset(float X, float Y, float Dir);
+		int AddWarden(float X, float Y, float Dir);
+		void Step(float Dt);
+		/** Uses an ability. Returns nullptr if it worked, otherwise why not. */
+		const char* Use(EAbility Id);
+		bool InCombat() const;
+		int NearestFoe(const Fighter& From, float Range) const;
+		static bool InCone(const Fighter& Caster, const FoeAbility& Ability, float X, float Y);
+
+	private:
+		void Emit(EEvent Type, int Source, int Target, float Amount = 0, bool bCrit = false, EAbility Ability = EAbility::Count, const FoeAbility* Cast = nullptr, float X = 0, float Y = 0);
+		void Damage(int Source, int Target, float Coef, bool bCanCrit);
+		void Engage(int Foe);
+		void AutoAttack(int Index, float Dt);
+		void Think(int Index, float Dt);
+		void StopCast(int Index);
+	};
+
+	float WrapAngle(float A);
+}
