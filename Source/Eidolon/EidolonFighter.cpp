@@ -280,6 +280,29 @@ AEidolonPaladin::AEidolonPaladin(const FObjectInitializer& ObjectInitializer) : 
 	Shape(ArmL, Cube, FVector(0.1f, -0.5f, 0.06f), FVector(0.04f, 0.6f, 0.44f), Leather);
 }
 
+AEidolonCompanion::AEidolonCompanion(const FObjectInitializer& ObjectInitializer) : Super(ObjectInitializer)
+{
+	Anim.Style = Eidolon::EStyle::One;
+	Anim.bBlunt = true;
+	Skeleton(0.94f, 0.13f, FVector(0.33f, 1.46f, 0.f), FVector(0.f, 1.56f, 0.f), FVector(0.f, -0.64f, 0.05f), 1.f);
+}
+
+void AEidolonCompanion::Become(const FString& Who, const FString& Right, const FString& Left)
+{
+	ModelName = Who;
+	WeaponName = Right;
+	ShieldName = Left;
+	Anim.Random.State = static_cast<unsigned>(FMath::Rand()) + 1u; // so that they do not breathe in step
+}
+
+void AEidolonCompanion::BeginPlay()
+{
+	Super::BeginPlay();
+	if (HasModel()) return;
+	UE_LOG(LogTemp, Error, TEXT("Eidolon: the %s has not been imported. Run the updater again."), *ModelName);
+	Destroy(); // rather than leave something unseen in the way
+}
+
 AEidolonWarden::AEidolonWarden(const FObjectInitializer& ObjectInitializer) : Super(ObjectInitializer)
 {
 	GetCapsuleComponent()->InitCapsuleSize(62.f, 135.f);

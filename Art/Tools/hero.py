@@ -1,5 +1,5 @@
 """Closes a hero's hands round a handle, makes what they carry, and writes the files Unreal imports.
-Usage: python hero.py Warrior|Paladin model.glb OutputFolder   (needs the bpy module)"""
+Usage: python hero.py Warrior|Paladin|Priest|Mage|Druid|Ranger model.glb OutputFolder   (needs the bpy module)"""
 import sys, os, math
 import bpy, bmesh
 import numpy as np
@@ -45,6 +45,66 @@ def fist(mesh, arm, side):
     N = np.linalg.solve(np.transpose(J, (0, 2, 1)) + np.eye(3) * 1e-6, normal[..., None])[..., 0]
     N /= np.maximum(1e-9, np.linalg.norm(N, axis=1, keepdims=True))
     return ids, done, N @ basis, basis.T @ np.array([KNUCKLE - .002, HANDLE_H, 0.]), a, f
+
+
+def close_fist(mesh, arm, side):
+    """The same for any size of hand: the fingertips show which way the palm faces, and the mesh itself where the thumb begins."""
+    s = 1 if side == 'Right' else -1; g = mesh.vertex_groups[side + 'Hand'].index; wrist = np.array(arm.data.bones[side + 'Hand'].head_local)
+    V = np.array([v.co for v in mesh.data.vertices]); held = np.array([any(x.group == g and x.weight > .02 for x in v.groups) for v in mesh.data.vertices]); P = V[held]
+    f = P[P[:, 2] < np.quantile(P[:, 2], .12)].mean(0) - wrist; f /= np.linalg.norm(f)
+    x = (P - wrist) @ f; long = np.quantile(x, .995); tips = P[x > .62 * long]; c = tips - tips.mean(0); c -= np.outer(c @ f, f)
+    a = np.linalg.svd(c, full_matrices=False)[2][0]; a *= np.sign(-a[1]); n = np.cross(a, f); flip = np.sign(n[0] * s); n *= flip
+    basis = np.stack([f, n, a]); k = long / .214; L = (V - wrist) @ basis.T
+    ids = np.where(held | ((L[:, 0] > .02) & (np.linalg.norm(V - wrist, axis=1) < .27 * k)))[0]; L = L[ids]; x, h, t = L.T; at = {v: i for i, v in enumerate(ids)}
+    # Cut the hand across, further and further back, for as long as the thumb stays apart from the fingers.
+    near = [[] for _ in ids]; seam = {}
+    for e in mesh.data.edges:
+        i, j = at.get(e.vertices[0]), at.get(e.vertices[1])
+        if i is not None and j is not None: near[i].append(j); near[j].append(i)
+    for i, q in enumerate(np.round(V[ids], 5)): seam.setdefault(tuple(q), []).append(i)
+    for same in seam.values():
+        for i in same[1:]: near[same[0]].append(i); near[i].append(same[0])
+    band = (x > .38 * long) & (x < .74 * long); tip = np.where(band, t + .6 * h, -9).argmax(); far = set(np.where(x > .8 * long)[0]); thumb, last = {tip}, x[tip]
+    for cut in np.linspace(x[tip] - .004, .25 * long, 40):
+        seen, todo = {tip}, [tip]
+        while todo:
+            for j in near[todo.pop()]:
+                if j not in seen and x[j] > cut: seen.add(j); todo.append(j)
+        if seen & far or len(seen) > .4 * len(ids): break
+        thumb, last = seen, cut
+    is_thumb = np.zeros(len(ids), bool); is_thumb[list(thumb)] = True
+    seen, todo = set(far), list(far)
+    while todo:
+        for j in near[todo.pop()]:
+            if j not in seen and x[j] > last: seen.add(j); todo.append(j)
+    gap = lambda A: np.sqrt(((L[:, None] - L[None, sorted(A)]) ** 2).sum(2)).min(1)
+    loose = (x > last) & ~is_thumb; loose[list(seen)] = False; is_thumb |= loose & (gap(thumb) < gap(seen)); T = L[is_thumb]; root = T[T[:, 0] < np.quantile(T[:, 0], .25)].mean(0)
+    away = np.sqrt(((L[:, None] - T[None]) ** 2).sum(2)).min(1); follow = np.clip(1 - away / (.026 * k), 0, 1) * (x < .60 * long); follow[is_thumb] = 1
+    knuckle = .485 * long; finger = ~is_thumb & (x > knuckle - .012 * k)
+    # The line down the middle of each finger, so that all four close to the same tightness however they were bent.
+    core = h.copy()
+    for i in np.where(finger)[0]:
+        by = finger & (abs(x - x[i]) < .017 * k) & (abs(t - t[i]) < .0085 * k); core[i] = (h[by].min() + h[by].max()) / 2
+    base = np.median(core[finger & (x < knuckle + .02 * k)]); rod, wrap = base + .0255, .0268
+    print(NAME, side, 'long %.3f thumb %d middle %.3f rod %.3f wrap %.3f' % (long, is_thumb.sum(), base, rod, wrap))
+
+    def curl(c):
+        c = c.copy(); x, h, t = c.T.copy(); on = (x > knuckle) & ~is_thumb
+        turn = np.clip((x - knuckle) / wrap, 0, 4.1); r = rod - h; close = np.clip(turn / .9, 0, 1); r = r + (.0250 + .0012 * turn - (h - core) - r) * close * close * (3 - 2 * close)
+        c[:, 0] = np.where(on, knuckle + r * np.sin(turn), x); c[:, 1] = np.where(on, rod - r * np.cos(turn), h)
+        # The thumb lies down along the front of the closed fingers.
+        way = T[T[:, 0] > np.quantile(T[:, 0], .85)].mean(0) - root; way /= np.linalg.norm(way); goal = np.array([.62, .36, -.42]); goal /= np.linalg.norm(goal)
+        axis = np.cross(way, goal); full = np.arctan2(np.linalg.norm(axis), way @ goal); axis /= np.linalg.norm(axis); ang = (full * THUMB * follow)[:, None]; q = np.stack([x, h, t], 1) - root
+        bent = q * np.cos(ang) + np.cross(axis, q) * np.sin(ang) + axis * (q @ axis)[:, None] * (1 - np.cos(ang)) + root
+        return np.where((follow > 0)[:, None] & ~on[:, None], bent, c)
+    done = curl(L) @ basis + wrist
+    normal = np.array([mesh.data.vertices[i].normal for i in ids]) @ basis.T; e = 1e-4
+    J = np.stack([(curl(L + np.eye(3)[j] * e) - curl(L)) / e for j in range(3)], 2); N = np.linalg.solve(np.transpose(J, (0, 2, 1)) + np.eye(3) * 1e-6, normal[..., None])[..., 0]; N /= np.maximum(1e-9, np.linalg.norm(N, axis=1, keepdims=True))
+    mid = np.median(t[~is_thumb & (x > knuckle)])
+    return ids, done, N @ basis, basis.T @ np.array([knuckle - .002, rod, mid]), a, f
+
+
+THUMB = .8
 
 
 def material(name, colour, metal, rough):
@@ -156,7 +216,74 @@ def shield():
     return finish(bm, 'WoodShield', [iron(), leather(), wood()])
 
 
-KIT = {'Warrior': [sword], 'Paladin': [hammer, shield]}[NAME]
+def rod(bm, path, mat, sides=12):
+    """A rounded stick through points of (forward, across, up, radius), square to its own path all the way."""
+    P = np.array([p[:3] for p in path], float); T = np.gradient(P, axis=0); T /= np.linalg.norm(T, axis=1)[:, None]; side = np.cross(T[0], (0, 0, 1.)); side = side if np.linalg.norm(side) > .1 else np.cross(T[0], (0, 1., 0)); rows = []
+    for c, t, (*_, r) in zip(P, T, path):
+        side = side - t * (side @ t); side /= np.linalg.norm(side); up = np.cross(t, side)
+        ring_ = [c + r * (math.cos(i * math.tau / sides) * side + math.sin(i * math.tau / sides) * up) for i in range(sides)]; rows.append([bm.verts.new((x, -y, z)) for y, x, z in ring_])
+    skin(bm, rows, mat)
+
+
+def staff(name, low, high, bend, thick, knots, extra=()):
+    """A walking staff. Points along -Y with its foot behind the hand; the origin is the middle of the right hand."""
+    bm = bmesh.new(); path = []
+    for k in range(73):
+        y = low + (high - low) * k / 72; off = max(0., min(1., (abs(y) - .10) / .22)); off = off * off * (3 - 2 * off)  # straight and even where the hand is
+        x, z = bend(y); swell = sum(h * math.exp(-((y - at) / .018) ** 2) for at, h in knots); path.append((y, x * off, z * off, thick + off * (swell + .0025 * (y - low) / (high - low) + .0009 * math.sin(y * 61))))
+    rod(bm, path, 1); rod(bm, [(y, 0, 0, thick + .0022 + .0009 * (i % 2)) for i, y in enumerate(np.linspace(-.085, .085, 21))], 0)
+    for line in extra: rod(bm, line, 1, 9)
+    return finish(bm, name, [leather(), wood()])
+
+
+def twist(y0, turns, length, reach, r0, r1, phase=0., n=40, base=(0, 0)):
+    """A branch that winds outwards as it climbs."""
+    return [(y0 + length * k / n, base[0] + reach * math.sin(math.pi * k / n * .62) * math.cos(phase + turns * math.tau * k / n), base[1] + reach * math.sin(math.pi * k / n * .62) * math.sin(phase + turns * math.tau * k / n), r0 + (r1 - r0) * k / n) for k in range(n + 1)]
+
+
+def priest_staff():  # plain and straight, with a rounded top
+    bend = lambda y: (.004 * math.sin(y * 3), .004 * math.sin(y * 2.3 + 1)); x, z = bend(.735)
+    knob = [(.735 - .031 * math.cos(a), x, z, max(.0004, .026 * math.sin(a))) for a in np.linspace(0, math.pi, 19)]
+    return staff('PlainStaff', -.98, .725, bend, .0135, [(.70, .003), (-.55, .003), (.42, .003)], [knob])
+
+
+def mage_staff():  # crooked, ending in a bare hook
+    bend = lambda y: (.020 * math.sin(y * 5.1) + .010 * math.sin(y * 11), .016 * math.sin(y * 4.3 + .6)); x, z = bend(.72)
+    hook = [(.71 + .125 * math.sin(a), x + .085 - .085 * math.cos(a) * (1 - .1 * a), z, .0155 - .0115 * a / 4.3) for a in np.linspace(0, 4.3, 34)]
+    twig = [(.50 + .13 * k / 9, bend(.5)[0] + .055 * (k / 9) ** .8, bend(.5)[1] - .05 * k / 9, .0075 - .006 * k / 9) for k in range(10)]
+    return staff('CrookedStaff', -.98, .72, bend, .0125, [(.50, .006), (.27, .005), (-.38, .005), (-.7, .004)], [hook, twig])
+
+
+def druid_staff():  # a gnarled branch whose top divides into roots
+    bend = lambda y: (.017 * math.sin(y * 4.4 + .8), .020 * math.sin(y * 3.6)); base = bend(.66)
+    roots = [twist(.64, .45, .27, .062, .0125, .003, k * math.tau / 4, base=base) for k in range(4)]
+    vine = [(y, bend(y)[0] + .019 * math.cos(y * 26), bend(y)[1] + .019 * math.sin(y * 26), .0036) for y in np.linspace(.34, .68, 90)]
+    return staff('GnarledStaff', -.98, .68, bend, .0150, [(.62, .010), (.38, .007), (-.33, .007), (-.62, .008), (.24, .004)], roots + [vine])
+
+
+def arrow():
+    """Points along -Y; held a little behind its middle."""
+    bm = bmesh.new(); rod(bm, [(y, 0, 0, .0042) for y in np.linspace(-.30, .46, 12)], 2, 8)
+    skin(bm, [ring(bm, y, [(w, 0), (0, h), (-w, 0), (0, -h)]) for y, w, h in ((.45, .0045, .0045), (.462, .014, .0032), (.53, .0006, .0006))], 0)
+    for k in range(3):  # feathers
+        a = k * math.tau / 3; c, s = math.cos(a), math.sin(a)
+        prof = [(-.285, .004), (-.292, .020), (-.262, .021), (-.20, .004)]; faces = [[bm.verts.new((r_ * c - e * s, -y, r_ * s + e * c)) for y, r_ in prof] for e in (-.0007, .0007)]
+        bm.faces.new(faces[0]).material_index = 1; bm.faces.new(faces[1][::-1]).material_index = 1
+        for i in range(4): bm.faces.new((faces[0][i], faces[1][i], faces[1][(i + 1) % 4], faces[0][(i + 1) % 4])).material_index = 1
+    return finish(bm, 'WoodArrow', [iron(), leather(), wood()])
+
+
+def bow():
+    """A plain longbow. Its back faces -Y and its top limb points up; the origin is the middle of the left hand's grip."""
+    bm = bmesh.new(); half = .80; curve = lambda z: -.17 * (abs(z) / half) ** 1.9 + .028 * max(0., abs(z) / half - .86) / .14
+    rod(bm, [(curve(z), 0, z, .0145 - .0085 * (abs(z) / half) ** 1.3) for z in np.linspace(-half, half, 65)], 1, 10)
+    rod(bm, [(curve(z), 0, z, .0163 + .0009 * (i % 2)) for i, z in enumerate(np.linspace(-.075, .075, 19))], 0)
+    for s in (-1, 1): rod(bm, [(curve(z), 0, z, .0085) for z in np.linspace(s * .755, s * .775, 5)], 0, 8)
+    rod(bm, [(curve(.765) - .006, 0, z, .0013) for z in np.linspace(-.768, .768, 5)], 0, 6)
+    return finish(bm, 'Longbow', [leather(), wood()])
+
+
+KIT = {'Warrior': [sword], 'Paladin': [hammer, shield], 'Priest': [priest_staff], 'Mage': [mage_staff], 'Druid': [druid_staff], 'Ranger': [arrow, bow]}[NAME]
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.ops.import_scene.gltf(filepath=SRC)
@@ -167,7 +294,7 @@ corner = np.zeros(len(mesh.data.loops) * 3); mesh.data.corner_normals.foreach_ge
 of = np.zeros(len(mesh.data.loops), int); mesh.data.loops.foreach_get('vertex_index', of)
 info = {}
 for side in ('Left', 'Right'):
-    ids, done, N, *info[side] = fist(mesh, arm, side)
+    ids, done, N, *info[side] = (fist if NAME in ('Warrior', 'Paladin') else close_fist)(mesh, arm, side)
     for i, p in zip(ids, done): mesh.data.vertices[i].co = p
     table = np.zeros((len(mesh.data.vertices), 3)); table[ids] = N; hit = np.isin(of, ids); corner[hit] = table[of[hit]]
 mesh.data.normals_split_custom_set(corner.tolist())

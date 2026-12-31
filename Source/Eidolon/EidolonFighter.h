@@ -97,6 +97,22 @@ public:
 	AEidolonPaladin(const FObjectInitializer& ObjectInitializer);
 };
 
+/** The priest, mage, druid or ranger. For now they stand about at the garden gates to be looked at, and take no part in fights. */
+UCLASS()
+class AEidolonCompanion : public AEidolonFighter
+{
+	GENERATED_BODY()
+
+public:
+	AEidolonCompanion(const FObjectInitializer& ObjectInitializer);
+	/** Before BeginPlay: which model to wear and what it holds. */
+	void Become(const FString& Who, const FString& Right, const FString& Left);
+	const FString& GetWho() const { return ModelName; }
+
+protected:
+	virtual void BeginPlay() override;
+};
+
 /** The Undercroft warden: big, slow and holding a cleaver. */
 UCLASS()
 class AEidolonWarden : public AEidolonFighter

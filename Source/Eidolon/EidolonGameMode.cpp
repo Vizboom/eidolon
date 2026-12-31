@@ -47,6 +47,17 @@ APawn* AEidolonGameMode::SpawnDefaultPawnFor_Implementation(AController* NewPlay
 			World->SpawnActor<AEidolonCastle>(FVector::ZeroVector, FRotator::ZeroRotator, Always);
 			WardenStart = FVector(5300.f, 0.f, 1665.f);
 			StartAt(0);
+			// The rest of the heroes, two either side of the path just inside the gates.
+			const struct { const TCHAR *Who, *Right, *Left; float X, Y; } Others[] = {{TEXT("Priest"), TEXT("PlainStaff"), TEXT(""), -15850.f, -210.f}, {TEXT("Mage"), TEXT("CrookedStaff"), TEXT(""), -15850.f, 210.f}, {TEXT("Druid"), TEXT("GnarledStaff"), TEXT(""), -15600.f, -260.f}, {TEXT("Ranger"), TEXT("WoodArrow"), TEXT("Longbow"), -15600.f, 260.f}};
+			for (const auto& One : Others)
+			{
+				const FTransform Where(FRotator(0.f, 180.f + (One.Y > 0.f ? 15.f : -15.f), 0.f), FVector(One.X, One.Y, 130.f));
+				AEidolonCompanion* Companion = World->SpawnActorDeferred<AEidolonCompanion>(AEidolonCompanion::StaticClass(), Where, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+				if (!Companion) continue;
+				Companion->Become(One.Who, One.Right, One.Left);
+				Companion->FinishSpawning(Where);
+				Companions.Add(Companion);
+			}
 		}
 		else
 		{

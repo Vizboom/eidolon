@@ -41,6 +41,13 @@ void AEidolonHUD::DrawHUD()
 		const FVector Name = Project(Body->GetActorLocation() + FVector(0.f, 0.f, 135.f));
 		if (Name.Z > 0.f) Centred(TEXT("Paladin"), Name.X, Name.Y, FLinearColor(0.55f, 0.9f, 0.55f));
 	}
+	const AEidolonFighter* Myself = Game->BodyOf(0);
+	for (const AEidolonCompanion* One : Game->GetCompanions())
+	{
+		if (!One || !One->HasModel() || !Myself || FVector::Dist2D(One->GetActorLocation(), Myself->GetActorLocation()) > 2500.f) continue;
+		const FVector Name = Project(One->GetActorLocation() + FVector(0.f, 0.f, 135.f));
+		if (Name.Z > 0.f) Centred(One->GetWho(), Name.X, Name.Y, FLinearColor(0.55f, 0.9f, 0.55f));
+	}
 	const int32 Count = static_cast<int32>(Eidolon::EAbility::BarCount);
 	for (int32 i = 0; i < Count; ++i)
 	{

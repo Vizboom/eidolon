@@ -5,6 +5,7 @@
 #include "Core/EidolonCore.h"
 #include "EidolonGameMode.generated.h"
 
+class AEidolonCompanion;
 class AEidolonEffects;
 class AEidolonFighter;
 class AEidolonHero;
@@ -42,6 +43,7 @@ public:
 	bool IsTravelNotice() const { return bTravelled; }
 
 	Eidolon::Battle Battle;
+	const TArray<AEidolonCompanion*>& GetCompanions() const { return Companions; }
 	TArray<FEidolonFloater> Floaters;
 	FString Notice;
 	float NoticeLeft = 0.f;
@@ -74,5 +76,6 @@ private:
 	UPROPERTY() AEidolonWarden* Warden;
 	UPROPERTY() AEidolonPaladin* Paladin;
 	UPROPERTY() AEidolonEffects* Effects;
+	UPROPERTY() TArray<AEidolonCompanion*> Companions;
 	bool bCooling[static_cast<int32>(Eidolon::EAbility::BarCount)], bWasTempting[static_cast<int32>(Eidolon::EAbility::BarCount)];
 };

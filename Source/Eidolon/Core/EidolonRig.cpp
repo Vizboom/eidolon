@@ -12,7 +12,17 @@ namespace Eidolon
 
 #include "Warrior.inl"
 #include "Paladin.inl"
-	const RigBind &WarriorRig = WarriorBind, &PaladinRig = PaladinBind;
+#include "Priest.inl"
+#include "Mage.inl"
+#include "Druid.inl"
+#include "Ranger.inl"
+	const RigBind &WarriorRig = WarriorBind, &PaladinRig = PaladinBind, &PriestRig = PriestBind, &MageRig = MageBind, &DruidRig = DruidBind, &RangerRig = RangerBind;
+	const RigBind* RigNamed(const char* Name)
+	{
+		const struct { const char* Name; const RigBind* Bind; } All[] = {{"Warrior", &WarriorBind}, {"Paladin", &PaladinBind}, {"Priest", &PriestBind}, {"Mage", &MageBind}, {"Druid", &DruidBind}, {"Ranger", &RangerBind}};
+		for (const auto& One : All) if (std::string(One.Name) == Name) return One.Bind;
+		return nullptr;
+	}
 
 	Quat Quat::operator*(const Quat& O) const
 	{

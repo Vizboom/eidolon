@@ -32,7 +32,16 @@ namespace
 		Held->SetStaticMesh(Thing);
 		Held->SetupAttachment(Hand);
 		// It is modelled round the hand that holds it, so its middle lies towards its point, or towards the face of a shield.
-		Held->SetRelativeRotation(Straighten(NearestAxis(Thing->GetBounds().Origin), FVector(0.f, 0.f, 1.f)));
+		// A bow curves back from the hand, though, and rather more of a staff is below it than above.
+		const FBoxSphereBounds Box = Thing->GetBounds();
+		FVector Middle = Box.Origin;
+		if (Name.EndsWith(TEXT("Staff")))
+		{
+			const FVector Along = NearestAxis(Box.BoxExtent);
+			Middle = Along * -FVector::DotProduct(Box.Origin, Along);
+		}
+		else if (Name == TEXT("Longbow")) Middle = Middle * -1.f;
+		Held->SetRelativeRotation(Straighten(NearestAxis(Middle), FVector(0.f, 0.f, 1.f)));
 		Held->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		const TArray<FName> Slots = Held->GetMaterialSlotNames();
 		for (int32 i = 0; i < Slots.Num(); ++i)
@@ -59,8 +68,8 @@ UEidolonModel* UEidolonModel::Dress(AActor* Wearer, USceneComponent* Body, UScen
 
 	UEidolonModel* Model = NewObject<UEidolonModel>(Wearer);
 	Model->SetSkeletalMesh(Mesh);
-	if (Name == TEXT("Paladin")) Model->Bones = &Eidolon::PaladinRig;
-	if (!Model->Measure())
+	Model->Bones = Eidolon::RigNamed(TCHAR_TO_ANSI(*Name));
+	if (!Model->Bones || !Model->Measure())
 	{
 		UE_LOG(LogTemp, Error, TEXT("Eidolon: %s does not have the bones the game expects"), *Name);
 		return nullptr;
