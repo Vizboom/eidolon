@@ -285,10 +285,10 @@ def clouds(made):
     clear = mix(made, rgb(made, .42, .39, .37), rgb(made, .11, .15, .22), wire(join(made, 'Multiply', up, value(made, 2.5)), node(made, 'Clamp')))
     heavy = mix(made, rgb(made, .3, .29, .29), rgb(made, .06, .07, .09), wire(join(made, 'Multiply', join(made, 'Subtract', thick, value(made, .5)), value(made, 8.0)), node(made, 'Clamp')))
     sky = mix(made, clear, heavy, cover)
-    towards = wire(way, node(made, 'DotProduct'), 'A')
+    towards = wire(way, node(made, 'DotProduct'))
     wire(rgb(made, .91, -.4, .1), towards, 'B')
     glow = node(made, 'Power', const_exponent=7.0)
-    wire(wire(towards, node(made, 'Clamp')), glow, 'Base')
+    wire(wire(towards, node(made, 'Clamp')), glow)  # a node's first input needs no name
     output(join(made, 'Add', sky, join(made, 'Multiply', glow, rgb(made, .75, .42, .2))), prop.MP_EMISSIVE_COLOR)
     output(value(made, 1.0), prop.MP_OPACITY)
 
@@ -299,7 +299,7 @@ def water(made):
     ripples = []
     for tiling, speed_x, speed_y in ((3.0, .012, .02), (5.0, -.018, .007)):
         where = node(made, 'TextureCoordinate', u_tiling=tiling, v_tiling=tiling)
-        flow = wire(where, node(made, 'Panner', speed_x=speed_x, speed_y=speed_y), 'Coordinate')
+        flow = wire(where, node(made, 'Panner', speed_x=speed_x, speed_y=speed_y))
         ripple = node(made, 'TextureSample', texture=unreal.load_asset(INTO + '/RockNormal'), sampler_type=unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL)
         wire(flow, ripple, 'UVs')
         ripples.append((ripple, 'RGB'))
@@ -310,12 +310,16 @@ def water(made):
 
 
 def sway(made):
-    """A breeze: leaves and flowers rock a few centimetres, neighbours nearly together."""
+    """A breeze: leaves and flowers rock a few centimetres, neighbours nearly together.
+    Unreal 4.27 does not let a script reach the output that moves them, so there they stand still."""
+    moves = getattr(unreal.MaterialProperty, 'MP_WORLD_POSITION_OFFSET', None)
+    if moves is None:
+        return
     where = node(made, 'WorldPosition')
     along = join(made, 'Add', wire(where, node(made, 'ComponentMask', r=True, g=False, b=False, a=False)), wire(where, node(made, 'ComponentMask', r=False, g=True, b=False, a=False)))
     phase = join(made, 'Add', join(made, 'Multiply', along, value(made, 1.0 / 700.0)), join(made, 'Multiply', node(made, 'Time'), value(made, .28)))
     wave = wire(phase, node(made, 'Sine'))
-    output(join(made, 'Multiply', wave, rgb(made, 6.0, 3.5, 0.8)), unreal.MaterialProperty.MP_WORLD_POSITION_OFFSET)
+    output(join(made, 'Multiply', wave, rgb(made, 6.0, 3.5, 0.8)), moves)
 
 
 def castle_look(slot, colour=None, normal=None, surface=None, wind=False):
@@ -362,7 +366,7 @@ def castle_look(slot, colour=None, normal=None, surface=None, wind=False):
         flow = None
         if slot == 'Muck':  # creeps down the drain
             flow = node(made, 'Panner', speed_x=0.004, speed_y=0.025)
-            wire(node(made, 'TextureCoordinate'), flow, 'Coordinate')
+            wire(node(made, 'TextureCoordinate'), flow)
 
         def sample(texture, y, sampler):
             one = place(unreal.MaterialExpressionTextureSample, -900, y)
@@ -442,7 +446,7 @@ def sprite(colour, glows, strength, hardness=0.0, soft=30.0):
         wire(node(made, 'Constant2Vector', r=0.5, g=0.5), spot, 'B')
         fade = node(made, 'PerInstanceCustomData', data_index=0, const_default_value=1.0)
         cover = join(made, 'Multiply', join(made, 'Multiply', spot, fade), value(made, strength))
-        near = wire(cover, node(made, 'DepthFade', fade_distance_default=soft), 'Opacity')
+        near = wire(cover, node(made, 'DepthFade', fade_distance_default=soft))
         output(rgb(made, *colour), prop.MP_EMISSIVE_COLOR)
         output(near, prop.MP_OPACITY)
     return build
