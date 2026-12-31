@@ -160,7 +160,7 @@ namespace Eidolon
 		if (Solo > 0.f)
 		{
 			const float K = P.ArmSwing * (1.f - 0.6f * P.Wary);
-			const Vec At = Out.At[BArmR] + Chest * Stance(Vec(-0.13f, -0.5f, 0.12f + 0.16f * K), Vec(-0.2f, -0.1f, 0.37f + 0.04f * K));
+			const Vec At = Out.At[BArmR] + Chest * Stance(Vec(-0.1f, -0.38f, 0.26f + 0.05f * K), Vec(-0.2f, -0.1f, 0.37f + 0.04f * K));
 			Held = Held + (At + Chest * (Vec(-0.06f, 0.5f, -0.12f) * P.Hail + (P.Loft > 0.f ? Vec(-0.15f, 0.1f, 0.2f) : Vec(0.03f, 0.f, 0.22f)) * P.Loft) - Held) * Solo;
 		}
 		if (Drawn > 0.f)
@@ -190,8 +190,8 @@ namespace Eidolon
 			if (Ward > 0.f) Out.WeaponTurn = Mix(Out.WeaponTurn, Rig * Rx(-0.6f - 0.05f * P.ArmSwing), Ward);
 			if (Solo > 0.f)
 			{
-				const Vec Way1 = Unit(Stance(Vec(-0.12f, -0.55f, 0.8f), Vec(0.08f, 0.93f, -0.05f)), Vec(0, 0, 1));
-				Out.WeaponTurn = Mix(Out.WeaponTurn, Chest * Align(Vec(0, 0, 1), Vec(0, 1, 0), Way1, Stance(Vec(0, 1, 0), Vec(0, 0.2f, -1))), Solo);
+				const Vec Way1 = Unit(Stance(Vec(-0.06f, 0.97f, 0.1f), Vec(0.08f, 0.93f, -0.05f)), Vec(0, 0, 1));
+				Out.WeaponTurn = Mix(Out.WeaponTurn, Chest * Align(Vec(0, 0, 1), Vec(0, 1, 0), Way1, Vec(0, 0.2f, -1)), Solo);
 			}
 			if (P.Carry > 0.f)
 			{

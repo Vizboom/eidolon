@@ -34,6 +34,8 @@ public:
 	void SelectAtPointer(const APlayerController* Player);
 	/** Target the next enemy, nearest to where the camera looks first. */
 	void SelectNext(float ViewYaw);
+	/** The paladin follows the hero's jump a beat later. */
+	void HeroJumped();
 
 	Eidolon::Battle Battle;
 	TArray<FEidolonFloater> Floaters;

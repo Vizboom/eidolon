@@ -327,7 +327,8 @@ namespace Eidolon
 		const float Left = Move && !bHold ? Dur[0] + Dur[1] - ActT : 0.f;
 		const bool bLunge = Left > 0.f && Left < Dur[1] + 0.16f;
 		const float Lunge = bLunge ? Move->Key[1].V[10] : V[10], Hips = V[10] * (1.f - Amt * 0.75f) * 0.8f;
-		float HomeX[2] = {0.14f + 0.05f * G, -0.14f - 0.09f * G}, HomeZ[2] = {0.11f + 0.24f * G + std::max(0.f, Lunge) * 0.85f, 0.09f - 0.33f * G + std::max(0.f, Lunge - 0.25f) * 0.7f}, HomeYaw[2] = {0.16f, -0.2f - 0.45f * G};
+		const float Stern = Style == EStyle::One ? 1.f : 0.f; // the paladin holds himself like a man on parade: upright, feet together, nothing idle
+		float HomeX[2] = {0.14f - 0.03f * Stern + 0.05f * G, -0.14f + 0.03f * Stern - (0.09f - 0.04f * Stern) * G}, HomeZ[2] = {0.11f - 0.01f * Stern + (0.24f - 0.08f * Stern) * G + std::max(0.f, Lunge) * 0.85f, 0.09f + 0.01f * Stern - (0.33f - 0.12f * Stern) * G + std::max(0.f, Lunge - 0.25f) * 0.7f}, HomeYaw[2] = {0.16f + 0.06f * Stern * (1.f - G), -0.2f - 0.45f * G};
 		if (Spin != 0.f) for (int i = 0; i < 2; ++i)
 		{
 			const float X = HomeX[i], Z = HomeZ[i], C = std::cos(Spin), N = std::sin(Spin);
@@ -467,12 +468,12 @@ namespace Eidolon
 		Crouch = Lerp(Crouch, bAir ? 0.f : Mv.Crouch, std::min(1.f, Dt * 26.f));
 		GiveV += (-Give * 260.f - GiveV * 21.f) * Dt;
 		Give = Clamp(Give + GiveV * Dt, -0.03f, 0.16f);
-		float Need = Lerp(0.045f, 0.018f + 0.037f * std::min(1.f, Fast), std::min(1.f, Amt * 2.f)) + 0.1f * G * (1.f - 0.75f * Amt) + Give + Bob * Lerp(-0.012f, 0.02f, std::min(1.f, Fast)) + std::sin(T * 1.8f) * 0.004f;
+		float Need = Lerp(0.045f, 0.018f + 0.037f * std::min(1.f, Fast), std::min(1.f, Amt * 2.f)) - 0.012f * Stern * (1.f - Amt) + (0.1f - 0.055f * Stern) * G * (1.f - 0.75f * Amt) + Give + Bob * Lerp(-0.012f, 0.02f, std::min(1.f, Fast)) + std::sin(T * 1.8f) * 0.004f;
 		// At rest his weight settles on one leg, then the other, and he looks about him. On guard he stays light on both feet.
 		Out.Rest = Lerp(Out.Rest, (1.f - Amt) * (1.f - G) * (Move ? 0.f : 1.f), std::min(1.f, Dt * 7.f));
-		const float Lean = std::tanh(2.5f * std::sin(T * 0.42f)), About = std::sin(T * 0.37f);
-		Need += G * (1.f - Amt) * 0.02f * std::sin(T * 3.1f) + Out.Rest * 0.012f;
-		Out.HipX = -0.01f + std::cos(Walk) * -0.025f * Amt - Lean * 0.045f * Out.Rest + std::sin(T * 1.55f) * 0.012f * G * (1.f - Amt);
+		const float Lean = std::tanh(2.5f * std::sin(T * 0.42f)) * (1.f - 0.85f * Stern), About = std::sin(T * (0.37f - 0.1f * Stern)) * (1.f - 0.25f * Stern);
+		Need += G * (1.f - Amt) * 0.02f * (1.f - 0.7f * Stern) * std::sin(T * 3.1f) + Out.Rest * 0.012f;
+		Out.HipX = -0.01f + std::cos(Walk) * -0.025f * Amt - Lean * 0.045f * Out.Rest + std::sin(T * 1.55f) * 0.012f * (1.f - 0.7f * Stern) * G * (1.f - Amt);
 		Out.HeadY += Out.Rest * 0.5f * About * About * About;
 		Out.HeadX += Out.Rest * 0.05f * std::sin(T * 0.29f);
 		for (int i = 0; i < 2; ++i)
@@ -507,7 +508,9 @@ namespace Eidolon
 		Stoop = Lerp(Stoop, bAir ? Lerp(-0.1f * Push + 0.2f * Tuck + 0.12f * Reach, 0.06f, Leap) : (0.3f * Crouch + 0.34f * Taken) * Soft, std::min(1.f, Dt * 16.f));
 		Loft = Lerp(Loft, Aloft * (bAir ? Push + 0.75f * Tuck + 0.5f * Reach : -Crouch - 0.6f * Taken * Soft), std::min(1.f, Dt * (bAir ? 13.f : 18.f)));
 		Out.Loft = Loft; Out.TorsoX += Stoop * Aloft; Out.HeadX -= 0.75f * Stoop * Aloft;
-		Out.TorsoX += 0.13f * Out.Jog * Fwd; Out.HeadX -= 0.1f * Out.Jog * Fwd; // leans into a run
+		const float Bear = Stern * (Move ? 0.f : 1.f); Upright = Lerp(Upright, Bear, std::min(1.f, Dt * 7.f));
+		Out.TorsoX -= (0.07f + 0.05f * G) * Upright; Out.HeadX += (-0.05f + 0.03f * G) * Upright; // chest out, chin up
+		Out.TorsoX += (0.13f - 0.05f * Stern) * Out.Jog * Fwd; Out.HeadX -= (0.1f - 0.04f * Stern) * Out.Jog * Fwd; // leans into a run
 	}
 
 	// --------------------------------------------------------------- battle

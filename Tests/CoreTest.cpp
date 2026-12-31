@@ -329,6 +329,28 @@ static void Jumping()
 	Expect(Snap < 0.12f, "nothing snaps in a jump"); Expect(Sunk < 0.03f, "feet stay above the floor in a jump"); Expect(StepDip < 0.05f, "a small step is not a landing");
 }
 
+/** The paladin holds himself more stiffly than the warrior: upright, feet together and still. */
+static void Bearing()
+{
+	for (int Guard : {0, 1})
+	{
+		float Lean[2] = {0, 0}, Wide[2] = {0, 0}, Sway[2] = {0, 0}, Tall[2] = {0, 0};
+		for (int Who : {0, 1})
+		{
+			Animator A; A.bFootwork = true; A.Style = Who ? EStyle::One : EStyle::Two; Motion M; M.Guard = static_cast<float>(Guard);
+			float Left = 9, Right = -9; const int Count = 3000;
+			for (int i = 0; i < 600 + Count; ++i)
+			{
+				const BodyPose& P = A.Step(1.f / 120, M); if (i < 600) continue;
+				Lean[Who] += P.TorsoX / Count; Tall[Who] -= P.HipDrop / Count; Wide[Who] = std::hypot(P.Foot[0].X - P.Foot[1].X, P.Foot[0].Z - P.Foot[1].Z);
+				Left = std::min(Left, P.HipX); Right = std::max(Right, P.HipX);
+			}
+			Sway[Who] = Right - Left;
+		}
+		Expect(Lean[1] < Lean[0] - 0.05f && Wide[1] < Wide[0] - 0.04f && Tall[1] > Tall[0] && Sway[1] < Sway[0] * 0.6f, Guard ? "the paladin is the sterner on guard" : "the paladin is the sterner at rest");
+	}
+}
+
 /** The left arm: elbow tucked in and low, and the hand on the end of the forearm the right way round. */
 static void LeftArm()
 {
@@ -537,7 +559,7 @@ static void Tank()
 
 int main()
 {
-	Parity(); Swings(); Body(); Edges(); Wrists(); Footing(); Gait(); Jumping(); LeftArm(); Abilities(); Sounds(); Tank();
+	Parity(); Swings(); Body(); Edges(); Wrists(); Footing(); Gait(); Jumping(); Bearing(); LeftArm(); Abilities(); Sounds(); Tank();
 	{ // damage lands at contact, not when the arm starts moving
 		Battle B; B.Reset(0, 0, 0); B.AddWarden(2, 0, 3.14f); float Swing = -1, Hit = -1; B.OnEvent = [&](const Event& E) { if (E.Source == 0 && E.Type == EEvent::Swing && Swing < 0) Swing = B.Time; if (E.Source == 0 && E.Type == EEvent::Hit && Hit < 0) Hit = B.Time; };
 		B.Units[0].Target = 1; B.Units[0].bAuto = true; for (int i = 0; i < 200; ++i) B.Step(0.01f); Expect(Swing >= 0 && std::fabs(Hit - Swing - ContactTime(EStyle::Two)) < 0.02f, "damage lands on contact");

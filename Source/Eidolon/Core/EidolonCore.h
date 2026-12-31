@@ -136,7 +136,7 @@ namespace Eidolon
 		Tread Feet[2] = {};
 		float Cycle = 0, Cadence = 1, Duty = 0.6f, Drop = 0, Fast = 0, CarryK = 0, TwoK = 1, Lag = 0, LagFrom = 0, Cock = 1, CockFrom = 1, Roll = 0, RollFrom = 0, Shoulders = 0, Draw = 0, DrawFrom = 0, Lead = 0, Give = 0, GiveV = 0;
 		/** A jump: time in the air, last upward speed, how hard and how long ago he landed, and how far into the crouch he is. Ahead is the foot that lands first. */
-		float AirT = 0, LastRise = 0, LandT = 9, Impact = 0, Crouch = 0, Stoop = 0, Loft = 0;
+		float AirT = 0, LastRise = 0, LandT = 9, Impact = 0, Crouch = 0, Stoop = 0, Loft = 0, Upright = 0;
 		int Ahead = 0;
 		bool bSprang = false; // jumped, rather than stepping off an edge
 		bool bAloft = false;

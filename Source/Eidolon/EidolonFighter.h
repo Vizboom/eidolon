@@ -32,8 +32,6 @@ public:
 	float SwingImpact = 0.f;
 	/** From the hand to the end of the weapon, for its trail, in centimetres before Size is applied. */
 	float WeaponReach = 142.f;
-	/** Gathering for a jump, 0 or 1. */
-	float Gather = 0.f;
 	bool HasModel() const { return Model != nullptr; }
 	bool IsWearingArt() const { return Art != nullptr; }
 	/** Shove the body along Way, in centimetres a second. */
@@ -41,6 +39,8 @@ public:
 	/** Where the weapon was built, for effects. */
 	USceneComponent* GetHand() const { return Hand; }
 
+	/** Bend the knees and jump, a moment from now if After is more than 0. False if he can't. */
+	bool StartJump(float After = 0.f);
 	void DashTo(const FVector& Where);
 	bool IsDashing() const { return DashLeft > 0.f; }
 	void ResetBody(const FVector& Where, float Yaw);
@@ -82,6 +82,8 @@ private:
 	bool HoldsWithBothHands() const;
 	TArray<FLinearColor> Colours;
 	float Hip = 94.f, YawSpeed = 0.f, Fall = 0.f, DashLeft = 0.f;
+	/** Seconds until he starts to gather for a jump, and until he leaves the ground. */
+	float JumpAfter = 0.f, JumpIn = 0.f;
 	FVector DashGoal = FVector::ZeroVector, LastVelocity = FVector::ZeroVector, Lean = FVector::ZeroVector;
 };
 

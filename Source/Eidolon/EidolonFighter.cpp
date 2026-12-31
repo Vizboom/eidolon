@@ -123,6 +123,14 @@ void AEidolonFighter::Push(const FVector& Way, float Speed)
 	GetCharacterMovement()->AddImpulse(Way.GetSafeNormal2D() * Speed, true);
 }
 
+bool AEidolonFighter::StartJump(float After)
+{
+	if (JumpIn > 0.f || JumpAfter > 0.f || bFallen || IsDashing() || !GetCharacterMovement()->IsMovingOnGround()) return false;
+	if (After > 0.f) JumpAfter = After;
+	else JumpIn = GetVelocity().Size2D() > 250.f ? 0.05f : 0.1f; // less of a crouch at a run, where the stride has already loaded a leg
+	return true;
+}
+
 void AEidolonFighter::ResetBody(const FVector& Where, float Yaw)
 {
 	const float Size = Anim.Scale;
@@ -133,7 +141,7 @@ void AEidolonFighter::ResetBody(const FVector& Where, float Yaw)
 	Anim.bBlunt = bBlunt;
 	Anim.Style = Style; Anim.Scale = Size; Anim.Random.State = static_cast<unsigned>(FMath::Rand()) + 1u;
 	DashLeft = YawSpeed = Fall = 0.f;
-	Gather = 0.f;
+	JumpAfter = JumpIn = 0.f;
 	bFallen = bFighting = bAlert = false;
 	SwingImpact = 0.f;
 	WantYaw = Yaw;
@@ -162,6 +170,18 @@ void AEidolonFighter::Tick(float DeltaSeconds)
 		}
 	}
 
+	if (JumpAfter > 0.f)
+	{
+		JumpAfter -= Dt;
+		if (JumpAfter <= 0.f) { JumpAfter = 0.f; StartJump(); }
+	}
+	else if (JumpIn > 0.f)
+	{
+		JumpIn -= Dt;
+		if (bFallen || IsDashing()) JumpIn = 0.f;
+		else if (JumpIn <= 0.f) Jump();
+	}
+
 	// The body turns on a damped spring, so it swings round rather than snapping.
 	const float Before = GetActorRotation().Yaw;
 	YawSpeed += (FMath::FindDeltaAngleDegrees(Before, WantYaw) * 220.f - YawSpeed * 28.f) * Dt;
@@ -178,7 +198,7 @@ void AEidolonFighter::Tick(float DeltaSeconds)
 	Move.Forward = IsDashing() ? Move.Speed : FVector::DotProduct(Velocity, Ahead) / 100.f;
 	Move.Side = -FVector::DotProduct(Velocity, Right) / 100.f; // positive to the left
 	Move.Air = GetCharacterMovement()->IsFalling() ? 1.f : 0.f;
-	Move.Crouch = Gather;
+	Move.Crouch = JumpIn > 0.f ? 1.f : 0.f;
 	if (Move.Air > 0.f)
 	{
 		// How far off the floor he is, so that his legs can reach for it in time.

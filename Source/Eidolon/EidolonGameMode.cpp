@@ -134,6 +134,11 @@ void AEidolonGameMode::Note(const TCHAR* When) const
 	}
 }
 
+void AEidolonGameMode::HeroJumped()
+{
+	if (Paladin) Paladin->StartJump(0.08f + 0.08f * FMath::FRand());
+}
+
 void AEidolonGameMode::Walk(int32 Index)
 {
 	const Eidolon::Fighter& Unit = Battle.Units[Index];
