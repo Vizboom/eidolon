@@ -41,6 +41,9 @@ public:
 	void HideWarning();
 	/** Shove the body along Way, in centimetres a second. */
 	void Push(const FVector& Way, float Speed);
+	/** Turn the head towards a point, as far as a neck goes, or face forward again. */
+	void Watch(const FVector& Point) { Watched = Point; bWatching = true; }
+	void WatchNothing() { bWatching = false; }
 	/** Light up for an instant on being hit. */
 	void Flash(const FLinearColor& Colour) { FlashColour = Colour; FlashLeft = 1.f; }
 	/** Whether to draw a line round him. */
@@ -104,6 +107,10 @@ private:
 	bool bOutlined = false, bCanWarn = false, bAsleep = false;
 	/** Frames posed so far. After the first few, one that nobody can see is left as he is. */
 	int32 Posed = 0;
+	FVector Watched = FVector::ZeroVector;
+	bool bWatching = false;
+	/** How far the head is turned to the left for what he watches, in radians. */
+	float HeadTurn = 0.f;
 	float Hip = 94.f, YawSpeed = 0.f, DashLeft = 0.f;
 	/** The wedge and the circle drawn on the floor, each with a part that grows as the blow gets nearer. */
 	UPROPERTY() USceneComponent* Wedge = nullptr;

@@ -202,6 +202,28 @@ void AEidolonGameMode::Cull(float Dt)
 	}
 }
 
+void AEidolonGameMode::Glances()
+{
+	const auto Eyes = [](const AActor* Who) { return Who->GetActorLocation() + FVector(0.f, 0.f, 60.f); };
+	// The hero and the paladin look to their enemy. Enemies look to whoever they are after, or watch the hero come near.
+	for (int32 i = 0; i < Bodies.Num(); ++i)
+	{
+		const Eidolon::Fighter& One = Battle.Units[i];
+		AEidolonFighter* Seen = One.Target > 0 || (!One.bAlly && One.Target == 0) ? BodyOf(One.Target) : nullptr;
+		if (Seen && !Battle.Units[One.Target].bAlive) Seen = nullptr;
+		if (!Seen && !One.bAlly && FVector::DistSquared(Bodies[i]->GetActorLocation(), Hero->GetActorLocation()) < FMath::Square(1400.f)) Seen = Hero;
+		if (Seen && Seen != Bodies[i]) Bodies[i]->Watch(Eyes(Seen));
+		else Bodies[i]->WatchNothing();
+	}
+	// The others look up when he stops by them.
+	for (AEidolonCompanion* Companion : Companions)
+	{
+		if (!IsValid(Companion)) continue;
+		if (FVector::DistSquared(Companion->GetActorLocation(), Hero->GetActorLocation()) < FMath::Square(600.f)) Companion->Watch(Eyes(Hero));
+		else Companion->WatchNothing();
+	}
+}
+
 FLinearColor AEidolonGameMode::MagicOf(const AEidolonFighter* Caster) const
 {
 	const int32 Boss = Bosses.IndexOfByKey(Caster);
@@ -462,6 +484,7 @@ void AEidolonGameMode::Tick(float DeltaSeconds)
 	for (int32 i = 1; i < Bodies.Num(); ++i) Bodies[i]->SetOutlined(Me.Target == i && Battle.Units[i].bAlive);
 
 	Cull(Dt);
+	Glances();
 	if (NoteIn > 0.f && (NoteIn -= DeltaSeconds) <= 0.f) Note(TEXT("after five seconds"));
 	WatchCooldowns(Dt);
 	NoticeLeft -= DeltaSeconds;

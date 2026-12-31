@@ -245,7 +245,16 @@ void AEidolonFighter::Tick(float DeltaSeconds)
 	Move.LeanZ = FMath::Clamp(FMath::DegreesToRadians(YawSpeed) * Move.Speed * 0.009f, -0.22f, 0.22f);
 	Move.Turn = bFallen ? 0.f : -FMath::DegreesToRadians(YawSpeed);
 	Move.bAlive = !bFallen;
-	const Eidolon::BodyPose& Pose = Anim.Step(Dt, Move);
+	Eidolon::BodyPose Pose = Anim.Step(Dt, Move);
+	// His eyes go to what he watches, unless it is behind him. The animator measures to the left, Unreal to the right.
+	float Turned = 0.f;
+	if (bWatching && !bFallen)
+	{
+		const float Off = FMath::FindDeltaAngleDegrees(GetActorRotation().Yaw, (Watched - GetActorLocation()).Rotation().Yaw);
+		if (FMath::Abs(Off) < 120.f) Turned = -FMath::DegreesToRadians(FMath::Clamp(Off, -65.f, 65.f));
+	}
+	HeadTurn = FMath::FInterpTo(HeadTurn, Turned, Dt, 6.f);
+	Pose.HeadY += HeadTurn;
 	// Posing is the costly part, and there are very many enemies. It is skipped for whoever stands idle where nobody can see.
 	if (Model && (Posed < 3 || bFighting || bAlert || bFallen || WasRecentlyRendered(0.3f))) { Model->Pose(Pose); ++Posed; }
 	else if (!Model) ApplyPose(Pose);

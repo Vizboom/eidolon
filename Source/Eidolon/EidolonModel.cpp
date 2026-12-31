@@ -135,7 +135,9 @@ bool UEidolonModel::Measure()
 	for (int32 i = 0; i < Eidolon::BoneCount; ++i)
 	{
 		const int32 Index = Joints.FindBoneIndex(FName(Eidolon::BoneNames[i]));
-		if (Index == INDEX_NONE) return false;
+		const bool bRoll = i == Eidolon::BRollL || i == Eidolon::BRollR; // older models have none, and do without
+		if (Index == INDEX_NONE && !bRoll) return false;
+		if (Index == INDEX_NONE) { At.Add(FVector::ZeroVector); BindTurn.Add(FQuat::Identity); BindScale.Add(FVector(0.f)); continue; }
 		At.Add(Whole[Index].GetLocation());
 		BindTurn.Add(Whole[Index].GetRotation());
 		BindScale.Add(Whole[Index].GetScale3D());
@@ -158,6 +160,7 @@ void UEidolonModel::Pose(const Eidolon::BodyPose& Now)
 	Eidolon::SolveRig(*Bones, Now, Rig);
 	for (int32 i = 0; i < Eidolon::BoneCount; ++i) // parents come before their children
 	{
+		if (BindScale[i].IsZero()) continue; // the model has no such bone
 		const Eidolon::Quat& Q = Rig.Turn[i];
 		const FVector Axis = (Left * Q.X + Up * Q.Y + Ahead * Q.Z) * Mirror;
 		const FQuat Turn(Axis.X, Axis.Y, Axis.Z, Q.W);

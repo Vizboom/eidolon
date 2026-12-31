@@ -174,6 +174,37 @@ static void Wrists()
 }
 
 /** Feet: planted ones stay where they are on the ground while he sets off, runs, turns, fights and stops. Selecting an enemy changes how he stands. */
+/** How far the second bone turns from the first about the forearm, in degrees. */
+static float Wound(const RigBind& Bind, const RigPose& R, int Upper, int Lower, int Fore)
+{
+	const Quat Q = R.Turn[Upper].Inverse() * R.Turn[Lower];
+	const Vec Along = Bind.At[Fore + 1] - Bind.At[Fore], Axis = Along * (1.f / Length(Along));
+	const float A = 2.f * std::atan2(Dot(Vec(Q.X, Q.Y, Q.Z), Axis), Q.W);
+	return std::fabs(std::remainder(A, 6.2831853f)) * 57.2958f;
+}
+static void Elbows()
+{
+	// The elbow only bends: the hand's turn is made along the forearm, by the roll bone and the bone after it.
+	float Joint = 0, Along = 0;
+	for (const char* Name : {"", "cleave", "overhead", "thrust", "sweep"})
+		for (int Guard : {0, 1})
+		{
+			Animator A; A.bFootwork = true; Motion M; M.Guard = static_cast<float>(Guard); RigPose R;
+			for (int i = 0; i < 240; ++i)
+			{
+				if (i == 120 && *Name) A.Strike(Name);
+				SolveRig(WarriorRig, A.Step(1.f / 60, M), R);
+				for (int Side = 0; Side < 2; ++Side)
+				{
+					const int Upper = Side ? BArmR : BArmL, Roll = Side ? BRollR : BRollL;
+					Joint = std::max(Joint, Wound(WarriorRig, R, Upper, Roll, Upper + 1));
+					Along = std::max(Along, Wound(WarriorRig, R, Upper, Upper + 1, Upper + 1));
+				}
+			}
+		}
+	std::printf("elbows: wound by %.0f degrees at most, where the forearm takes up to %.0f\n", static_cast<double>(Joint), static_cast<double>(Along));
+	Expect(Joint < 40.f, "the elbow is not twisted");
+}
 static void Footing()
 {
 	const float Dt = 1.f / 120; float Slide = 0, Jump = 0; std::string SlideAt, JumpAt;
@@ -745,7 +776,7 @@ static void Tank()
 
 int main()
 {
-	Parity(); Swings(); Body(); Edges(); Wrists(); Footing(); Gait(); Archery(); Brutes(); Swordsman(); Jumping(); Bearing(); LeftArm(); Abilities(); Sounds(); Tank(); Bosses(); Mobs();
+	Parity(); Swings(); Body(); Edges(); Wrists(); Elbows(); Footing(); Gait(); Archery(); Brutes(); Swordsman(); Jumping(); Bearing(); LeftArm(); Abilities(); Sounds(); Tank(); Bosses(); Mobs();
 	{ // damage lands at contact, not when the arm starts moving
 		Battle B; B.Reset(0, 0, 0); B.AddWarden(2, 0, 3.14f); float Swing = -1, Hit = -1; B.OnEvent = [&](const Event& E) { if (E.Source == 0 && E.Type == EEvent::Swing && Swing < 0) Swing = B.Time; if (E.Source == 0 && E.Type == EEvent::Hit && Hit < 0) Hit = B.Time; };
 		B.Units[0].Target = 1; B.Units[0].bAuto = true; for (int i = 0; i < 200; ++i) B.Step(0.01f); Expect(Swing >= 0 && std::fabs(Hit - Swing - ContactTime(EStyle::Two)) < 0.02f, "damage lands on contact");

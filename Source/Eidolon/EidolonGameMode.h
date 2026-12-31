@@ -85,6 +85,8 @@ private:
 	void SpawnMobs();
 	/** Stops thinking about, or drawing, enemies who are far away. There are a great many. */
 	void Cull(float Dt);
+	/** Who looks at whom. */
+	void Glances();
 	/** What colour this one casts in, or shoots. */
 	FLinearColor MagicOf(const AEidolonFighter* Caster) const;
 	float CullIn = 2.f;

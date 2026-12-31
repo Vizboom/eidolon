@@ -1,5 +1,6 @@
 """Closes a hero's hands round a handle, makes what they carry, and writes the files Unreal imports.
-Usage: python hero.py Name model.glb OutputFolder   (needs the bpy module; the names are the keys of KIT below)"""
+Usage: python hero.py Name model.glb OutputFolder   (needs the bpy module; the names are the keys of KIT below)
+       python hero.py --rolls old.fbx new.fbx       (only adds the forearm roll bones to a model made before there were any)"""
 import sys, os, math
 import bpy, bmesh
 import numpy as np
@@ -7,6 +8,41 @@ from mathutils import Vector, Matrix
 
 NAME, SRC, OUT = sys.argv[1], os.path.abspath(sys.argv[2]), os.path.abspath(sys.argv[3])
 KNUCKLE, HANDLE_H, WRAP, SKIN = .102, .043, .031, .012  # metres from the wrist, and out from the palm
+
+
+def add_rolls(mesh, arm):
+    """A second bone down each forearm, from the elbow. The game turns it with the upper arm and the forearm's own bone with the hand,
+    and the skin between is shared out, so that turning a hand over winds gradually along the arm instead of pinching the elbow."""
+    bpy.context.view_layer.objects.active = arm; bpy.ops.object.mode_set(mode='EDIT')
+    for side in ('Left', 'Right'):
+        fore, hand = arm.data.edit_bones[side + 'ForeArm'], arm.data.edit_bones[side + 'Hand']
+        roll = arm.data.edit_bones.new(side + 'ForeArmRoll'); roll.parent = fore; roll.head = fore.head; roll.tail = fore.head.lerp(hand.head, .5); roll.roll = fore.roll
+    bpy.ops.object.mode_set(mode='OBJECT')
+    for side in ('Left', 'Right'):
+        forearm = mesh.vertex_groups[side + 'ForeArm']; roll = mesh.vertex_groups.new(name=side + 'ForeArmRoll')
+        elbow, wrist = arm.data.bones[side + 'ForeArm'].head_local, arm.data.bones[side + 'Hand'].head_local; along = wrist - elbow
+        for v in mesh.data.vertices:
+            weight = next((g.weight for g in v.groups if g.group == forearm.index), 0.)
+            if weight <= 0: continue
+            k = min(1., max(0., 1 - (v.co - elbow).dot(along) / along.length_squared / .75)); k = k * k * (3 - 2 * k)  # all of it at the elbow, none near the wrist
+            if k > 0: roll.add([v.index], weight * k, 'REPLACE'); forearm.add([v.index], weight * (1 - k), 'REPLACE')
+
+
+def export(objs, path):
+    bpy.ops.object.select_all(action='DESELECT')
+    for o in objs: o.select_set(True)
+    bpy.context.view_layer.objects.active = objs[-1]
+    bpy.ops.export_scene.fbx(filepath=path, use_selection=True, object_types={'ARMATURE', 'MESH'}, add_leaf_bones=False, bake_anim=False, mesh_smooth_type='FACE', path_mode='STRIP', use_tspace=False)
+
+
+if NAME == '--rolls':
+    bpy.ops.wm.read_factory_settings(use_empty=True); bpy.ops.import_scene.fbx(filepath=SRC)
+    mesh, arm = [next(o for o in bpy.data.objects if o.type == kind) for kind in ('MESH', 'ARMATURE')]
+    if 'LeftForeArmRoll' not in arm.data.bones:
+        # It was written in centimetres, which the importer reads back as a hundredth the size. Put that right before writing it again.
+        arm.name = 'Root'; arm.scale = (1, 1, 1); add_rolls(mesh, arm); bpy.context.scene.unit_settings.scale_length = .01
+        export([mesh, arm], OUT)
+    sys.exit()
 
 
 def fist(mesh, arm, side):
@@ -673,11 +709,7 @@ with open(os.path.join(OUT, NAME + '.inl'), 'w') as fh:
 bpy.context.scene.unit_settings.scale_length = .01
 for o in [mesh, arm] + kit: o.data.transform(Matrix.Scale(100, 4))
 arm.name = 'Root'
-def export(objs, name):
-    bpy.ops.object.select_all(action='DESELECT')
-    for o in objs: o.select_set(True)
-    bpy.context.view_layer.objects.active = objs[-1]
-    bpy.ops.export_scene.fbx(filepath=os.path.join(OUT, name), use_selection=True, object_types={'ARMATURE', 'MESH'}, add_leaf_bones=False, bake_anim=False, mesh_smooth_type='FACE', path_mode='STRIP', use_tspace=False)
-export([mesh, arm], NAME + '.fbx')
-for o in kit: export([o], o.name + '.fbx')
+add_rolls(mesh, arm)
+export([mesh, arm], os.path.join(OUT, NAME + '.fbx'))
+for o in kit: export([o], os.path.join(OUT, o.name + '.fbx'))
 pictures()

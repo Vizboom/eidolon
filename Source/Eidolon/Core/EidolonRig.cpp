@@ -8,7 +8,8 @@ namespace Eidolon
 	const char* const BoneNames[BoneCount] = {
 		"Hips", "Spine02", "Spine01", "Spine", "neck", "Head",
 		"LeftShoulder", "LeftArm", "LeftForeArm", "LeftHand", "RightShoulder", "RightArm", "RightForeArm", "RightHand",
-		"LeftUpLeg", "LeftLeg", "LeftFoot", "LeftToeBase", "RightUpLeg", "RightLeg", "RightFoot", "RightToeBase"};
+		"LeftUpLeg", "LeftLeg", "LeftFoot", "LeftToeBase", "RightUpLeg", "RightLeg", "RightFoot", "RightToeBase",
+		"LeftForeArmRoll", "RightForeArmRoll"};
 
 #include "Warrior.inl"
 #include "Paladin.inl"
@@ -400,6 +401,8 @@ namespace Eidolon
 				const float Middle = (i ? 1.2f : -1.5f) * Hold, Raw = std::atan2(Dot(Cross(From, To), Down2), Dot(From, To)), Twisted = Middle + std::remainder(Raw - Middle, 6.2831853f);
 				Out.Turn[Upper] = About(Down1, Twisted * 0.25f * Hold) * Align(Unit(B[Fore] - B[Upper], Down), BindWay, Down1, Bulge);
 				Out.Turn[Fore] = About(Down2, Twisted * (0.5f + 0.38f * Hold)) * Plain;
+				Out.At[i ? BRollR : BRollL] = Elbow;
+				Out.Turn[i ? BRollR : BRollL] = About(Down2, Twisted * 0.25f * Hold) * Plain; // as far round as the upper arm, so the elbow only bends
 				Out.At[Hand] = Wrist;
 				Out.Turn[Hand] = Turn;
 			}

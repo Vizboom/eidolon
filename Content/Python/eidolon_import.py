@@ -184,10 +184,17 @@ def dress(name, carried):
     hero(name)
     looks = pictures(name)
     painted = [one for one in carried if os.path.exists(os.path.join(ART, name, one + 'Colour.jpg'))]
+    # A skeleton saved before the forearms had roll bones is made again, rather than imported over.
+    made = [INTO + '/' + name + '_Skeleton', INTO + '/' + name]
+    if unreal.EditorAssetLibrary.does_asset_exist(made[0]) and unreal.EditorAssetLibrary.get_metadata_tag(unreal.load_asset(made[0]), 'EidolonRig') != '2':
+        for one in reversed(made):
+            if unreal.EditorAssetLibrary.does_asset_exist(one):
+                unreal.EditorAssetLibrary.delete_asset(one)
     # Unreal puts the skeleton in a file of its own, and saving the mesh does not save it.
     skeleton = bring(name + '.fbx', fbx(True)).get_editor_property('skeleton')
     if not skeleton:
         raise RuntimeError('Unreal imported the ' + name + ' without a skeleton')
+    unreal.EditorAssetLibrary.set_metadata_tag(skeleton, 'EidolonRig', '2')
     unreal.EditorAssetLibrary.save_loaded_asset(skeleton, False)
     for thing in carried:
         bring(thing + '.fbx', fbx(False))

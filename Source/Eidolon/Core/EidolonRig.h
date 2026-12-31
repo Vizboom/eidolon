@@ -31,7 +31,9 @@ namespace Eidolon
 	{
 		BHips, BSpine1, BSpine2, BChest, BNeck, BHead,
 		BShoulderL, BArmL, BForearmL, BHandL, BShoulderR, BArmR, BForearmR, BHandR,
-		BThighL, BShinL, BFootL, BToeL, BThighR, BShinR, BFootR, BToeR, BoneCount
+		BThighL, BShinL, BFootL, BToeL, BThighR, BShinR, BFootR, BToeR,
+		/** The elbow half of each forearm, which turns with the upper arm so that the hand's turn is spread along the arm. A model may do without. */
+		BRollL, BRollR, BoneCount
 	};
 	/** What the bones are called in the model files. */
 	extern const char* const BoneNames[BoneCount];
