@@ -11,7 +11,7 @@
 namespace
 {
 	const FVector HeroStart(-1200.f, 0.f, 100.f), WardenStart(500.f, 0.f, 140.f);
-	const FVector PaladinStart(-1300.f, -280.f, 100.f);
+	const FVector PaladinStart(-1150.f, -220.f, 100.f);
 	const float HeroYaw = 0.f, WardenYaw = 180.f, PaladinYaw = 0.f;
 	const int32 AbilityCount = static_cast<int32>(Eidolon::EAbility::BarCount);
 	const FLinearColor Ember(1.f, 0.55f, 0.15f), Blood(0.8f, 0.05f, 0.03f), Gold(1.f, 0.8f, 0.2f);

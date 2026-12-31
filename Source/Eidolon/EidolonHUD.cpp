@@ -87,5 +87,6 @@ void AEidolonHUD::DrawHUD()
 	}
 	if (Game->NoticeLeft > 0.f) Centred(Game->Notice, Mid, H * 0.3f, FLinearColor(1.f, 0.4f, 0.3f), 1.3f);
 	if (!Me.bAlive || !Foe.bAlive) Centred(Foe.bAlive ? TEXT("You have died. Press R to try again.") : TEXT("The warden falls. Press R to fight again."), Mid, H * 0.4f, FLinearColor(1.f, 0.85f, 0.5f), 2.f);
+	DrawText(FString(TEXT("Built ")) + ANSI_TO_TCHAR(__DATE__ " " __TIME__), FLinearColor(0.6f, 0.6f, 0.6f), 40.f, 72.f, GEngine->GetSmallFont()); // tells an old build from a new one
 	Centred(TEXT("WASD move   Tab or click to target   Hold right mouse to turn camera   Wheel zoom   Space jump   1-6 abilities   R restart"), Mid, H - 18.f, FLinearColor(0.75f, 0.75f, 0.75f));
 }

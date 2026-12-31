@@ -768,9 +768,9 @@ namespace Eidolon
 		{
 			U.bSidling = U.bClosing = false;
 			if (!P.bAlive) return;
-			// Beside the hero and a little behind, on whichever side he is already.
-			const float Side = WrapAngle(AngleTo(P, U) - P.Dir) < 0 ? -1.f : 1.f, A = P.Dir + Side * 1.94f;
-			const float X = P.X + std::cos(A) * 2.9f, Y = P.Y + std::sin(A) * 2.9f, D = std::hypot(X - U.X, Y - U.Y);
+			// Beside the hero, where the camera can see him, on whichever side he is already.
+			const float Side = WrapAngle(AngleTo(P, U) - P.Dir) < 0 ? -1.f : 1.f, A = P.Dir + Side * 1.4f;
+			const float X = P.X + std::cos(A) * 2.3f, Y = P.Y + std::sin(A) * 2.3f, D = std::hypot(X - U.X, Y - U.Y);
 			// Lets the hero get a few steps ahead first, and is not bothered by him turning on the spot.
 			if (!U.bFollowing && Dist(U, P) > 4.4f) U.bFollowing = true;
 			if (U.bFollowing && D < 0.5f) U.bFollowing = false;

@@ -93,6 +93,9 @@ function Update-Eidolon {
 	Expand-Archive "$temp\eidolon.zip" $temp
 	if (-not (Test-Path "$temp\eidolon-main\Source\Eidolon.Target.cs")) { & $say 'The download did not contain the game. The old code was not changed; try again in a few minutes.' 'Red'; return }
 	Get-ChildItem "$temp\eidolon-main" -Force | Where-Object { $_.Name -ne 'browser' } | Copy-Item -Destination $folder -Recurse -Force
+	# Downloaded files carry the time of another time zone, so new code can look older than the last build, and Unreal would skip it.
+	$now = Get-Date
+	Get-ChildItem "$folder\Source" -Recurse -File | ForEach-Object { $_.LastWriteTime = $now }
 
 	& $say 'Building. This can take a few minutes.' 'Cyan'
 	$log = "$HOME\Documents\eidolon-build-log.txt"
