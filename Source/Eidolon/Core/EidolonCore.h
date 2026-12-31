@@ -54,14 +54,15 @@ namespace Eidolon
 		float Two, Carry, ArmSwing, Jog;
 		/** 1 standing about with nothing to fight. */
 		float Rest;
-		/** How far the weapon is rolled about its own length, so that its edge leads the cut. */
-		float Edge;
+		/** The wrists stay locked: the weapon keeps the angle Cock to the leading forearm, laid back from the way the blow travels. Lag turns that round the forearm: 0 is up, positive to his left. */
+		float Lag, Cock;
+		/** How far the leading hand is carried ahead round the body as a sideways cut lands, so that the lower hand follows it through. Positive to his left. */
+		float Lead;
+		/** How far round the blade is gripped, so that its edge leads. */
+		float Roll;
 		/** 1 while a blow should travel flat at the height of the waist. */
 		float Level;
 	};
-
-	/** The roll that turns the edge of a weapon into its path as an arm goes from one pose to the next, within a quarter turn since blades have two edges. Sure is 0 when it is not cutting sideways at all, as in a thrust. In EidolonRig.cpp. */
-	float EdgeRoll(const PoseRow& From, const PoseRow& To, float& Sure);
 
 	/** Plays blows on a biped. Same clock and curves as src/motion.js. */
 	class Animator
@@ -103,7 +104,7 @@ namespace Eidolon
 	private:
 		void Advance(float Dt, const Motion& Mv);
 		void Pace(float Dt, const Motion& Mv);
-		void TurnEdge(float Dt, const PoseRow& Before, const PoseRow& Now);
+		void LockWrists(float Dt);
 		void Footwork(float Dt, const Motion& Mv, const PoseRow& Row);
 		PoseRow ActPose(const PoseRow& Base, float Dt);
 		const MoveDef* Move = nullptr;
@@ -117,9 +118,9 @@ namespace Eidolon
 		/** A foot is planted, or U of the way through a step from where it left the floor. */
 		struct Tread { float X, Y, Z, Pitch, Yaw, FromX, FromY, FromZ, FromPitch, FromYaw, TanX, TanZ, ToX, ToZ, High, U, Time; bool bStep, bAimed; };
 		Tread Feet[2] = {};
-		float Cycle = 0, Cadence = 1, Duty = 0.6f, Drop = 0, Fast = 0, CarryK = 0, TwoK = 1, Edge = 0, EdgeFrom = 0, EdgeAim = 0, Give = 0, GiveV = 0;
+		float Cycle = 0, Cadence = 1, Duty = 0.6f, Drop = 0, Fast = 0, CarryK = 0, TwoK = 1, Lag = 0, LagFrom = 0, Cock = 1, CockFrom = 1, Roll = 0, RollFrom = 0, Lead = 0, Give = 0, GiveV = 0;
 		bool bAloft = false;
-		int EdgeSwing = 0;
+		int WristSwing = 0;
 		bool bPlaced = false, bPacing = false, bCarry = false;
 	};
 

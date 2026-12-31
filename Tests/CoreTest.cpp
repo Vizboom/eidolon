@@ -63,28 +63,62 @@ static void Edges()
 	float Most = 0; std::string Where;
 	for (const char* Name : {"slash", "backhand", "chop", "rise", "cleave", "recleave", "overhead", "sweep", "whirl"})
 	{
-		float Fine = 0;
-		for (float Rate : {240.f, 60.f, 30.f}) // the slower ones must turn the blade as far as the smooth one, which is measured against its path
+		Animator A; A.bFootwork = true; Motion M; M.Guard = 1; RigPose Prev, R;
+		for (int i = 0; i < 120; ++i) SolveRig(WarriorRig, A.Step(1.f / 120, M), Prev);
+		A.Strike(Name);
+		float Fastest = 0, Off = 0;
+		for (int i = 0; i < 240; ++i)
 		{
-			Animator A; A.bFootwork = true; Motion M; M.Guard = 1; RigPose Prev, R;
-			for (int i = 0; i < 120; ++i) SolveRig(WarriorRig, A.Step(1.f / 120, M), Prev);
-			A.Strike(Name);
-			float Fastest = 0, Off = 0, Turned = 0;
-			for (int i = 0; i < static_cast<int>(Rate); ++i)
-			{
-				const BodyPose& P = A.Step(1.f / Rate, M); SolveRig(WarriorRig, P, R);
-				if (A.Phase() == 2 && Turned == 0.f) Turned = P.Edge;
-				const Quat Turn = R.WeaponTurn; const Vec Way = Turn.Inverse() * (R.WeaponAt + Turn * Vec(0, 0, 1.1f) - Prev.WeaponAt - Prev.WeaponTurn * Vec(0, 0, 1.1f));
-				const float Speed = std::hypot(Way.X, Way.Y);
-				if (A.Phase() == 1 && Speed > Fastest) { Fastest = Speed; Off = std::atan2(std::fabs(Way.X), std::fabs(Way.Y)) * 57.2958f; }
-				Prev = R;
-			}
-			if (Rate > 200.f) Fine = Turned; else Off = std::fabs(Turned - Fine) * 57.2958f;
-			if (!(Off <= Most)) { Most = Off; Where = std::string(Name) + " at " + std::to_string(static_cast<int>(Rate)) + " frames a second"; }
+			SolveRig(WarriorRig, A.Step(1.f / 240, M), R);
+			const Quat Turn = R.WeaponTurn; const Vec Way = Turn.Inverse() * (R.WeaponAt + Turn * Vec(0, 0, 1.1f) - Prev.WeaponAt - Prev.WeaponTurn * Vec(0, 0, 1.1f));
+			const float Speed = std::hypot(Way.X, Way.Y);
+			if (A.Phase() == 1 && Speed > Fastest) { Fastest = Speed; Off = std::atan2(std::fabs(Way.X), std::fabs(Way.Y)) * 57.2958f; }
+			Prev = R;
 		}
+		if (!(Off <= Most)) { Most = Off; Where = Name; }
 	}
 	std::printf("edge: at worst %.0f degrees off its path at full speed (%s)\n", static_cast<double>(Most), Where.c_str());
 	Expect(Most < 25.f, "blades cut with the edge");
+}
+
+/** Wrists stay locked from the moment a blow is let go until it is over, and the top hand leads a sideways cut while the lower one follows. */
+static void Wrists()
+{
+	const auto Angle = [](const Quat& A, const Quat& B) { const Quat Q = A.Inverse() * B; return 2.f * std::acos(std::min(1.f, std::fabs(Q.W))) * 57.2958f; };
+	float Most[2] = {0, 0}, Snap = 0; std::string Where[2], SnapAt;
+	for (const char* Name : {"slash", "backhand", "chop", "thrust", "rise", "cleave", "recleave", "overhead", "sweep"})
+		for (float Speed : {0.f, 3.f, 7.f, -4.f})
+		{
+			Animator A; A.bFootwork = true; Motion M; M.Guard = 1; M.Forward = Speed; M.Speed = std::fabs(Speed); RigPose R; Quat Set[2], Prev[2]; bool bCut = false; Vec Top, Low; float Far[2] = {0, 0};
+			for (int i = 0; i < 180; ++i) A.Step(1.f / 120, M);
+			A.Strike(Name);
+			const std::string At = std::string(Name) + " speed " + std::to_string(static_cast<int>(Speed));
+			for (int i = 0; i < 220; ++i)
+			{
+				SolveRig(WarriorRig, A.Step(1.f / 240, M), R);
+				const Vec T = R.WeaponAt, L = T + R.WeaponTurn * Vec(0, 0, -0.19f);
+				for (int H = 0; H < 2; ++H)
+				{
+					const int Hand = H ? BHandR : BHandL; const Quat Bent = R.Turn[Hand - 1].Inverse() * R.Turn[Hand];
+					if (A.Phase() > 0) { if (!bCut) Set[H] = Bent; const float Off = Angle(Set[H], Bent); if (!(Off <= Most[H])) { Most[H] = Off; Where[H] = At; } }
+					if (i > 0) { const float Off = Angle(Prev[H], Bent); if (!(Off <= Snap)) { Snap = Off; SnapAt = At; } }
+					Prev[H] = Bent;
+				}
+				if (A.Phase() > 0) { if (bCut) { Far[1] += Length(T - Top); Far[0] += Length(L - Low); } bCut = true; }
+				Top = T; Low = L;
+			}
+			const std::string N = Name;
+			if (N == "slash" || N == "backhand" || N == "cleave" || N == "recleave" || N == "sweep") Expect(Far[1] > Far[0] * 1.05f, ("the top hand leads: " + At).c_str());
+		}
+	std::printf("wrists: during a cut the leading one moves %.0f degrees at most (%s), the other %.0f (%s), quickest change %.0f in 1/240 s (%s)\n", static_cast<double>(Most[1]), Where[1].c_str(), static_cast<double>(Most[0]), Where[0].c_str(), static_cast<double>(Snap), SnapAt.c_str());
+	{
+		Animator A; A.bFootwork = true; Motion M; M.Guard = 1; RigPose R; float Short = 9;
+		for (int i = 0; i < 120; ++i) A.Step(1.f / 120, M);
+		A.Strike("kick");
+		for (int i = 0; i < 60; ++i) { SolveRig(WarriorRig, A.Step(1.f / 120, M), R); Short = std::min(Short, Length(R.At[BHandL] - R.At[BArmL])); }
+		Expect(Short > 0.3f, "his free arm is thrown out in a kick, not folded into the shoulder");
+	}
+	Expect(Most[1] < 10.f, "the leading wrist stays locked"); Expect(Most[0] < 26.f, "the following wrist stays firm"); Expect(Snap < 20.f, "no wrist flips");
 }
 
 /** Feet: planted ones stay where they are on the ground while he sets off, runs, turns, fights and stops. Selecting an enemy changes how he stands. */
@@ -238,7 +272,7 @@ static bool Fight(unsigned Seed, bool bDodge, float& Seconds, float& HealthLeft)
 
 int main()
 {
-	Parity(); Swings(); Body(); Edges(); Footing(); Abilities(); Sounds();
+	Parity(); Swings(); Body(); Edges(); Wrists(); Footing(); Abilities(); Sounds();
 	{ // damage lands at contact, not when the arm starts moving
 		Battle B; B.Reset(0, 0, 0); B.AddWarden(2, 0, 3.14f); float Swing = -1, Hit = -1; B.OnEvent = [&](const Event& E) { if (E.Source == 0 && E.Type == EEvent::Swing && Swing < 0) Swing = B.Time; if (E.Source == 0 && E.Type == EEvent::Hit && Hit < 0) Hit = B.Time; };
 		B.Units[0].Target = 1; B.Units[0].bAuto = true; for (int i = 0; i < 200; ++i) B.Step(0.01f); Expect(Swing >= 0 && std::fabs(Hit - Swing - ContactTime(EStyle::Two)) < 0.02f, "damage lands on contact");

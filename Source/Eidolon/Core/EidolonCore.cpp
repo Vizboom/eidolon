@@ -180,8 +180,8 @@ namespace Eidolon
 			std::copy(Row, Row + 10, B);
 			if (bTwo) { B[3] = -0.62f - S * 0.16f * A - G * 0.25f; B[4] = 0.55f - G * 0.1f; B[6] = 0.1f - A * 0.25f + G * 0.35f; }
 		}
-		const PoseRow Before = bHasCur ? Cur : Base, Row = ActPose(Base, Dt);
-		if (bFootwork) TurnEdge(Dt, Before, Row);
+		const PoseRow Row = ActPose(Base, Dt);
+		if (bFootwork) LockWrists(Dt);
 		Cur = Row; bHasCur = true;
 		const float* V = Row.V;
 
@@ -192,7 +192,8 @@ namespace Eidolon
 		const float R = V[12] != 0.f ? V[12] : W * CH + Split - Mv.Air * 0.6f, L = -W * CH - Split * 0.9f + Mv.Air * 0.4f;
 		const float Hip = bBrute ? 0.84f : 0.94f, Least = std::min(std::fabs(R), std::fabs(L)), Bend = Least != 0.f ? Least : Split * 0.8f, Sink = V[12] != 0.f ? 0.f : Hip * (1.f - std::cos(Bend));
 		Out.Row = Row;
-		Out.Ready = Lerp(Out.Ready, Move ? 0.f : 1.f, std::min(1.f, Dt * (Move ? 9.f : 6.f)));
+		const bool bBlow = Move && !(bFootwork && Last == "kick"); // he kicks from behind his guard
+		Out.Ready = Lerp(Out.Ready, bBlow ? 0.f : 1.f, std::min(1.f, Dt * (bBlow ? 13.f : 6.f)));
 		Out.Reach = Lerp(Out.Reach, Move && CurPhase > 0 ? 1.f : 0.f, std::min(1.f, Dt * (CurPhase == 1 ? 26.f : 7.f)));
 		Out.LegRX = R; Out.LegRZ = -W * SH - Low; Out.LegLX = L; Out.LegLZ = W * SH + Low;
 		Out.RigY = std::fabs(std::cos(Walk)) * (bBrute ? 0.1f : 0.03f + 0.06f * Run) * A - Sink * (1.f - Mv.Air) - std::max(-0.04f, V[11]) * 0.6f;
@@ -204,37 +205,31 @@ namespace Eidolon
 		if (bFootwork) Footwork(Dt, Mv, Row);
 	}
 
-	void Animator::TurnEdge(float Dt, const PoseRow& Before, const PoseRow& Now)
+	void Animator::LockWrists(float Dt)
 	{
-		const float Half = Tau * 0.5f;
-		const auto Nearest = [&](float A) { return A - Half * std::floor((A - Edge) / Half + 0.5f); }; // either edge will do
-		float Sure = 0;
-		if (!Move) Edge = Lerp(Edge, 0, std::min(1.f, Dt * 8.f));
+		// Which way the blade is laid back from the leading forearm in each blow, and how far. Set during the wind-up, then held until the blow is over.
+		struct Lock { const char* Name; float Lag, Cock, Lead, Roll; };
+		static const Lock Locks[] = {
+			{"slash", -1.13f, 0.45f, 0.85f, 0.f}, {"backhand", 1.13f, 0.45f, -1.2f, 0.f}, {"chop", -0.1f, 0.7f, 0.f, 0.f}, {"thrust", 0.f, 0.4f, 0.f, 0.f}, {"rise", -1.4f, 0.55f, 0.f, 1.1f},
+			{"cleave", -0.8f, 0.5f, 0.8f, 0.f}, {"recleave", 1.2f, 0.45f, -1.2f, 0.f}, {"overhead", 0.f, 0.7f, 0.f, 0.f}, {"sweep", -1.571f, 0.47f, 0.55f, 0.f}, {"whirl", -1.571f, 0.45f, 0.2f, 0.f}};
+		const float RestCock = 1.05f;
+		float ToLag = 0, ToCock = RestCock, ToLead = 0, ToRoll = 0;
+		if (Move) for (const Lock& L : Locks) if (Last == L.Name) { ToLag = L.Lag; ToCock = L.Cock; ToLead = L.Lead; ToRoll = L.Roll; }
+		if (WristSwing != Swings) { WristSwing = Swings; LagFrom = Lag; CockFrom = Cock; RollFrom = Roll; }
+		const auto Ease = [](float K) { K = Clamp(K, 0, 1); return K * K * (3.f - 2.f * K); };
+		if (!Move) { Lag = Lerp(Lag, 0, std::min(1.f, Dt * 8.f)); Cock = Lerp(Cock, RestCock, std::min(1.f, Dt * 8.f)); Roll = Lerp(Roll, 0, std::min(1.f, Dt * 8.f)); }
 		else
 		{
-			if (EdgeSwing != Swings)
-			{
-				// Turn the wrists during the wind-up, ready for the way this blow will travel.
-				EdgeSwing = Swings; EdgeFrom = Edge;
-				const PoseRow &W = Move->Key[0], &C = Move->Key[1];
-				const auto At = [&](float K) { return Blend(W, C, K * K * 0.6f + K * 0.4f, K * K * K); };
-				EdgeAim = EdgeRoll(At(0.6f), At(0.75f), Sure) * Sure;
-			}
-			if (CurPhase == 0 && ActT <= Dur[0])
-			{
-				const float K = Clamp(ActT / std::max(0.01f, Dur[0]), 0, 1);
-				Edge = EdgeFrom + (EdgeAim - EdgeFrom) * K * K * (3.f - 2.f * K);
-			}
-			else if (CurPhase > 0)
-			{
-				const float Aim = EdgeRoll(Before, Now, Sure); // then keep the edge on its path as the path bends
-				if (Sure > 0.f) Edge = Lerp(Edge, Nearest(Aim), std::min(1.f, Dt * 80.f * Sure * (CurPhase == 1 ? 1.f : 0.4f)));
-			}
-			else Edge = Lerp(Edge, 0, std::min(1.f, Dt * 8.f));
+			const float Over = ActT - Dur[0] - Dur[1] - Dur[2], K = Over > 0.f ? 1.f - Ease(Over / Dur[3]) : Ease(ActT / std::max(0.01f, Dur[0] * 0.8f));
+			Lag = Over > 0.f ? ToLag * K : LagFrom + (ToLag - LagFrom) * K;
+			Cock = Over > 0.f ? RestCock + (ToCock - RestCock) * K : CockFrom + (ToCock - CockFrom) * K;
+			Roll = Over > 0.f ? ToRoll * K : RollFrom + (ToRoll - RollFrom) * K;
 		}
-		Out.Edge = Edge;
-		const bool bLevel = Move && Last == "sweep";
-		Out.Level = Lerp(Out.Level, bLevel && (CurPhase > 0 || ActT <= Dur[0]) ? 1.f : 0.f, std::min(1.f, Dt * (bLevel ? 16.f : 7.f)));
+		const float Past = ActT - Dur[0] - Dur[1];
+		Lead = !Move || ActT < Dur[0] ? Lerp(Lead, 0, std::min(1.f, Dt * 10.f)) : ToLead * (Past < 0.f ? Ease(1.f + Past / Dur[1]) : 1.f - Ease(Past / Dur[2]));
+		Out.Lag = Lag; Out.Cock = Cock; Out.Lead = Lead; Out.Roll = Roll;
+		const bool bLevel = Move && (Last == "sweep" || Last == "whirl");
+		Out.Level = Lerp(Out.Level, bLevel && (CurPhase > 0 || ActT <= Dur[0]) ? 1.f : 0.f, std::min(1.f, Dt * (bLevel ? 26.f : 7.f)));
 	}
 
 	// Footwork. Each foot is either planted, and then stays put on the ground while the body travels over it, or in the air on its way to its next place.

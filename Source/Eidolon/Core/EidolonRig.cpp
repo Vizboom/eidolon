@@ -51,7 +51,9 @@ namespace Eidolon
 		/** The turn that takes direction A to B while keeping side vector SA on SB. The sides need not be square to the directions. */
 		Quat Align(const Vec& A, const Vec& SA, const Vec& B, const Vec& SB)
 		{
-			const Quat First = Between(A, B);
+			// Go by way of a third direction if the two are nearly opposite, where the shortest turn is not certain.
+			const Vec Mid = Square(SA, A, Vec(1, 0, 0));
+			const Quat First = Dot(A, B) < -0.8f ? Between(Mid, B) * Between(A, Mid) : Between(A, B);
 			const Vec Now = Square(First * SA, B, Vec(1, 0, 0)), Want = Square(SB, B, Now);
 			return About(B, std::atan2(Dot(Cross(Now, Want), B), Dot(Now, Want))) * First;
 		}
@@ -72,28 +74,13 @@ namespace Eidolon
 		}
 	}
 
-	float EdgeRoll(const PoseRow& From, const PoseRow& To, float& Sure)
-	{
-		const auto Hold = [](const PoseRow& R, Quat& Turn)
-		{
-			const float* V = R.V;
-			const Quat Body = Ry(V[13]) * Ry(V[0]) * Rx(V[1]) * Rz(V[2]), Arm = Ry(V[4]) * Rx(V[3]) * Rz(V[5]);
-			Turn = Body * Arm * Rx(V[6]);
-			return Body * (Vec(-StandInShoulder, StandInShoulderY - StandInHip, 0) + Arm * Vec(0, -0.64f, 0.05f)) + Turn * Vec(0, 0, 1.f);
-		};
-		Quat A, B;
-		const Vec TipA = Hold(From, A), TipB = Hold(To, B), Way = Mix(A, B, 0.5f).Inverse() * (TipB - TipA);
-		const float Across = std::sqrt(Way.X * Way.X + Way.Y * Way.Y), Roll = std::atan2(-Way.X, Way.Y), Half = 3.14159265f;
-		Sure = Bound((Across / (Length(Way) + 1e-6f) - 0.35f) / 0.3f, 0.f, 1.f) * Bound(Across * 400.f, 0.f, 1.f);
-		return Roll > Half * 0.5f ? Roll - Half : Roll < -Half * 0.5f ? Roll + Half : Roll;
-	}
-
 	void SolveRig(const RigBind& Bind, const BodyPose& P, RigPose& Out)
 	{
 		const Vec* B = Bind.At;
 		const float* V = P.Row.V;
 		// Between blows a two-handed fighter squares up behind his weapon.
 		const float Ward = P.Ready * P.Two;
+		const float Level = P.Level * (1.f - P.Carry);
 		const float Yaw = P.TorsoY + (0.12f - 0.06f * P.ArmSwing - P.TorsoY) * Ward;
 		const Quat Rig = Rx(P.RigPitch) * Ry(V[13]) * Rz(P.RigRoll), Twist = Ry(Yaw) * Rx(P.TorsoX) * Rz(P.TorsoZ);
 		const Vec RigAt(P.HipX, -P.HipDrop - std::min(0.f, V[11]) * 0.6f, P.RigZ);
@@ -151,56 +138,65 @@ namespace Eidolon
 			Place(Collar, BChest, Shrug * Chest);
 			Out.At[Collar + 1] = Out.At[Collar] + Out.Turn[Collar] * (B[Collar + 1] - B[Collar]);
 		}
-		const Quat Straight = Chest * ArmTurn[1] * Rx(V[6]);
-		Out.WeaponTurn = Straight * Rz(P.Edge);
 		// Arms fold in the wind-up and whip out straight into the blow.
 		const float Stretch = 0.78f + std::max(0.22f * P.Reach, 0.18f * P.Ready);
-		Vec Held = Out.At[BArmR] + (Goal[1] - Out.At[BArmR]) * Stretch;
+		Vec Held = Out.At[BArmR] + Rig * (Ry(P.Lead) * (Rig.Inverse() * (Goal[1] - Out.At[BArmR]))) * Stretch;
 		if (Ward > 0.f)
 		{
 			// On guard the sword stands straight out in front, splitting him down the middle, and rides his stride.
 			const Vec At = RigAt + Rig * Vec(-RigAt.X, 1.13f - 0.03f * std::fabs(P.ArmSwing), 0.5f + 0.02f * P.ArmSwing);
 			Held = Held + (At - Held) * Ward;
-			Out.WeaponTurn = Mix(Out.WeaponTurn, Rig * Rx(-0.75f - 0.05f * P.ArmSwing), Ward);
 		}
-		Vec Fist = Mix(Straight * Rz(P.Edge * 0.6f), Out.WeaponTurn, Ward) * Vec(0, -1, 0); // a fist keeps its place round the handle, give or take what the forearm needs
 		if (P.Carry > 0.f)
 		{
-			// Resting on the right shoulder: hand in front of the chest, blade up and back over the collar.
-			const Vec Point = Unit(Vec(-0.1f, 0.6f, -0.78f), Vec()), Up = Square(Vec(0, 1, 0), Point, Vec());
-			const Quat Rest = Align(Vec(0, 0, 1), Vec(0, 1, 0), Point, Up) * Rz(0.9f);
 			const Vec At = Out.At[BArmR] + Chest * Vec(-0.02f, -0.17f - 0.012f * std::fabs(P.ArmSwing), 0.33f + 0.025f * P.ArmSwing);
 			Held = Held + (At - Held) * P.Carry;
-			Out.WeaponTurn = Mix(Out.WeaponTurn, Chest * Rest, P.Carry);
-			Fist = Unit(Fist + (Chest * Up - Fist) * P.Carry, Fist);
 		}
-		if (P.Level > 0.f)
+		Held.Y += (RigAt.Y + 1.1f - Held.Y) * Level;
+
+		// Wrists are locked, so the leading forearm decides where the sword points.
+		Vec Haft, Palm;
+		const auto Point = [&](const Vec& Fore)
 		{
-			// A level cut: blade flat to the ground at the waist, edge leading.
-			const Vec Point = Out.WeaponTurn * Vec(0, 0, 1), Edge = Out.WeaponTurn * Vec(0, 1, 0), Up(0, 1, 0), Flat = Unit(Vec(Point.X, 0, Point.Z), Vec(0, 0, 1)), Side = Cross(Up, Flat);
-			const Quat Before = Out.WeaponTurn, Even = Align(Vec(0, 0, 1), Vec(0, 1, 0), Flat, Side * (Dot(Side, Edge) < 0.f ? -1.f : 1.f));
-			Out.WeaponTurn = Mix(Before, Even, P.Level);
-			Fist = Out.WeaponTurn * (Before.Inverse() * Fist);
-			Held.Y += (RigAt.Y + 1.1f - Held.Y) * P.Level;
-		}
-		const Vec Haft = Out.WeaponTurn * Vec(0, 0, 1);
-		const auto Within = [&](const Vec& Point, int i) // how far Point has to move to be in reach of hand i
+			const Quat Lean = Between(Vec(0, 0, 1), Chest.Inverse() * Fore);
+			const Vec Up = Chest * (Lean * Vec(0, 1, 0)), Left = Chest * (Lean * Vec(1, 0, 0));
+			float Lag = P.Lag;
+			if (Level > 0.f)
+			{
+				// Of the ways the blade can lie at that angle to the arm, take the one that is flat to the ground.
+				const float Tall = std::sqrt(Up.Y * Up.Y + Left.Y * Left.Y) + 1e-4f, Turned = std::acos(Bound(-Fore.Y / (std::tan(P.Cock) * Tall), -1.f, 1.f));
+				Lag += (std::atan2(Left.Y, Up.Y) + (Lag < 0.f ? -Turned : Turned) - Lag) * Level;
+			}
+			const Vec Side = Up * std::cos(Lag) + Left * std::sin(Lag);
+			const Vec Way = Fore * std::cos(P.Cock) + Side * std::sin(P.Cock), Flat = Unit(Vec(Way.Z, 0, -Way.X), Side); // a level cut needs the blade gripped level too
+			Out.WeaponTurn = Align(Vec(0, 0, 1), Vec(0, 1, 0), Way, Side + (Flat * (Dot(Flat, Side) < 0.f ? -1.f : 1.f) - Side) * Level) * Rz(P.Roll);
+			if (Ward > 0.f) Out.WeaponTurn = Mix(Out.WeaponTurn, Rig * Rx(-0.75f - 0.05f * P.ArmSwing), Ward);
+			if (P.Carry > 0.f)
+			{
+				// Resting on the right shoulder: hand in front of the chest, blade up and back over the collar.
+				const Vec Back = Unit(Vec(-0.1f, 0.6f, -0.78f), Vec());
+				Out.WeaponTurn = Mix(Out.WeaponTurn, Chest * Align(Vec(0, 0, 1), Vec(0, 1, 0), Back, Square(Vec(0, 1, 0), Back, Vec())) * Rz(0.9f), P.Carry);
+			}
+			Haft = Out.WeaponTurn * Vec(0, 0, 1);
+			Palm = Side * -1.f + (Out.WeaponTurn * Vec(0, -1, 0) + Side) * Ward; // the way the fists face round the handle
+		};
+		const auto Within = [&](const Vec& Spot, int i) // how far Spot has to move to be in reach of hand i
 		{
-			const Vec To = Point - Out.At[i ? BArmR : BArmL];
+			const Vec To = Spot - Out.At[i ? BArmR : BArmL];
 			const float D = Length(To), Most = Reach(i) * 0.96f, Least = 0.24f;
 			return To * (D > Most ? Most / D - 1.f : D < Least ? Least / std::max(D, 0.01f) - 1.f : 0.f);
 		};
-		const auto Clear = [&](const Vec& Point) // how far Point has to move for a fist there to miss the body
+		const auto Clear = [&](const Vec& Spot) // how far Spot has to move for a fist there to miss the body
 		{
-			const Vec L = Chest.Inverse() * (Point - Out.At[BChest]);
+			const Vec L = Chest.Inverse() * (Spot - Out.At[BChest]);
 			if (L.Y > 0.12f || L.Y < -0.75f) return Vec();
 			const float K = std::sqrt(L.X * L.X / (0.27f * 0.27f) + L.Z * L.Z / (0.23f * 0.23f));
 			return K >= 1.f ? Vec() : Chest * (Vec(L.X, 0, L.Z + 0.02f) * (1.f / std::max(K, 0.15f) - 1.f));
 		};
 		// The left arm has to come round the front of the body to reach the handle, so its hand may not go back past the belly.
-		const auto Before = [&](const Vec& Point)
+		const auto Before = [&](const Vec& Spot)
 		{
-			const Vec L = Chest.Inverse() * (Point - Out.At[BChest]);
+			const Vec L = Chest.Inverse() * (Spot - Out.At[BChest]);
 			const float Low = Bound((0.2f - L.Y) / 0.15f, 0.f, 1.f) * Bound((0.3f - L.X) / 0.15f, 0.f, 1.f);
 			Vec Push(0, 0, std::max(0.f, 0.27f - L.Z) * Low);
 			// Nor may the arm lie across the chest on its way there.
@@ -214,26 +210,31 @@ namespace Eidolon
 			}
 			return Chest * Push;
 		};
-		for (int Pass = 0; Pass < 14; ++Pass)
+		const Vec Wanted = Held, Flung = Out.At[BArmL] + (Goal[0] - Out.At[BArmL]) * 0.85f;
+		const auto Settle = [&](const Vec& Fore)
 		{
-			Held = Held + Clear(Held);
-			Held = Held + (Clear(Held + Haft * SecondHand) + Before(Held + Haft * SecondHand) * std::min(1.f, (13 - Pass) * 0.12f)) * P.Two; // reach has the last word
-			Held = Held + Within(Held, 1);
-			Held = Held + Within(Held + Haft * SecondHand, 0) * P.Two;
-		}
-		Goal[1] = Held;
-		{
-			// The free left arm: thrown out for balance, or pumping with the stride.
-			const float K = P.ArmSwing, Big = 0.75f + 0.25f * P.Jog;
-			const Vec Pump = Out.At[BArmL] + Chest * Vec(0.03f - 0.05f * (1.f - K) * Big + 0.09f * std::max(0.f, K), -0.36f - 0.13f * (1.f - P.Jog) + (0.13f * std::max(0.f, -K) - 0.02f * std::max(0.f, K)) * Big, 0.13f - 0.05f * (1.f - P.Jog) - 0.27f * K * Big);
-			const Vec Hang = Out.At[BArmL] + Vec(0.05f, -0.625f, 0.01f) + Chest * Vec(0, 0, 0.03f);
-			const Vec Thrown = Out.At[BArmL] + (Goal[0] - Out.At[BArmL]) * 0.85f, Free = Thrown + (Pump + (Hang - Pump) * P.Rest - Thrown) * P.Carry;
-			Goal[0] = Free + (Held + Haft * SecondHand - Free) * P.Two;
-			Goal[0] = Goal[0] + Clear(Goal[0]) * (1.f - P.Two);
-		}
+			Point(Fore);
+			Held = Wanted;
+			for (int Pass = 0; Pass < 14; ++Pass)
+			{
+				Held = Held + Clear(Held);
+				Held = Held + (Clear(Held + Haft * SecondHand) + Before(Held + Haft * SecondHand) * std::min(1.f, (13 - Pass) * 0.12f)) * P.Two; // reach has the last word
+				Held = Held + Within(Held, 1);
+				Held = Held + Within(Held + Haft * SecondHand, 0) * P.Two;
+			}
+			Goal[1] = Held;
+			{
+				// The free left arm: thrown out for balance, or pumping with the stride.
+				const float K = P.ArmSwing, Big = 0.75f + 0.25f * P.Jog;
+				const Vec Pump = Out.At[BArmL] + Chest * Vec(0.03f - 0.05f * (1.f - K) * Big + 0.09f * std::max(0.f, K), -0.36f - 0.13f * (1.f - P.Jog) + (0.13f * std::max(0.f, -K) - 0.02f * std::max(0.f, K)) * Big, 0.13f - 0.05f * (1.f - P.Jog) - 0.27f * K * Big);
+				const Vec Hang = Out.At[BArmL] + Vec(0.05f, -0.625f, 0.01f) + Chest * Vec(0, 0, 0.03f);
+				const Vec Free = Flung + (Pump + (Hang - Pump) * P.Rest - Flung) * P.Carry;
+				Goal[0] = Free + (Held + Haft * SecondHand - Free) * P.Two;
+				Goal[0] = Goal[0] + Clear(Goal[0]) * (1.f - P.Two);
+			}
+		};
 
-		// Angled wrists shorten an arm. If either hand falls short of the handle, bring the handle to it and settle again.
-		for (int Try = 0; Try < 4; ++Try)
+		const auto Arms = [&]
 		{
 			for (int i = 0; i < 2; ++i)
 			{
@@ -242,7 +243,10 @@ namespace Eidolon
 				const Vec Shoulder = Out.At[Upper], Down(0, -1, 0);
 				const float Hold = i ? 1.f : P.Two;
 				const Vec Natural = Chest * ElbowWay(Unit(Chest.Inverse() * (Goal[i] - Shoulder), Down), Side);
-				Vec Way = Unit(Natural + (Chest * (i ? Vec(-0.35f, -0.93f, -0.1f) : Vec(0.6f, -0.3f, -0.8f)) - Natural) * P.Carry, Natural);
+				// Both elbows go to the side away from the blade, so that neither forearm has to twist.
+				const Vec Line = Unit(Goal[i] - Shoulder, Down);
+				const Vec Clean = Natural - Square(Haft, Line, Natural) * (Hold * (1.f - P.Carry) * 0.8f * (i ? 1.f - std::min(1.f, std::max(0.f, P.Lag)) * 1.8f : Bound(1.2f - 1.4f * Dot(Haft, Line), 0.f, 1.f)));
+				Vec Way = Unit(Clean + (Chest * (i ? Vec(-0.35f, -0.93f, -0.1f) : Vec(0.6f, -0.3f, -0.8f)) - Clean) * P.Carry, Natural);
 				// The wrist depends on how the hand turns and the hand on the forearm, so settle them together.
 				Vec Fly = Unit(Goal[i] - Shoulder, Down), Elbow, Wrist;
 				Quat Turn;
@@ -251,7 +255,7 @@ namespace Eidolon
 					if (Hold < 1.f) Turn = Align(Bind.Along[i], Bind.Haft[i], Fly, Chest * Vec(-Side * 0.25f * P.Carry, 0.3f + 0.6f * P.Carry, 1));
 					if (Hold > 0.f)
 					{
-						Quat Grasp = Align(Bind.Haft[i], Bind.Along[i], Haft, Fist + (Fly - Haft * Dot(Fly, Haft)) * 0.9f);
+						Quat Grasp = Align(Bind.Haft[i], Bind.Along[i], Haft, Fly - Haft * Dot(Fly, Haft) + Palm * (0.15f * (1.f - P.Carry)));
 						// The handle lies slantwise across the palm, which keeps the wrist nearly straight.
 						const Vec Points = Grasp * Bind.Along[i];
 						const float Off = std::acos(Bound(Dot(Points, Fly), -1.f, 1.f));
@@ -272,13 +276,29 @@ namespace Eidolon
 					Fly = Unit(Fly + Unit(Wrist - Elbow, Down), Down);
 				}
 				const Vec BindWay = ElbowWay(Unit(B[Hand] - B[Upper], Down), Side), Down1 = Unit(Elbow - Shoulder, Down), Down2 = Unit(Wrist - Elbow, Down);
-				Out.Turn[Upper] = Align(Unit(B[Fore] - B[Upper], Down), BindWay, Down1, Way);
 				Out.At[Fore] = Elbow;
 				const Quat Plain = Align(Unit(B[Hand] - B[Fore], Down), BindWay, Down2, Way), Full = Align(Unit(B[Hand] - B[Fore], Down), Bind.Haft[i], Down2, Turn * Bind.Haft[i]);
-				Out.Turn[Fore] = Mix(Plain, Full, 0.5f); // the forearm takes half the twist of the wrist
+				// The whole arm turns to bring the hand round, so that nothing twists at the wrist. An arm turns further one way than the other.
+				const Vec From = Square(Plain * Vec(0, 0, 1), Down2, Way), To = Square(Full * Vec(0, 0, 1), Down2, Way);
+				const float Middle = (i ? 2.1f : -2.4f) * Hold, Raw = std::atan2(Dot(Cross(From, To), Down2), Dot(From, To)), Twisted = Middle + std::remainder(Raw - Middle, 6.2831853f);
+				Out.Turn[Upper] = About(Down1, Twisted * 0.25f * Hold) * Align(Unit(B[Fore] - B[Upper], Down), BindWay, Down1, Way);
+				Out.Turn[Fore] = About(Down2, Twisted * (0.5f + 0.38f * Hold)) * Plain;
 				Out.At[Hand] = Wrist;
 				Out.Turn[Hand] = Turn;
 			}
+		};
+		Vec Fore = Unit(Wanted - Out.At[BArmR], Vec(0, 0, 1));
+		for (int Round = 0; Round < 12; ++Round)
+		{
+			Settle(Fore);
+			Arms();
+			Fore = Unit(Fore + Unit(Out.At[BHandR] - Out.At[BForearmR], Fore), Fore);
+		}
+		Settle(Fore);
+		// Angled wrists shorten an arm. If either hand falls short of the handle, bring the handle to it and settle again.
+		for (int Try = 0; Try < 4; ++Try)
+		{
+			Arms();
 			const Vec Short = (Goal[0] - Out.At[BHandL] - Out.Turn[BHandL] * Bind.Grip[0] + Goal[1] - Out.At[BHandR] - Out.Turn[BHandR] * Bind.Grip[1]) * P.Two;
 			if (Length(Short) < 0.004f) break;
 			for (Vec& G : Goal) G = G - Short;

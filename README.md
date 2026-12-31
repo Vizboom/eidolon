@@ -33,7 +33,7 @@ The warrior is Eidolon's own model, in `Art/Warrior`. The updater brings it into
 
 With nothing targeted he is relaxed, with the sword on his shoulder and his left arm free. Target an enemy and he takes up a low two-handed stance. His feet plant and step, so they do not slide; how he paces and steps is in `Animator::Pace` and `Animator::Footwork`.
 
-It needs no animation clips. `EidolonRig` bends the knees and elbows and keeps both hands on the sword, following the same combat animator as everything else. `Art/Tools/warrior.py` made the files from the original model: it closes the hands into fists, forges the sword and writes `Core/Warrior.inl`.
+It needs no animation clips. `EidolonRig` bends the knees and elbows and keeps both hands on the sword, following the same combat animator as everything else. His wrists are locked while he swings: the sword keeps a fixed angle to his top arm, which leads the cut while the lower hand follows. The angle for each blow is in `Animator::LockWrists`. `Art/Tools/warrior.py` made the files from the original model: it closes the hands into fists, forges the sword and writes `Core/Warrior.inl`.
 
 ## Character packs
 
