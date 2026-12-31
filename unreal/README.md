@@ -27,7 +27,7 @@ Clips are picked by name. What was found and chosen is written to `Saved/Eidolon
 
 ## Controls
 
-WASD move, mouse look, wheel zoom, Space jump, R restart.
+WASD move, hold the right mouse button to turn the camera, wheel zoom, Space jump, R restart. The zoom stays where you leave it, and only the outer walls bring the camera closer.
 
 | Key | Ability | |
 | --- | --- | --- |

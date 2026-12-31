@@ -27,6 +27,7 @@ AEidolonFighter::AEidolonFighter(const FObjectInitializer& ObjectInitializer) : 
 	PrimaryActorTick.bCanEverTick = true;
 	bUseControllerRotationYaw = false;
 	GetCapsuleComponent()->InitCapsuleSize(45.f, 95.f);
+	GetCapsuleComponent()->SetCollisionResponseToChannel(ECC_Camera, ECR_Ignore); // fighters never push the camera in
 	GetMesh()->SetHiddenInGame(true);
 
 	UCharacterMovementComponent* Walker = GetCharacterMovement();

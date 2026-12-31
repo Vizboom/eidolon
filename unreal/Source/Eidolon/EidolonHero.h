@@ -19,17 +19,28 @@ public:
 	virtual void Tick(float DeltaSeconds) override;
 	virtual void SetupPlayerInputComponent(UInputComponent* Input) override;
 
+protected:
+	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
+
+public:
 	void Shake(float Strength) { ShakeLeft = FMath::Max(ShakeLeft, Strength); }
 	bool IsSteering() const { return FMath::Abs(Ahead) > 0.1f || FMath::Abs(Across) > 0.1f; }
 
 private:
 	void MoveAhead(float Value) { Ahead = Value; }
 	void MoveAcross(float Value) { Across = Value; }
+	/** The camera turns only while the right mouse button is held. */
+	bool IsLooking() const;
+	void LookAcross(float Value) { if (IsLooking()) AddControllerYawInput(Value); }
+	void LookUpDown(float Value) { if (IsLooking()) AddControllerPitchInput(Value); }
 	void Zoom(float Value);
 	void UseAbility(int32 Slot);
 	void RestartFight();
 
 	UPROPERTY() USpringArmComponent* Boom;
 	UPROPERTY() UCameraComponent* Camera;
-	float Ahead = 0.f, Across = 0.f, ShakeLeft = 0.f, Distance = 620.f;
+	float Ahead = 0.f, Across = 0.f, ShakeLeft = 0.f;
+	/** Camera distance in centimetres. Only the player's mouse wheel changes it, and it is remembered between sessions. */
+	float Distance = 750.f;
 };

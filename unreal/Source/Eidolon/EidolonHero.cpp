@@ -6,7 +6,16 @@
 #include "EidolonGameMode.h"
 #include "Engine/World.h"
 #include "GameFramework/CharacterMovementComponent.h"
+#include "GameFramework/PlayerController.h"
 #include "GameFramework/SpringArmComponent.h"
+#include "InputCoreTypes.h"
+#include "Misc/ConfigCacheIni.h"
+
+namespace
+{
+	const float Nearest = 200.f, Farthest = 2200.f;
+	const TCHAR* const CameraSection = TEXT("Eidolon.Camera");
+}
 
 AEidolonHero::AEidolonHero(const FObjectInitializer& ObjectInitializer) : Super(ObjectInitializer)
 {
@@ -41,10 +50,30 @@ AEidolonHero::AEidolonHero(const FObjectInitializer& ObjectInitializer) : Super(
 	Boom->SetupAttachment(RootComponent);
 	Boom->SetRelativeLocation(FVector(0.f, 0.f, 60.f));
 	Boom->bUsePawnControlRotation = true;
-	Boom->bEnableCameraLag = true;
-	Boom->CameraLagSpeed = 14.f;
+	Boom->TargetArmLength = Distance;
 	Camera = CreateDefaultSubobject<UCameraComponent>(TEXT("Camera"));
 	Camera->SetupAttachment(Boom, USpringArmComponent::SocketName);
+}
+
+void AEidolonHero::BeginPlay()
+{
+	Super::BeginPlay();
+	GConfig->GetFloat(CameraSection, TEXT("Distance"), Distance, GGameUserSettingsIni);
+	Distance = FMath::Clamp(Distance, Nearest, Farthest);
+	Boom->TargetArmLength = Distance;
+}
+
+void AEidolonHero::EndPlay(const EEndPlayReason::Type Reason)
+{
+	GConfig->SetFloat(CameraSection, TEXT("Distance"), Distance, GGameUserSettingsIni);
+	GConfig->Flush(false, GGameUserSettingsIni);
+	Super::EndPlay(Reason);
+}
+
+bool AEidolonHero::IsLooking() const
+{
+	const APlayerController* Player = Cast<APlayerController>(GetController());
+	return Player && Player->IsInputKeyDown(EKeys::RightMouseButton);
 }
 
 void AEidolonHero::Tick(float DeltaSeconds)
@@ -60,7 +89,7 @@ void AEidolonHero::Tick(float DeltaSeconds)
 	}
 	Super::Tick(DeltaSeconds);
 
-	Boom->TargetArmLength = FMath::FInterpTo(Boom->TargetArmLength, Distance, DeltaSeconds, 8.f);
+	Boom->TargetArmLength = FMath::FInterpTo(Boom->TargetArmLength, Distance, DeltaSeconds, 16.f); // just enough to smooth each notch of the wheel
 	ShakeLeft = FMath::Max(0.f, ShakeLeft - DeltaSeconds * 0.9f);
 	Boom->SocketOffset = FMath::VRand() * ShakeLeft * 40.f;
 }
@@ -68,10 +97,18 @@ void AEidolonHero::Tick(float DeltaSeconds)
 void AEidolonHero::SetupPlayerInputComponent(UInputComponent* Input)
 {
 	Super::SetupPlayerInputComponent(Input);
+	if (APlayerController* Player = Cast<APlayerController>(GetController()))
+	{
+		FInputModeGameAndUI Mode; // the pointer is free until a button is held
+		Mode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
+		Mode.SetHideCursorDuringCapture(true);
+		Player->SetInputMode(Mode);
+		Player->bShowMouseCursor = true;
+	}
 	Input->BindAxis("MoveForward", this, &AEidolonHero::MoveAhead);
 	Input->BindAxis("MoveRight", this, &AEidolonHero::MoveAcross);
-	Input->BindAxis("Turn", this, &APawn::AddControllerYawInput);
-	Input->BindAxis("LookUp", this, &APawn::AddControllerPitchInput);
+	Input->BindAxis("Turn", this, &AEidolonHero::LookAcross);
+	Input->BindAxis("LookUp", this, &AEidolonHero::LookUpDown);
 	Input->BindAxis("Zoom", this, &AEidolonHero::Zoom);
 	Input->BindAction("Jump", IE_Pressed, this, &ACharacter::Jump);
 	Input->BindAction("Jump", IE_Released, this, &ACharacter::StopJumping);
@@ -80,6 +117,6 @@ void AEidolonHero::SetupPlayerInputComponent(UInputComponent* Input)
 		Input->BindAction<FEidolonAbilityDelegate>(*FString::Printf(TEXT("Ability%d"), i + 1), IE_Pressed, this, &AEidolonHero::UseAbility, i);
 }
 
-void AEidolonHero::Zoom(float Value) { if (Value != 0.f) Distance = FMath::Clamp(Distance * (1.f - Value * 0.1f), 250.f, 1400.f); }
+void AEidolonHero::Zoom(float Value) { if (Value != 0.f) Distance = FMath::Clamp(Distance * (1.f - Value * 0.1f), Nearest, Farthest); }
 void AEidolonHero::UseAbility(int32 Slot) { if (AEidolonGameMode* Game = GetWorld()->GetAuthGameMode<AEidolonGameMode>()) Game->UseAbility(Slot); }
 void AEidolonHero::RestartFight() { if (AEidolonGameMode* Game = GetWorld()->GetAuthGameMode<AEidolonGameMode>()) Game->ResetFight(); }

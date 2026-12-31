@@ -57,5 +57,5 @@ void AEidolonHUD::DrawHUD()
 	}
 	if (Game->NoticeLeft > 0.f) Centred(Game->Notice, Mid, H * 0.3f, FLinearColor(1.f, 0.4f, 0.3f), 1.3f);
 	if (!Me.bAlive || !Foe.bAlive) Centred(Me.bAlive ? TEXT("The warden falls. Press R to fight again.") : TEXT("You have died. Press R to try again."), Mid, H * 0.4f, FLinearColor(1.f, 0.85f, 0.5f), 2.f);
-	Centred(TEXT("WASD move   Mouse look   Wheel zoom   Space jump   1-6 abilities   R restart"), Mid, H - 18.f, FLinearColor(0.75f, 0.75f, 0.75f));
+	Centred(TEXT("WASD move   Hold right mouse to turn camera   Wheel zoom   Space jump   1-6 abilities   R restart"), Mid, H - 18.f, FLinearColor(0.75f, 0.75f, 0.75f));
 }

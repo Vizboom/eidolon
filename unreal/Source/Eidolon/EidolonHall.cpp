@@ -68,6 +68,7 @@ void AEidolonHall::Block(UStaticMesh* Kind, const FVector& Centre, const FVector
 	C->SetRelativeLocation(Centre);
 	C->SetRelativeScale3D(Size / 100.f);
 	if (bSolid) C->SetCollisionProfileName(TEXT("BlockAll")); else C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	if (bSolid && Size.X < 200.f && Size.Y < 200.f) C->SetCollisionResponseToChannel(ECC_Camera, ECR_Ignore); // only the outer walls stop the camera
 	Blocks.Add(C);
 	Colours.Add(FLinearColor(FColor((Colour >> 16) & 255, (Colour >> 8) & 255, Colour & 255)));
 }
