@@ -1,0 +1,31 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Components/PoseableMeshComponent.h"
+#include "Core/EidolonRig.h"
+#include "EidolonModel.generated.h"
+
+class AActor;
+
+/** One of Eidolon's own characters, posed bone by bone from the combat animator. */
+UCLASS()
+class UEidolonModel : public UPoseableMeshComponent
+{
+	GENERATED_BODY()
+
+public:
+	/** Put the model called Name, from /Game/Eidolon/Name, on Body with Weapon in Hand. Returns null, changing nothing, if it has not been imported. */
+	static UEidolonModel* Dress(AActor* Wearer, USceneComponent* Body, USceneComponent* Hand, const FString& Name, const FString& Weapon);
+	/** Pose every bone, and move Hand to where the weapon is held. */
+	void Pose(const Eidolon::BodyPose& Now, bool bBothHands);
+
+private:
+	bool Measure();
+	FVector ToModel(const Eidolon::Vec& V) const { return (Left * V.X + Up * V.Y + Ahead * V.Z) * Unit; }
+
+	UPROPERTY() USceneComponent* WeaponHand = nullptr;
+	/** The game's axes and metre as they came out of the import. */
+	FVector Left = FVector::ZeroVector, Up = FVector::ZeroVector, Ahead = FVector::ZeroVector, Origin = FVector::ZeroVector;
+	float Unit = 100.f, Mirror = 1.f;
+	TArray<FQuat> BindTurn;
+};

@@ -3,5 +3,9 @@
 	"EngineAssociation": "4.27",
 	"Category": "Games",
 	"Description": "Eidolon: a three-player dungeon crawl. Combat prototype.",
-	"Modules": [{ "Name": "Eidolon", "Type": "Runtime", "LoadingPhase": "Default" }]
+	"Modules": [{ "Name": "Eidolon", "Type": "Runtime", "LoadingPhase": "Default" }],
+	"Plugins": [
+		{ "Name": "PythonScriptPlugin", "Enabled": true },
+		{ "Name": "EditorScriptingUtilities", "Enabled": true }
+	]
 }

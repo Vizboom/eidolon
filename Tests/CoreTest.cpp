@@ -1,5 +1,6 @@
 // Checks the C++ port against motion recorded from the browser game, then plays whole fights.
 #include "../Source/Eidolon/Core/EidolonCore.h"
+#include "../Source/Eidolon/Core/EidolonRig.h"
 #include "../Source/Eidolon/Core/EidolonSound.h"
 
 #include <algorithm>
@@ -55,6 +56,37 @@ static void Swings()
 	Animator A; Motion M; A.WindUp("overhead", 2); for (int i = 0; i < 200; ++i) A.Step(0.01f, M); Expect(A.IsHolding() && A.IsSwinging(), "holds a wind-up"); A.Strike(); A.Step(0.03f, M); Expect(A.Phase() == 1, "releases straight into the strike");
 }
 
+/** The full body has to hold its weapon, keep its feet on the floor and never jump, whatever the animator does. */
+static void Body()
+{
+	const float Dt = 1.f / 120; float Slip = 0, Sunk = 0, Jump = 0, Inside = 0; std::string SlipAt, SunkAt, JumpAt, InsideAt;
+	for (const char* Name : {"", "slash", "backhand", "chop", "thrust", "rise", "cleave", "recleave", "overhead", "sweep", "kick", "whirl"})
+		for (float Speed : {0.f, 3.f, 7.f, -4.f})
+		{
+			Animator A; A.Style = EStyle::Two; Motion M; M.Guard = 1; M.Speed = std::fabs(Speed); M.Forward = Speed;
+			RigPose Prev, R; bool bFirst = true;
+			for (int i = 0; i < 360; ++i)
+			{
+				if (i == 60 && *Name) A.Strike(Name);
+				if (i == 200) A.Strike();
+				const BodyPose& P = A.Step(Dt, M);
+				const bool bBoth = !(A.IsSwinging() && A.LastMove() == "kick");
+				SolveRig(WarriorRig, P, bBoth, R);
+				const std::string At = std::string(Name) + " at " + std::to_string(i) + " speed " + std::to_string(static_cast<int>(Speed));
+				const auto Worst = [&At](float V, float& Most, std::string& Where) { if (!(V <= Most)) { Most = V; Where = At; } };
+				const Vec Haft = R.WeaponTurn * Vec(0, 0, 1), Left = R.At[BHandL] + R.Turn[BHandL] * WarriorRig.Grip[0] - R.WeaponAt;
+				if (bBoth) Worst(Length(Left - Haft * Dot(Left, Haft)), Slip, SlipAt);
+				Worst(std::max(-R.At[BToeL].Y, -R.At[BToeR].Y), Sunk, SunkAt);
+				for (int H : {BHandL, BHandR}) { const Vec L = R.Turn[BChest].Inverse() * (R.At[H] + R.Turn[H] * WarriorRig.Grip[H == BHandR] - R.At[BChest]); if (L.Y < 0.05f) Worst(1.f - std::sqrt(L.X * L.X / 0.0576f + L.Z * L.Z / 0.04f), Inside, InsideAt); }
+				const bool bLetGo = A.LastMove() == "kick" || A.LastMove() == "whirl";
+				if (!bFirst && !bLetGo) for (int B = 0; B < BoneCount; ++B) Worst(Length(R.At[B] - Prev.At[B]) - Length(R.WeaponAt - Prev.WeaponAt), Jump, JumpAt);
+				Prev = R; bFirst = false;
+			}
+		}
+	std::printf("body: hand slips %.1f cm (%s), feet sink %.1f cm (%s), fists inside body %.2f (%s), a limb outruns the weapon by %.1f cm (%s)\n", static_cast<double>(Slip * 100), SlipAt.c_str(), static_cast<double>(Sunk * 100), SunkAt.c_str(), static_cast<double>(Inside), InsideAt.c_str(), static_cast<double>(Jump * 100), JumpAt.c_str());
+	Expect(Slip < 0.03f, "both hands stay on the handle"); Expect(Sunk < 0.03f, "feet stay above the floor"); Expect(Jump < 0.09f, "no limb jumps"); Expect(Inside < 0.25f, "fists stay outside the body");
+}
+
 static void Abilities()
 {
 	for (int i = 0; i < static_cast<int>(EAbility::Count); ++i) // damage, sound and sparks come from the rules, the sword from the animator: they must agree
@@ -108,7 +140,7 @@ static bool Fight(unsigned Seed, bool bDodge, float& Seconds, float& HealthLeft)
 
 int main()
 {
-	Parity(); Swings(); Abilities(); Sounds();
+	Parity(); Swings(); Body(); Abilities(); Sounds();
 	{ // damage lands at contact, not when the arm starts moving
 		Battle B; B.Reset(0, 0, 0); B.AddWarden(2, 0, 3.14f); float Swing = -1, Hit = -1; B.OnEvent = [&](const Event& E) { if (E.Source == 0 && E.Type == EEvent::Swing && Swing < 0) Swing = B.Time; if (E.Source == 0 && E.Type == EEvent::Hit && Hit < 0) Hit = B.Time; };
 		B.Units[0].Target = 1; B.Units[0].bAuto = true; for (int i = 0; i < 200; ++i) B.Step(0.01f); Expect(Swing >= 0 && std::fabs(Hit - Swing - ContactTime(EStyle::Two)) < 0.02f, "damage lands on contact");

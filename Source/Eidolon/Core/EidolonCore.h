@@ -43,6 +43,8 @@ namespace Eidolon
 		PoseRow Row;
 		float RigY, RigZ, RigPitch, RigRoll, TorsoX, TorsoY, TorsoZ, TorsoDrop, HeadX, HeadY;
 		float LegRX, LegRZ, LegLX, LegLZ;
+		/** For bodies with knees and elbows: how far each foot is picked up, and how far the arms stretch into a blow, 0 to 1. Air is 1 off the ground. */
+		float LiftR, LiftL, Reach, Air;
 	};
 
 	/** Plays blows on a biped. Same clock and curves as src/motion.js. */

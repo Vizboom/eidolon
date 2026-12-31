@@ -104,6 +104,25 @@ function Update-Eidolon {
 		& $say 'THE BUILD FAILED. The errors have been copied: click in the chat with Claude and press Ctrl+V.' 'Red'
 		return
 	}
+	# Bring in the models if they are new. Unreal does this without opening a window.
+	$art = Get-ChildItem "$folder\Art\*\*" -File | Where-Object { $_.Extension -ne '.py' } | Sort-Object FullName | Get-FileHash -Algorithm MD5 | ForEach-Object { $_.Hash.Substring(0, 6) }
+	$env:EIDOLON_ART = ($art -join '') + (Get-FileHash "$folder\Content\Python\eidolon_import.py" -Algorithm MD5).Hash.Substring(0, 6)
+	$result = "$folder\Saved\EidolonImport.txt"
+	$have = if (Test-Path $result) { (Get-Content $result -Raw) } else { '' }
+	if (($have -ne "ok $env:EIDOLON_ART") -or -not (Test-Path "$folder\Content\Eidolon\Warrior\Warrior.uasset")) {
+		& $say 'Bringing in the new models. The first time can take several minutes.' 'Cyan'
+		if (Test-Path $result) { Remove-Item $result }
+		$editor = $build -replace 'Build\\BatchFiles\\Build\.bat$', 'Binaries\Win64\UE4Editor-Cmd.exe'
+		$importLog = "$HOME\Documents\eidolon-import-log.txt"
+		& $editor $project "-run=pythonscript" "-script=eidolon_import.py" -unattended -nosplash -nopause *> $importLog
+		$have = if (Test-Path $result) { (Get-Content $result -Raw) } else { 'Unreal wrote no result.' }
+		if ($have -ne "ok $env:EIDOLON_ART") {
+			(@($have) + @(Select-String -Path $importLog -Pattern 'error' | Select-Object -First 30 | ForEach-Object { $_.Line }) + @(Get-Content $importLog -Tail 8)) | Set-Clipboard
+			& $say 'The game was updated, but THE MODELS DID NOT COME IN, so you will see plain shapes. The reason has been copied: click in the chat with Claude and press Ctrl+V.' 'Red'
+			Invoke-Item $project
+			return
+		}
+	}
 	& $say 'UPDATED. Opening Eidolon now; press Play when it is ready.' 'Green'
 	Invoke-Item $project
 }

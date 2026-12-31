@@ -2,7 +2,7 @@
 
 A fantasy dungeon crawler for a party of three, being rebuilt in Unreal 4.27. The complete two-dungeon version that plays in a web browser is in [`browser/`](browser/README.md).
 
-A first slice of the move to Unreal: one warrior, one Undercroft warden and one hall. Bodies and room are plain stand-in shapes, there is no music yet, and the party of three is still to come.
+A first slice of the move to Unreal: one warrior, one Undercroft warden and one hall. The warden and room are plain stand-in shapes, there is no music yet, and the party of three is still to come.
 
 **Status:** builds and opens in Unreal 4.27 on Windows. The combat rules and swing motion have automated tests; the Unreal layer is checked by playing it.
 
@@ -27,12 +27,18 @@ irm https://raw.githubusercontent.com/Vizboom/eidolon/main/update.ps1 | iex
 
 It finds the copy of the project you played last in your Documents folder, fetches the newest code, builds it and opens it. Your `Content` folder is left alone, but changes made in Project Settings or to the source files are replaced. If the project is inside an extra folder such as `Eidolon\unreal`, it is moved up to the `Eidolon` folder, and anything that was in the way goes into `Before tidy-up` there.
 
-## Detailed characters
+## Eidolon's own characters
 
-The fighters wear Epic's free character packs when those are in the project, and plain shapes when they are not. The packs may be used in an Unreal game but not handed out as files, so this repository does not include them.
+The warrior is Eidolon's own model, in `Art/Warrior`. The updater brings it into Unreal as `Content/Eidolon/Warrior` the first time, and again whenever the files change. If that fails, the game still runs with plain shapes, and the reason is in `Saved/EidolonImport.txt` and `Documents\eidolon-import-log.txt`.
 
-1. Get **Paragon: Greystone** (the warrior) and **Paragon: Rampage** (the warden) from Fab with your Epic account. Both are free.
-2. Add them to the Eidolon project, so that `Content/ParagonGreystone` and `Content/ParagonRampage` exist.
+It needs no animation clips. `EidolonRig` bends the knees and elbows and keeps both hands on the sword, following the same combat animator as everything else. `Art/Tools/warrior.py` made the files from the original model: it closes the hands into fists, forges the sword and writes `Core/Warrior.inl`.
+
+## Character packs
+
+The other fighters wear Epic's free character packs when those are in the project, and plain shapes when they are not. The packs may be used in an Unreal game but not handed out as files, so this repository does not include them.
+
+1. Get **Paragon: Rampage** (the warden) from Fab with your Epic account. It is free.
+2. Add it to the Eidolon project, so that `Content/ParagonRampage` exists.
 3. Press Play. The first time is slow while Unreal prepares the materials.
 
 Clips are picked by name. What was found and chosen is written to `Saved/EidolonArt-Warrior.txt` and `Saved/EidolonArt-Warden.txt`. To use other packs, or to change how far through an attack clip the blow connects, edit `[Eidolon.Art]` in `Config/DefaultGame.ini`. Epic does not allow the Paragon name in a game's title or advertising.
@@ -59,6 +65,9 @@ Damage lands when the weapon does. A key pressed up to 0.4 s early is remembered
 | `Source/Eidolon/Core` | Combat rules and swing motion in plain C++, with no Unreal types |
 | `Source/Eidolon/Core/Generated.inl` | Moves, timings and stats copied from the browser game |
 | `Source/Eidolon/EidolonFighter.*` | The jointed body, and the warden |
+| `Source/Eidolon/Core/EidolonRig.*` | Turns the animator's pose into a full body with knees, elbows and gripping hands |
+| `Source/Eidolon/EidolonModel.*` | Wears one of Eidolon's own models |
+| `Art`, `Content/Python` | Model files, and the script that brings them into Unreal |
 | `Source/Eidolon/EidolonArt.*` | Plays a character pack's clips on Eidolon's combat timing |
 | `Source/Eidolon/EidolonHero.*` | The player's hero, camera and controls |
 | `Source/Eidolon/EidolonGameMode.*` | Runs the battle and turns its events into swings, flinches and numbers |

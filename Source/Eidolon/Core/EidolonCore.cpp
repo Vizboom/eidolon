@@ -190,6 +190,10 @@ namespace Eidolon
 		const float R = V[12] != 0.f ? V[12] : W * CH + Split - Mv.Air * 0.6f, L = -W * CH - Split * 0.9f + Mv.Air * 0.4f;
 		const float Hip = bBrute ? 0.84f : 0.94f, Least = std::min(std::fabs(R), std::fabs(L)), Bend = Least != 0.f ? Least : Split * 0.8f, Sink = V[12] != 0.f ? 0.f : Hip * (1.f - std::cos(Bend));
 		Out.Row = Row;
+		const float Step = std::cos(Walk) * A * (0.35f + 0.65f * Run) * (bBrute ? 0.6f : 1.f) * (Mv.Forward < -0.3f ? -1.f : 1.f);
+		Out.LiftR = std::max(0.f, -Step); Out.LiftL = std::max(0.f, Step);
+		Out.Air = Lerp(Out.Air, Mv.Air, std::min(1.f, Dt * 14.f));
+		Out.Reach = Lerp(Out.Reach, Move && CurPhase > 0 ? 1.f : 0.f, std::min(1.f, Dt * (CurPhase == 1 ? 26.f : 7.f)));
 		Out.LegRX = R; Out.LegRZ = -W * SH - Low; Out.LegLX = L; Out.LegLZ = W * SH + Low;
 		Out.RigY = std::fabs(std::cos(Walk)) * (bBrute ? 0.1f : 0.03f + 0.06f * Run) * A - Sink * (1.f - Mv.Air) - std::max(-0.04f, V[11]) * 0.6f;
 		Out.RigZ = V[10] * Still;

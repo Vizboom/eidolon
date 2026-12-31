@@ -1,5 +1,6 @@
 #include "EidolonFighter.h"
 #include "EidolonArt.h"
+#include "EidolonModel.h"
 
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -103,8 +104,9 @@ void AEidolonFighter::BeginPlay()
 		if (UMaterialInstanceDynamic* Skin = Shapes[i]->CreateDynamicMaterialInstance(0, Paint)) Skin->SetVectorParameterValue(TEXT("Color"), Colours[i]);
 	}
 	WantYaw = GetActorRotation().Yaw;
-	Art = UEidolonArt::Dress(this, ArtKey, ArtHeight);
-	if (Art) Body->SetVisibility(false, true);
+	Model = UEidolonModel::Dress(this, Body, Hand, ModelName, WeaponName);
+	if (!Model) Art = UEidolonArt::Dress(this, ArtKey, ArtHeight);
+	if (Model || Art) for (UStaticMeshComponent* C : Shapes) if (C) C->SetVisibility(false);
 }
 
 void AEidolonFighter::DashTo(const FVector& Where)
@@ -174,7 +176,8 @@ void AEidolonFighter::Tick(float DeltaSeconds)
 	Move.LeanZ = FMath::Clamp(FMath::DegreesToRadians(YawSpeed) * Move.Speed * 0.009f, -0.22f, 0.22f);
 	Move.bAlive = !bFallen;
 	const Eidolon::BodyPose& Pose = Anim.Step(Dt, Move);
-	ApplyPose(Pose);
+	if (Model) Model->Pose(Pose, HoldsWithBothHands());
+	else ApplyPose(Pose);
 
 	Fall = FMath::FInterpConstantTo(Fall, bFallen ? 1.f : 0.f, Dt, 1.6f);
 	Body->SetRelativeRotation(TurnX(-1.5f * Fall * Fall));
@@ -186,6 +189,8 @@ void AEidolonFighter::Tick(float DeltaSeconds)
 		GetMesh()->SetRelativeRotation(EulerXYZ(Pose.RigPitch + Topple, 0.f, Pose.RigRoll) * FQuat(FVector(0.f, 0.f, 1.f), -HALF_PI));
 	}
 }
+
+bool AEidolonFighter::HoldsWithBothHands() const { return Anim.Style == Eidolon::EStyle::Two && !(Anim.IsSwinging() && Anim.LastMove() == "kick"); }
 
 void AEidolonFighter::ApplyPose(const Eidolon::BodyPose& P)
 {
@@ -200,7 +205,7 @@ void AEidolonFighter::ApplyPose(const Eidolon::BodyPose& P)
 	Hand->SetRelativeRotation(Wrist);
 
 	FQuat Left = EulerYXZ(V[7], V[8], V[9]);
-	if (Anim.Style == Eidolon::EStyle::Two && !(Anim.IsSwinging() && Anim.LastMove() == "kick")) // keep the left hand on the haft
+	if (HoldsWithBothHands()) // keep the left hand on the haft
 	{
 		const FVector Haft = ArmR->GetRelativeLocation() + Right.RotateVector(Hand->GetRelativeLocation() + Wrist.RotateVector(FVector(-24.f, 0.f, 0.f)));
 		Left = FQuat::FindBetweenNormals(FVector(0.f, 0.f, -1.f), (Haft - ArmL->GetRelativeLocation()).GetSafeNormal());
