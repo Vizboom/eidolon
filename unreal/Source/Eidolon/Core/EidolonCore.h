@@ -72,6 +72,10 @@ namespace Eidolon
 		/** 0 none, 1 striking, 2 following through. */
 		int Phase() const { return Move ? CurPhase : 0; }
 		const std::string& LastMove() const { return Last; }
+		/** Goes up by one with every blow started. */
+		int SwingCount() const { return Swings; }
+		/** Where a recorded clip should be, 0 to 1, if its blow connects at ContactAt. Follows wind-ups, holds and hit-stop. */
+		float ClipPosition(float ContactAt) const;
 		/** True once for each swing (when the weapon starts to travel) and each footfall. */
 		bool TakeWhoosh() { const bool b = bWhoosh; bWhoosh = false; return b; }
 		bool TakeFootfall() { const bool b = bFoot; bFoot = false; return b; }
@@ -84,7 +88,7 @@ namespace Eidolon
 		float ActT = 0, Dur[4] = {0, 0, 0, 0}, Stop = 0, FreezeT = 0;
 		PoseRow From{}, Cur{};
 		bool bHold = false, bWent = false, bContact = false, bWhoosh = false, bFoot = false, bHasCur = false;
-		int CurPhase = 0;
+		int CurPhase = 0, Swings = 0;
 		float T = 0, Walk = 0, Amt = 0, Run = 0, GuardK = 0, Head = 0, SwayX = 0, SwayZ = 0, SwayVX = 0, SwayVZ = 0;
 		BodyPose Out{};
 	};

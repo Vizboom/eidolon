@@ -6,3 +6,6 @@ Saved/
 .vs/
 *.sln
 *.VC.db
+# Free packs from Epic may be used in the game but not handed out as files, so they stay out of this public repository.
+Content/Paragon*/
+Content/InfinityBlade*/

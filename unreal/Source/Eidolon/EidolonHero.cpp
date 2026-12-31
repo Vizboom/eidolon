@@ -11,6 +11,7 @@
 AEidolonHero::AEidolonHero(const FObjectInitializer& ObjectInitializer) : Super(ObjectInitializer)
 {
 	Anim.Style = Eidolon::EStyle::Two;
+	ArtKey = TEXT("Warrior");
 	GetCharacterMovement()->MaxWalkSpeed = Eidolon::WarlordStats.Speed * 100.f;
 	Skeleton(0.94f, 0.15f, FVector(0.37f, 1.48f, 0.f), FVector(0.f, 1.56f, 0.f), FVector(0.f, -0.64f, 0.05f), 1.f);
 

@@ -1,4 +1,5 @@
 #include "EidolonFighter.h"
+#include "EidolonArt.h"
 
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -101,6 +102,8 @@ void AEidolonFighter::BeginPlay()
 		if (UMaterialInstanceDynamic* Skin = Shapes[i]->CreateDynamicMaterialInstance(0, Paint)) Skin->SetVectorParameterValue(TEXT("Color"), Colours[i]);
 	}
 	WantYaw = GetActorRotation().Yaw;
+	Art = UEidolonArt::Dress(this, ArtKey, ArtHeight);
+	if (Art) Body->SetVisibility(false, true);
 }
 
 void AEidolonFighter::DashTo(const FVector& Where)
@@ -158,10 +161,18 @@ void AEidolonFighter::Tick(float DeltaSeconds)
 	Move.LeanX = FMath::Clamp(FVector::DotProduct(Lean, Ahead) * 0.00008f, -0.2f, 0.2f);
 	Move.LeanZ = FMath::Clamp(FMath::DegreesToRadians(YawSpeed) * Move.Speed * 0.009f, -0.22f, 0.22f);
 	Move.bAlive = !bFallen;
-	ApplyPose(Anim.Step(Dt, Move));
+	const Eidolon::BodyPose& Pose = Anim.Step(Dt, Move);
+	ApplyPose(Pose);
 
 	Fall = FMath::FInterpConstantTo(Fall, bFallen ? 1.f : 0.f, Dt, 1.6f);
 	Body->SetRelativeRotation(TurnX(-1.5f * Fall * Fall));
+	if (Art)
+	{
+		Art->Drive(Dt, Anim, Move);
+		// Leaning and being hit still rock the whole model. Character packs face sideways, hence the quarter turn.
+		const float Topple = Art->HasDeath() ? 0.f : -1.5f * Fall * Fall;
+		GetMesh()->SetRelativeRotation(EulerXYZ(Pose.RigPitch + Topple, 0.f, Pose.RigRoll) * FQuat(FVector(0.f, 0.f, 1.f), -HALF_PI));
+	}
 }
 
 void AEidolonFighter::ApplyPose(const Eidolon::BodyPose& P)
@@ -191,6 +202,8 @@ AEidolonWarden::AEidolonWarden(const FObjectInitializer& ObjectInitializer) : Su
 	GetCharacterMovement()->MaxWalkSpeed = Eidolon::WardenStats.Speed * 100.f;
 	GetCharacterMovement()->MaxAcceleration = 1500.f;
 	Anim.Style = Eidolon::EStyle::Brute;
+	ArtKey = TEXT("Warden");
+	ArtHeight = 290.f;
 	const FVector Wrist(-0.05f, -1.2f, 0.08f);
 	Skeleton(0.84f, 0.34f, FVector(0.78f, 1.88f, 0.05f), FVector(0.08f, 2.02f, 0.42f), Wrist, 1.25f);
 

@@ -44,6 +44,11 @@ static void Swings()
 		for (int i = 0; i < 60; ++i) { A.Strike(); Seen.insert(A.LastMove()); if (A.LastMove() == Prev) ++Repeats; Prev = A.LastMove(); for (int k = 0; k < 120; ++k) A.Step(1.f / 60, M); }
 		Expect(Seen.size() >= 3, "varied swings"); Expect(Repeats == 0, "no swing repeats back to back");
 	}
+	{ // a recorded clip is stretched so that its blow connects when ours does, and never runs backwards
+		Animator A; Motion M; float Prev = 0, AtContact = -1; const int Before = A.SwingCount(); A.WindUp("overhead", 2); bool bOk = A.SwingCount() == Before + 1;
+		for (int i = 0; i < 300; ++i) { if (i == 150) A.Strike(); A.Step(0.005f, M); if (!A.IsSwinging()) break; const float P = A.ClipPosition(0.4f); if (P < Prev - 1e-5f) bOk = false; if (A.Phase() == 2 && AtContact < 0) AtContact = P; Prev = P; }
+		Expect(bOk, "clips only play forwards"); Expect(std::fabs(AtContact - 0.4f) < 0.02f, "clips connect on contact"); Expect(Prev > 0.95f, "clips play to the end");
+	}
 	Animator A; Motion M; A.WindUp("overhead", 2); for (int i = 0; i < 200; ++i) A.Step(0.01f, M); Expect(A.IsHolding() && A.IsSwinging(), "holds a wind-up"); A.Strike(); A.Step(0.03f, M); Expect(A.Phase() == 1, "releases straight into the strike");
 }
 

@@ -75,6 +75,12 @@ namespace Eidolon
 		if (Last == "whirl") Dur[1] = Dur[2] = 0.2f;
 		ActT = 0; Stop = 0; bHold = bWent = bContact = false; CurPhase = 0;
 		From = Cur;
+		++Swings;
+	}
+	float Animator::ClipPosition(float ContactAt) const
+	{
+		const float Land = std::max(0.01f, Dur[0] + Dur[1]), Rest = std::max(0.01f, Dur[2] + Dur[3]);
+		return ActT < Land ? ContactAt * ActT / Land : std::min(1.f, ContactAt + (1.f - ContactAt) * (ActT - Land) / Rest);
 	}
 	void Animator::StrikeAbility(const std::string& Ability)
 	{

@@ -15,6 +15,16 @@ If the build fails, right-click `Eidolon.uproject`, choose *Generate Visual Stud
 
 The map looks empty in the editor: the hall, hero and warden are made when you press Play.
 
+## Detailed characters
+
+The fighters wear Epic's free character packs when those are in the project, and plain shapes when they are not. The packs may be used in an Unreal game but not handed out as files, so this repository does not include them.
+
+1. Get **Paragon: Greystone** (the warrior) and **Paragon: Rampage** (the warden) from Fab with your Epic account. Both are free.
+2. Add them to the Eidolon project, so that `Content/ParagonGreystone` and `Content/ParagonRampage` exist.
+3. Press Play. The first time is slow while Unreal prepares the materials.
+
+Clips are picked by name. What was found and chosen is written to `Saved/EidolonArt-Warrior.txt` and `Saved/EidolonArt-Warden.txt`. To use other packs, or to change how far through an attack clip the blow connects, edit `[Eidolon.Art]` in `Config/DefaultGame.ini`. Epic does not allow the Paragon name in a game's title or advertising.
+
 ## Controls
 
 WASD move, mouse look, wheel zoom, Space jump, R restart.
@@ -37,6 +47,7 @@ Step out of the red cone before Wide Chop lands.
 | `Source/Eidolon/Core` | Combat rules and swing motion in plain C++, with no Unreal types |
 | `Source/Eidolon/Core/Generated.inl` | Moves, timings and stats copied from the browser game |
 | `Source/Eidolon/EidolonFighter.*` | The jointed body, and the warden |
+| `Source/Eidolon/EidolonArt.*` | Plays a character pack's clips on Eidolon's combat timing |
 | `Source/Eidolon/EidolonHero.*` | The player's hero, camera and controls |
 | `Source/Eidolon/EidolonGameMode.*` | Runs the battle and turns its events into swings, flinches and numbers |
 | `Source/Eidolon/EidolonHall.*`, `EidolonHUD.*` | The room and the on-screen bars |

@@ -5,6 +5,7 @@
 #include "Core/EidolonCore.h"
 #include "EidolonFighter.generated.h"
 
+class UEidolonArt;
 class UStaticMesh;
 class UStaticMeshComponent;
 class UMaterialInterface;
@@ -38,6 +39,12 @@ protected:
 	/** Add a shape. Centre, Size and Turn use the browser game's axes: x to the left, y up, z forward, in metres and radians. */
 	void Shape(USceneComponent* Joint, UStaticMesh* Kind, const FVector& Centre, const FVector& Size, uint32 Colour, const FVector& Turn = FVector::ZeroVector);
 
+	/** Which free character pack to wear if it is in the project: a key in the [Eidolon.Art] section of DefaultGame.ini. */
+	FString ArtKey;
+	/** Height to fit the pack's model to, in centimetres. */
+	float ArtHeight = 200.f;
+
+	UPROPERTY() UEidolonArt* Art;
 	UPROPERTY() USceneComponent* Body;
 	UPROPERTY() USceneComponent* Rig;
 	UPROPERTY() USceneComponent* Torso;
