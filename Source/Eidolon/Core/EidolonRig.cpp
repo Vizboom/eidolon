@@ -286,7 +286,10 @@ namespace Eidolon
 					if (Hold < 1.f) Turn = Align(Bind.Along[i], Bind.Haft[i], Fly, P.One > 0.f ? Chest * Vec(0, 1, 0) : Chest * Vec(-Side * 0.25f * P.Carry, 0.3f + 0.6f * P.Carry, 1));
 					if (Hold > 0.f)
 					{
-						Quat Grasp = Align(Bind.Haft[i], Bind.Along[i], Haft, Fly - Haft * Dot(Fly, Haft) + Palm * (0.15f * (1.f - P.Carry)));
+						const Vec Across = Fly - Haft * Dot(Fly, Haft);
+						// With the handle in line with the forearm the hand could lie any way round it, so the pull of the palm fades out rather than fight the arm over it.
+						const float Lined = i ? 0.f : Bound(1.f - Length(Across) / 0.3f, 0.f, 1.f);
+						Quat Grasp = Align(Bind.Haft[i], Bind.Along[i], Haft, Across + Palm * (0.15f * (1.f - Lined) * (1.f - P.Carry)));
 						// The handle lies slantwise across the palm, which keeps the wrist nearly straight.
 						const Vec Points = Grasp * Bind.Along[i];
 						const float Off = std::acos(Bound(Dot(Points, Fly), -1.f, 1.f));
