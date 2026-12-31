@@ -576,9 +576,12 @@ static bool Fight(unsigned Seed, bool bDodge, float& Seconds, float& HealthLeft)
 
 /** The same player with the paladin along. Pillar puts something solid in the way. */
 struct PartyResult { bool bWon; float Seconds, Hero, Paladin, Held, Aside, TankCones, HeroCones, Taunts, Bashes; };
-static PartyResult Party(unsigned Seed, bool bDodge, bool bWarrior, int Wardens = 1, int Guards = 0, int BossAt = -1)
+static PartyResult Party(unsigned Seed, bool bDodge, bool bWarrior, int Wardens = 1, int Guards = 0, int BossAt = -1, int Pack = 0)
 {
 	Battle B; B.Random.State = Seed; B.Reset(0, 0, 0); if (Wardens > 0) B.AddWarden(Guards ? 26.5f : 15, 0, 3.14f); for (int i = 0; i < Guards; ++i) B.AddGuard(13.5f, i % 2 ? -1.8f : 1.8f, 3.14f, 1); if (Wardens > 1) B.AddWarden(17, 3, 3.14f); if (BossAt >= 0) B.AddBoss(BossAt, 15, 0, 3.14f);
+	float MidX = 0, MidY = 0; int Stood = 0;
+	for (int i = 0; i < SpotCount(); ++i) if (Spot(i).Pack == Pack) { MidX += Spot(i).X; MidY += Spot(i).Y; ++Stood; }
+	for (int i = 0; i < SpotCount(); ++i) if (Spot(i).Pack == Pack) B.AddMob(FindMob(Spot(i).Mob), 15 + Spot(i).X - MidX / static_cast<float>(Stood), Spot(i).Y - MidY / static_cast<float>(Stood), 3.14f, Pack);
 	const size_t Pal = static_cast<size_t>(B.AddPaladin(-1, 2.7f, 0)); PartyResult R{}; float Fighting = 0, Apart = 0, DashX = 0, DashY = 0; bool bDash = false;
 	B.OnEvent = [&](const Event& E)
 	{
@@ -586,7 +589,7 @@ static PartyResult Party(unsigned Seed, bool bDodge, bool bWarrior, int Wardens 
 		if (E.Type == EEvent::Hit && E.Cast && E.Cast->bCone) (E.Target == 0 ? R.HeroCones : R.TankCones) += 1;
 		if (E.Type == EEvent::Ability && E.Ability == EAbility::Reckoning) R.Taunts += 1;
 		if (E.Type == EEvent::Ability && E.Ability == EAbility::Dawn) R.Bashes += 1;
-		if (E.Type == EEvent::Hit) Expect(B.Units[static_cast<size_t>(E.Source)].bAlly != B.Units[static_cast<size_t>(E.Target)].bAlly, "nobody hits his own side");
+		if (E.Type == EEvent::Hit && !(E.Cast && E.Cast->Kind() == EShape::Mend)) Expect(B.Units[static_cast<size_t>(E.Source)].bAlly != B.Units[static_cast<size_t>(E.Target)].bAlly, "nobody hits his own side"); // a mending is a hit for less than nothing
 	};
 	const float Dt = 1.f / 60;
 	while (B.Time < 240 && (B.Units[0].bAlive || B.Units[Pal].bAlive))
@@ -625,6 +628,60 @@ static void Bosses()
 		const BossDef& B = Boss(Which);
 		std::printf("boss %s: careful %d of %d, %.0f s, hero %.0f%% paladin %.0f%% left; standing in everything %d of %d\n", B.Title, Wins, N, Seconds / N, Hero / N * 100, Pal / N * 100, Careless, N);
 		Expect(Wins > N * 9 / 10, "a careful party beats every boss");
+	}
+}
+static void Mobs()
+{
+	std::map<std::string, std::pair<int, float>> Worst; // by what the pack is made of: how many fights were won, and the longest
+	int Packs = 0;
+	for (int i = 0; i < SpotCount(); ++i) { Expect(FindMob(Spot(i).Mob) >= 0, "every enemy on the map is known"); Packs = std::max(Packs, Spot(i).Pack); }
+	for (int i = 0; i < MobCount(); ++i) Expect(std::string(Mob(i).Model) == "Curdle" || RigNamed(Mob(i).Model), "every enemy has a body to wear");
+	for (int i = 0; i < MobCount(); ++i) if (Mob(i).Split) Expect(FindMob(Mob(i).Split) >= 0, "what it breaks into is known");
+	float Longest = 0, Shortest = 1000, Lowest = 1; int Lost = 0, Fights = 0;
+	for (int Pack = 1; Pack <= Packs; ++Pack)
+	{
+		int Wins = 0; float Seconds = 0, Pal = 0; std::string Made;
+		for (int i = 0; i < SpotCount(); ++i) if (Spot(i).Pack == Pack) Made += std::string(Spot(i).Mob) + " ";
+		const int N = 10;
+		for (int i = 0; i < N; ++i)
+		{
+			const PartyResult R = Party(static_cast<unsigned>(i) * 7919u + 1u, true, true, 0, 0, -1, Pack);
+			Wins += R.bWon; Seconds += R.Seconds / N; Pal += R.Paladin / N;
+		}
+		if (Wins < N) std::printf("pack %d (%s): won %d of %d, %.0f s\n", Pack, Made.c_str(), Wins, N, static_cast<double>(Seconds));
+		Longest = std::max(Longest, Seconds); Shortest = std::min(Shortest, Seconds); Lowest = std::min(Lowest, Pal); Lost += N - Wins; Fights += N;
+	}
+	std::printf("packs: %d of them, %d of %d fights won, %.0f to %.0f s, the paladin's worst average %.0f%%\n", Packs, Fights - Lost, Fights, static_cast<double>(Shortest), static_cast<double>(Longest), static_cast<double>(Lowest * 100));
+	Expect(Lost <= Fights / 20, "a careful party beats the packs");
+
+	{ // a slime breaks into its pieces, and they fight on
+		Battle B; B.Reset(0, 0, 0); B.AddMob(FindMob("greatsludge"), 2, 0, 3.14f, 1);
+		Expect(B.Units.size() == 1u + 1u + 2u + 6u, "a great sludge holds two sludges of three sludgelings each");
+		int Alive = 0; for (const Fighter& F : B.Units) Alive += !F.bAlly && F.bAlive;
+		Expect(Alive == 1, "the pieces are not out yet");
+		int Spawned = 0; B.OnEvent = [&](const Event& E) { Spawned += E.Type == EEvent::Spawn; };
+		B.FoeDamageScale = 0; B.Select(1);
+		for (int i = 0; i < 60 * 120 && (B.Units[1].bAlive || B.InCombat()); ++i)
+		{
+			for (int Foe = 1; Foe < static_cast<int>(B.Units.size()); ++Foe) if (B.Units[static_cast<size_t>(Foe)].bAlive && !B.Units[static_cast<size_t>(B.Units[0].Target < 0 ? 0 : B.Units[0].Target)].bAlive) B.Select(Foe);
+			for (int A = 0; A < static_cast<int>(EAbility::BarCount); ++A) B.Use(static_cast<EAbility>(A));
+			for (Fighter& F : B.Units) if (!F.bPlayer && F.bAlive) { F.X = B.Units[0].X + 2; F.Y = B.Units[0].Y; }
+			B.Units[0].Dir = 0; B.Step(1.f / 60);
+		}
+		Alive = 0; for (const Fighter& F : B.Units) Alive += !F.bAlly && F.bAlive;
+		Expect(Spawned == 8 && Alive == 0, "eight pieces come out, and every one can be killed");
+	}
+	{ // a chaplain mends whoever is worst hurt, and can be stopped
+		Battle B; B.Reset(100, 0, 0); B.AddMob(FindMob("chaplain"), 0, 0, 0, 1); B.AddMob(FindMob("footman"), 1, 0, 0, 1);
+		B.Units[0].X = 8; B.FoeDamageScale = 0; B.Units[2].Health = B.Units[2].Stats.Health * 0.3f; B.Units[2].Stats.Speed = 0;
+		bool bCast = false, bMended = false;
+		B.OnEvent = [&](const Event& E)
+		{
+			if (E.Type == EEvent::CastStart && E.Cast && E.Cast->Kind() == EShape::Mend) bCast = E.Target == 2;
+			if (E.Type == EEvent::Hit && E.Cast && E.Cast->Kind() == EShape::Mend) bMended = E.Target == 2 && E.Amount < 0;
+		};
+		for (int i = 0; i < 60 * 12; ++i) B.Step(1.f / 60);
+		Expect(bCast && bMended && B.Units[2].Health > B.Units[2].Stats.Health * 0.5f, "the hurt footman is healed");
 	}
 }
 static void Tank()
@@ -688,7 +745,7 @@ static void Tank()
 
 int main()
 {
-	Parity(); Swings(); Body(); Edges(); Wrists(); Footing(); Gait(); Archery(); Brutes(); Swordsman(); Jumping(); Bearing(); LeftArm(); Abilities(); Sounds(); Tank(); Bosses();
+	Parity(); Swings(); Body(); Edges(); Wrists(); Footing(); Gait(); Archery(); Brutes(); Swordsman(); Jumping(); Bearing(); LeftArm(); Abilities(); Sounds(); Tank(); Bosses(); Mobs();
 	{ // damage lands at contact, not when the arm starts moving
 		Battle B; B.Reset(0, 0, 0); B.AddWarden(2, 0, 3.14f); float Swing = -1, Hit = -1; B.OnEvent = [&](const Event& E) { if (E.Source == 0 && E.Type == EEvent::Swing && Swing < 0) Swing = B.Time; if (E.Source == 0 && E.Type == EEvent::Hit && Hit < 0) Hit = B.Time; };
 		B.Units[0].Target = 1; B.Units[0].bAuto = true; for (int i = 0; i < 200; ++i) B.Step(0.01f); Expect(Swing >= 0 && std::fabs(Hit - Swing - ContactTime(EStyle::Two)) < 0.02f, "damage lands on contact");

@@ -2,12 +2,15 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <map>
 
 namespace Eidolon
 {
 #include "Generated.inl"
 #include "Bosses.inl"
+#include "Mobs.inl"
+#include "Packs.inl"
 
 	namespace
 	{
@@ -556,6 +559,33 @@ namespace Eidolon
 		F.EnrageAt = B.EnrageAt;
 		return Id;
 	}
+	int MobCount() { return static_cast<int>(sizeof(GMobs) / sizeof(GMobs[0])); }
+	const MobDef& Mob(int Index) { return GMobs[Index]; }
+	int FindMob(const char* Id)
+	{
+		for (int i = 0; i < MobCount(); ++i) if (!std::strcmp(GMobs[i].Id, Id)) return i;
+		return -1;
+	}
+	int SpotCount() { return static_cast<int>(sizeof(GSpots) / sizeof(GSpots[0])); }
+	const MobSpot& Spot(int Index) { return GSpots[Index]; }
+	int Battle::AddMob(int Which, float X, float Y, float Dir, int Pack)
+	{
+		const MobDef& M = Mob(Which);
+		const int Id = AddFoe(M.Stats, M.Style, X, Y, Dir, M.Kit[0], M.Kit[1]);
+		{
+			Fighter& F = Units[static_cast<size_t>(Id)];
+			F.Mob = Which; F.Pack = Pack; F.Reach = M.Reach;
+			for (float& Left : F.AbilityT) Left *= 0.6f + Random.Next() * 0.8f; // two of a kind should not strike as one
+		}
+		const int Piece = M.Split ? FindMob(M.Split) : -1;
+		for (int i = 0; Piece >= 0 && i < M.Pieces; ++i)
+		{
+			const int Child = AddMob(Piece, X, Y, Dir, Pack);
+			Fighter& C = Units[static_cast<size_t>(Child)];
+			C.bAlive = false; C.bDormant = true; C.Parent = Id;
+		}
+		return Id;
+	}
 	bool Battle::InDanger(const Fighter& Caster, float X, float Y)
 	{
 		if (!Caster.Cast) return false;
@@ -576,6 +606,17 @@ namespace Eidolon
 		const EShape Kind = Done->Kind();
 		const float D = Dist(E, Units[static_cast<size_t>(Prey)]);
 		Emit(EEvent::CastDone, Index, Prey, 0, false, EAbility::Count, Done);
+		if (Kind == EShape::Mend)
+		{
+			const int Patient = Hurt(Index);
+			E.Cast = nullptr;
+			if (Patient < 0) return;
+			Fighter& P = Units[static_cast<size_t>(Patient)];
+			const float V = std::min(P.Stats.Health - P.Health, std::round(Done->Coef * E.Stats.Power));
+			P.Health += V;
+			Emit(EEvent::Hit, Index, Patient, -V, false, EAbility::Count, Done);
+			return;
+		}
 		if (Kind == EShape::Blow || Kind == EShape::Bolt)
 		{
 			E.Cast = nullptr;
@@ -678,7 +719,34 @@ namespace Eidolon
 		if (D.bPlayer) D.Rage = std::min(100.f, D.Rage + std::min(12.f, 2.f + V / D.Stats.Health * 60.f));
 		if (!D.bAlly && S.bAlly) { Engage(Target, Source); D.Threat.resize(Units.size(), 0.f); D.Threat[static_cast<size_t>(Source)] += V * (S.bPlayer ? 1.f : TankThreat); }
 		Emit(EEvent::Hit, Source, Target, V, bCrit, Ability, Cast, 0, 0, bBleed);
-		if (D.Health <= 0) { D.bAlive = false; StopCast(Target); D.BlowT = -1; D.Pending = D.Queued = EAbility::Count; D.WantX = D.WantY = 0; Emit(EEvent::Death, Source, Target, V, bCrit, Ability); }
+		if (D.Health <= 0) { D.bAlive = false; StopCast(Target); D.BlowT = -1; D.Pending = D.Queued = EAbility::Count; D.WantX = D.WantY = 0; Emit(EEvent::Death, Source, Target, V, bCrit, Ability); Break(Target, S.bAlly ? Source : 0); }
+	}
+	/** Let out whatever the one just killed breaks into. */
+	void Battle::Break(int Dead, int Killer)
+	{
+		const Fighter& D = Units[static_cast<size_t>(Dead)];
+		int Pieces = 0, Out = 0;
+		for (const Fighter& U : Units) if (U.bDormant && U.Parent == Dead) ++Pieces;
+		for (size_t i = 0; Pieces > 0 && i < Units.size(); ++i)
+		{
+			Fighter& C = Units[i];
+			if (!C.bDormant || C.Parent != Dead) continue;
+			const float A = D.Dir + 6.2831853f * (static_cast<float>(Out++) + 0.5f) / static_cast<float>(Pieces), R = D.Stats.Radius + C.Stats.Radius;
+			C.bDormant = false; C.bAlive = true; C.Health = C.Stats.Health; C.Z = D.Z;
+			C.X = D.X + std::cos(A) * R; C.Y = D.Y + std::sin(A) * R; C.HomeX = D.HomeX; C.HomeY = D.HomeY;
+			Emit(EEvent::Spawn, Dead, C.Id, 0, false, EAbility::Count, nullptr, C.X, C.Y);
+			Engage(C.Id, Killer);
+			C.SwingT = 1.2f;
+		}
+	}
+	/** The enemy near Healer who is most in need, or -1 if all are well. */
+	int Battle::Hurt(int Healer) const
+	{
+		const Fighter& H = Units[static_cast<size_t>(Healer)];
+		int Best = -1; float Worst = 0.9f;
+		for (const Fighter& F : Units)
+			if (!F.bAlly && F.bAlive && F.bEngaged && Dist(H, F) < 25.f && std::fabs(F.Z - H.Z) < Storey && F.Health / F.Stats.Health < Worst) { Best = F.Id; Worst = F.Health / F.Stats.Health; }
+		return Best;
 	}
 	const char* Battle::Use(EAbility Id)
 	{
@@ -761,7 +829,9 @@ namespace Eidolon
 		if (!P.bAlive) return;
 		if (A.bAround)
 		{
-			for (size_t i = 1; i < Units.size(); ++i) if (Units[i].bAlive && !Units[i].bAlly && Dist(P, Units[i]) <= A.Range + Units[i].Stats.Radius) Damage(Index, static_cast<int>(i), A.Coef, true, Id);
+			std::vector<int> Caught; // picked first, so that what a slime breaks into is not caught by the blow that broke it
+			for (size_t i = 1; i < Units.size(); ++i) if (Units[i].bAlive && !Units[i].bAlly && Dist(P, Units[i]) <= A.Range + Units[i].Stats.Radius) Caught.push_back(static_cast<int>(i));
+			for (const int i : Caught) Damage(Index, i, A.Coef, true, Id);
 			return;
 		}
 		Fighter& F = Units[static_cast<size_t>(P.PendingTarget)];
@@ -785,13 +855,14 @@ namespace Eidolon
 		if (U.BlowT >= 0 && (U.BlowT -= Dt) < 0)
 		{
 			const Fighter& V = Units[static_cast<size_t>(U.BlowTarget)];
-			const float Reach = U.bAlly ? 3.4f + V.Stats.Radius : 2.4f + U.Stats.Radius;
+			const float Reach = U.bAlly ? 3.4f + V.Stats.Radius : U.Reach > 0 ? U.Reach + 1.5f : 2.4f + U.Stats.Radius;
 			if (V.bAlive && Dist(U, V) < Reach + 2.5f) Damage(Index, U.BlowTarget, U.bAlly ? 0.55f : 1.f, U.bAlly);
 		}
 		U.SwingT -= Dt;
 		if (U.SwingT > 0 || U.Cast || !U.bAlive || U.Target < 0 || (U.bAlly ? !U.bAuto : !U.bEngaged) || (U.bAlly && !U.bPlayer && U.Pending != EAbility::Count)) return;
 		const Fighter& Foe = Units[static_cast<size_t>(U.Target)];
-		if (!Foe.bAlive || Dist(U, Foe) > (U.bAlly ? 3.4f + Foe.Stats.Radius : 3.f + U.Stats.Radius)) return;
+		if (!Foe.bAlive || Dist(U, Foe) > (U.bAlly ? 3.4f + Foe.Stats.Radius : U.Reach > 0 ? U.Reach + 1.5f : 3.f + U.Stats.Radius)) return;
+		if (!U.bAlly && U.Reach > 0 && CanSee && !CanSee(U, Foe)) return;
 		U.SwingT = 2.f; U.Dir = AngleTo(U, Foe); U.BlowT = ContactTime(U.Style, U.Haste); U.BlowTarget = U.Target;
 		if (U.bPlayer) U.Rage = std::min(100.f, U.Rage + 9.f);
 		Emit(EEvent::Swing, Index, U.Target);
@@ -804,7 +875,7 @@ namespace Eidolon
 		if (!E.bEngaged)
 		{
 			int Near = -1;
-			for (const Fighter& U : Units) if (U.bAlly && U.bAlive && std::fabs(U.Z - E.Z) < Storey && Dist(E, U) < (Near < 0 ? 9.5f : Dist(E, Units[static_cast<size_t>(Near)]))) Near = U.Id;
+			for (const Fighter& U : Units) if (U.bAlly && U.bAlive && std::fabs(U.Z - E.Z) < Storey && Dist(E, U) < (Near < 0 ? 9.5f : Dist(E, Units[static_cast<size_t>(Near)])) && (!CanSee || CanSee(E, U))) Near = U.Id;
 			if (Near >= 0) Engage(Index, Near);
 			return;
 		}
@@ -835,18 +906,20 @@ namespace Eidolon
 			return;
 		}
 		for (float& Left : E.AbilityT) Left -= Dt;
-		if (Time - E.EngagedAt > 1.f && Time >= E.NextAbility && E.BlowT < 0)
+		const bool bHidden = E.Reach > 0 && CanSee && !CanSee(E, P); // one who fights from range has to come round the corner first
+		if (!bHidden && Time - E.EngagedAt > 1.f && Time >= E.NextAbility && E.BlowT < 0)
 			for (int i = 0; i < 4; ++i)
 			{
 				if (!E.Kit[i] || E.AbilityT[i] > 0 || E.Health > E.Stats.Health * E.Kit[i]->Below) continue;
 				const EShape Kind = E.Kit[i]->Kind();
-				if (D > (Kind == EShape::Spot || Kind == EShape::Bolt || Kind == EShape::Raid ? 22.f : 4.5f + E.Stats.Radius)) continue;
+				const int Patient = Kind == EShape::Mend ? Hurt(Index) : -1;
+				if (Kind == EShape::Mend ? Patient < 0 : D > (Kind == EShape::Spot || Kind == EShape::Bolt || Kind == EShape::Raid ? 22.f : 4.5f + E.Stats.Radius)) continue;
 				E.SpotX = P.X; E.SpotY = P.Y;
 				E.Cast = E.Kit[i]; E.CastT = 0; E.CastTarget = Prey; E.CastDir = E.Dir = To; E.AbilityT[i] = E.Cast->Every * (0.92f + Random.Next() * 0.16f); E.NextAbility = Time + E.Cast->Cast + 2.f;
-				Emit(EEvent::CastStart, Index, Prey, 0, false, EAbility::Count, E.Cast);
+				Emit(EEvent::CastStart, Index, Patient >= 0 ? Patient : Prey, 0, false, EAbility::Count, E.Cast);
 				return;
 			}
-		if (D > (E.Style == EStyle::Brute ? 1.7f : 1.35f) + E.Stats.Radius) Walk(P.X, P.Y); else E.Dir += WrapAngle(To - E.Dir) * std::min(1.f, Dt * 7.f);
+		if (bHidden || D > (E.Reach > 0 ? E.Reach : (E.Style == EStyle::Brute ? 1.7f : 1.35f) + E.Stats.Radius)) Walk(P.X, P.Y); else E.Dir += WrapAngle(To - E.Dir) * std::min(1.f, Dt * 7.f);
 	}
 	bool Battle::Help(int Index, EAbility Id, int Target)
 	{

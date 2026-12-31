@@ -20,6 +20,8 @@ class APlayerController;
 struct FEidolonFloater { FVector Where; FString Text; FLinearColor Colour; float Age, Size; };
 /** Where a boss waits, which of Eidolon::Boss it is, and the colour of what it casts. */
 struct FEidolonBossHome { int32 Which; FVector At; float Yaw; FLinearColor Magic; };
+/** Where one of the ordinary enemies stands, or for a piece of a slime, waits to be broken out of it. */
+struct FEidolonPost { FVector At; float Yaw; bool bPiece; FLinearColor Magic; };
 
 /** Builds the hall, runs the battle, and passes what happens to the bodies on screen. */
 UCLASS()
@@ -80,6 +82,12 @@ private:
 	/** Say something across the top of the screen. */
 	void Announce(const FString& Text, float Seconds, bool bGood);
 	void SpawnBosses();
+	void SpawnMobs();
+	/** Stops thinking about, or drawing, enemies who are far away. There are a great many. */
+	void Cull(float Dt);
+	/** What colour this one casts in, or shoots. */
+	FLinearColor MagicOf(const AEidolonFighter* Caster) const;
+	float CullIn = 2.f;
 	float NoteIn = 0.f;
 	void WatchCooldowns(float Dt);
 	void Landed(const Eidolon::Event& Event, AEidolonFighter* From, AEidolonFighter* To);
@@ -93,6 +101,11 @@ private:
 	/** The bosses whose models are in the project, with which of Eidolon::Boss each is and where it waits. */
 	UPROPERTY() TArray<AEidolonBoss*> Bosses;
 	TArray<FEidolonBossHome> Homes;
+	/** The ordinary enemies and the pieces of slimes, in the order Battle::AddMob makes them, with where each belongs. */
+	UPROPERTY() TArray<AEidolonBoss*> Mobs;
+	TArray<FEidolonPost> Posts;
+	/** Which of Eidolon::Spot have a model to wear. */
+	TArray<int32> Stations;
 	/** Everyone in the battle, in the order of Battle.Units. */
 	UPROPERTY() TArray<AEidolonFighter*> Bodies;
 	UPROPERTY() AEidolonEffects* Effects;

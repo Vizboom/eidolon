@@ -24,6 +24,20 @@ namespace
 	FQuat EulerYXZ(float X, float Y, float Z) { return TurnY(Y) * TurnX(X) * TurnZ(Z); }
 	const float WarningHalfAngle = 0.75f; // matches Battle::InCone
 	const int32 ArcParts = 10;
+
+	/** What each of the ordinary enemies holds (Right and Left are meshes beside his model), how big he is, how far his weapon reaches from his hand, and for a slime its colour. */
+	struct FKit { const char* Mob; const TCHAR *Right, *Left; float Size, Reach; bool bBlunt; FLinearColor Tint; };
+	const FKit Kits[] = {
+		{"gardener", TEXT("Pitchfork"), TEXT(""), 1.f, 115.f, false}, {"groundskeeper", TEXT("WoodArrow"), TEXT("Longbow"), 1.f, 40.f, false}, {"watchman", TEXT("Cutlass"), TEXT(""), 1.f, 75.f, false},
+		{"herbalist", TEXT("PlainStaff"), TEXT(""), 0.96f, 95.f, true}, {"rosewright", TEXT("PlainStaff"), TEXT(""), 1.06f, 95.f, true}, {"handler", TEXT("PlainStaff"), TEXT(""), 1.02f, 95.f, true},
+		{"potboy", TEXT("IronHammer"), TEXT(""), 0.94f, 58.f, true}, {"housemaid", TEXT("Broom"), TEXT(""), 0.96f, 95.f, true}, {"cellarman", TEXT("CaskMallet"), TEXT(""), 1.12f, 60.f, true},
+		{"houseguard", TEXT("GuardSword"), TEXT("GuardShield"), 1.f, 80.f, false}, {"footman", TEXT("BoarSpear"), TEXT(""), 1.02f, 130.f, false}, {"archer", TEXT("WoodArrow"), TEXT("Longbow"), 1.f, 40.f, false},
+		{"duellist", TEXT("Cutlass"), TEXT(""), 1.f, 75.f, false}, {"sergeant", TEXT("IronSword"), TEXT(""), 1.1f, 110.f, false}, {"magister", TEXT("CandleStaff"), TEXT(""), 1.02f, 95.f, true},
+		{"chaplain", TEXT("Book"), TEXT(""), 1.f, 25.f, true}, {"courtier", TEXT("PlainStaff"), TEXT(""), 1.f, 95.f, true}, {"librarian", TEXT("Book"), TEXT(""), 1.f, 25.f, true},
+		{"hookwarden", TEXT("MeatHook"), TEXT(""), 1.3f, 65.f, false}, {"bloatwarden", TEXT("SpikedMaul"), TEXT(""), 1.35f, 70.f, true}, {"fleshwarden", TEXT("Cleaver"), TEXT(""), 1.25f, 120.f, false},
+		{"sludge", TEXT(""), TEXT(""), 1.f, 0.f, true, FLinearColor(0.55f, 1.1f, 0.35f)}, {"sludgeling", TEXT(""), TEXT(""), 1.f, 0.f, true, FLinearColor(0.7f, 1.3f, 0.45f)}, {"greatsludge", TEXT(""), TEXT(""), 1.f, 0.f, true, FLinearColor(0.4f, 0.8f, 0.28f)},
+		{"tallow", TEXT(""), TEXT(""), 1.f, 0.f, true, FLinearColor(2.2f, 1.9f, 1.1f)}, {"tallowblob", TEXT(""), TEXT(""), 1.f, 0.f, true, FLinearColor(2.6f, 2.2f, 1.3f)},
+		{"offal", TEXT(""), TEXT(""), 1.f, 0.f, true, FLinearColor(1.5f, 0.35f, 0.28f)}, {"gobbet", TEXT(""), TEXT(""), 1.f, 0.f, true, FLinearColor(1.8f, 0.45f, 0.36f)}};
 }
 
 AEidolonFighter::AEidolonFighter(const FObjectInitializer& ObjectInitializer) : Super(ObjectInitializer)
@@ -106,9 +120,6 @@ void AEidolonFighter::BeginPlay()
 		if (!Shapes[i]) continue;
 		if (UMaterialInstanceDynamic* Skin = Shapes[i]->CreateDynamicMaterialInstance(0, Paint)) Skin->SetVectorParameterValue(TEXT("Color"), Colours[i]);
 	}
-	for (TArray<UStaticMeshComponent*>* Parts : {&WedgeParts, &CircleParts})
-		for (UStaticMeshComponent* C : *Parts)
-			if (UMaterialInstanceDynamic* Red = C ? C->CreateDynamicMaterialInstance(0, Paint) : nullptr) Red->SetVectorParameterValue(TEXT("Color"), FLinearColor(1.f, 0.06f, 0.03f));
 	WantYaw = GetActorRotation().Yaw;
 	Model = UEidolonModel::Dress(this, Body, Hand, ModelName, WeaponName, ShieldName);
 	Anim.bFootwork = Model != nullptr;
@@ -174,7 +185,7 @@ void AEidolonFighter::ResetBody(const FVector& Where, float Yaw)
 void AEidolonFighter::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
-	const float Dt = FMath::Min(DeltaSeconds, 0.05f);
+	const float Dt = FMath::Min(DeltaSeconds, bFighting || bAlert || bFallen ? 0.05f : 0.12f); // far-off idlers are thought about less often
 
 	if (DashLeft > 0.f)
 	{
@@ -235,8 +246,9 @@ void AEidolonFighter::Tick(float DeltaSeconds)
 	Move.Turn = bFallen ? 0.f : -FMath::DegreesToRadians(YawSpeed);
 	Move.bAlive = !bFallen;
 	const Eidolon::BodyPose& Pose = Anim.Step(Dt, Move);
-	if (Model) Model->Pose(Pose);
-	else ApplyPose(Pose);
+	// Posing is the costly part, and there are very many enemies. It is skipped for whoever stands idle where nobody can see.
+	if (Model && (Posed < 3 || bFighting || bAlert || bFallen || WasRecentlyRendered(0.3f))) { Model->Pose(Pose); ++Posed; }
+	else if (!Model) ApplyPose(Pose);
 	if (Model && FlashLeft > 0.f)
 	{
 		FlashLeft = FMath::Max(0.f, FlashLeft - DeltaSeconds * 7.f);
@@ -417,23 +429,32 @@ AEidolonWarden::AEidolonWarden(const FObjectInitializer& ObjectInitializer) : Su
 	BuildWarning();
 }
 
-void AEidolonFighter::BuildWarning()
+void AEidolonFighter::SetDormant(bool bDormant)
+{
+	bAsleep = bDormant;
+	SetActorHiddenInGame(bDormant);
+	SetActorEnableCollision(!bDormant);
+	SetActorTickEnabled(!bDormant);
+	GetCharacterMovement()->SetComponentTickEnabled(!bDormant);
+}
+
+void AEidolonFighter::MakeWarning()
 {
 	// The warnings lie on the floor and must not turn with the body, so they are placed in world space each time.
-	const auto Root = [this](const TCHAR* Name, USceneComponent* Parent)
+	const auto Root = [this](USceneComponent* Parent)
 	{
-		USceneComponent* C = CreateDefaultSubobject<USceneComponent>(Name);
+		USceneComponent* C = NewObject<USceneComponent>(this);
 		C->SetupAttachment(Parent);
+		C->RegisterComponent();
 		return C;
 	};
-	Wedge = Root(TEXT("Wedge"), RootComponent);
-	WedgeFill = Root(TEXT("WedgeFill"), Wedge);
-	Circle = Root(TEXT("Circle"), RootComponent);
-	CircleFill = Root(TEXT("CircleFill"), Circle);
-	int32 Strips = 0;
-	const auto Strip = [this, &Strips](USceneComponent* Parent, TArray<UStaticMeshComponent*>& Into, const FVector2D& From, const FVector2D& To, float Width)
+	Wedge = Root(RootComponent);
+	WedgeFill = Root(Wedge);
+	Circle = Root(RootComponent);
+	CircleFill = Root(Circle);
+	const auto Strip = [this](USceneComponent* Parent, TArray<UStaticMeshComponent*>& Into, const FVector2D& From, const FVector2D& To, float Width)
 	{
-		UStaticMeshComponent* C = CreateDefaultSubobject<UStaticMeshComponent>(*FString::Printf(TEXT("Warning%d"), Strips++));
+		UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(this);
 		const FVector2D Mid = (From + To) * 0.5f, Along = To - From;
 		C->SetupAttachment(Parent);
 		C->SetStaticMesh(Cube);
@@ -443,6 +464,8 @@ void AEidolonFighter::BuildWarning()
 		C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		C->SetCastShadow(false);
 		C->SetVisibility(false);
+		C->RegisterComponent();
+		if (UMaterialInstanceDynamic* Red = C->CreateDynamicMaterialInstance(0, Paint)) Red->SetVectorParameterValue(TEXT("Color"), FLinearColor(1.f, 0.06f, 0.03f));
 		Into.Add(C);
 	};
 	// Built at a range of one metre and scaled to fit.
@@ -466,6 +489,7 @@ void AEidolonFighter::BuildWarning()
 void AEidolonFighter::ShowWarning(Eidolon::EShape Shape, const FVector& Centre, float Yaw, float Range, float Progress)
 {
 	const bool bWedge = Shape == Eidolon::EShape::Cone, bCircle = Shape == Eidolon::EShape::Ring || Shape == Eidolon::EShape::Spot;
+	if (bCanWarn && !Wedge && (bWedge || bCircle)) MakeWarning();
 	for (UStaticMeshComponent* C : WedgeParts) if (C) C->SetVisibility(bWedge);
 	for (UStaticMeshComponent* C : CircleParts) if (C) C->SetVisibility(bCircle);
 	if (!Wedge || (!bWedge && !bCircle)) return;
@@ -511,6 +535,44 @@ void AEidolonBoss::Become(int32 Which, float InSize, const FString& Weapon, floa
 	Skeleton(0.94f, 0.13f, FVector(0.33f, 1.46f, 0.f), FVector(0.f, 1.56f, 0.f), FVector(0.f, -0.64f, 0.05f), Size);
 }
 
+bool AEidolonBoss::IsMobImported(int32 Which)
+{
+	const FString Model = ANSI_TO_TCHAR(Eidolon::Mob(Which).Model);
+	return FPackageName::DoesPackageExist(FString(TEXT("/Game/Eidolon")) / Model / Model);
+}
+
+void AEidolonBoss::BecomeMob(int32 Which)
+{
+	const Eidolon::MobDef& M = Eidolon::Mob(Which);
+	const FKit* Kit = &Kits[0];
+	for (const FKit& One : Kits) if (!FCStringAnsi::Strcmp(One.Mob, M.Id)) Kit = &One;
+	Anim.Style = M.Style;
+	Anim.bBlunt = Kit->bBlunt;
+	Anim.Random.State = static_cast<unsigned>(FMath::Rand()) + 1u;
+	Title = ANSI_TO_TCHAR(M.Title);
+	WeaponName = Kit->Right;
+	ShieldName = Kit->Left;
+	Anim.bArcher = ShieldName == TEXT("Longbow");
+	WeaponReach = Kit->Reach;
+	GetCharacterMovement()->MaxWalkSpeed = M.Stats.Speed * 100.f;
+	const FString Name = ANSI_TO_TCHAR(M.Model);
+	if (Name == TEXT("Curdle"))
+	{
+		// A slime is the Curdle's heap made small and given its own colour. The mesh is a little under a metre from middle to edge.
+		HeapName = Name;
+		Tint = Kit->Tint;
+		Size = M.Stats.Radius * 1.25f;
+		GetCapsuleComponent()->SetCapsuleSize(M.Stats.Radius * 100.f, M.Stats.Radius * 100.f);
+	}
+	else
+	{
+		ModelName = Name;
+		Size = Kit->Size;
+		GetCapsuleComponent()->SetCapsuleSize(FMath::Clamp(M.Stats.Radius * 90.f, 40.f, 70.f), 95.f * Size);
+	}
+	Skeleton(0.94f, 0.13f, FVector(0.33f, 1.46f, 0.f), FVector(0.f, 1.56f, 0.f), FVector(0.f, -0.64f, 0.05f), Size);
+}
+
 void AEidolonBoss::BeginPlay()
 {
 	Super::BeginPlay();
@@ -525,6 +587,7 @@ void AEidolonBoss::BeginPlay()
 	Heap->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	Heap->bReceivesDecals = false;
 	if (UMaterialInterface* Look = LoadObject<UMaterialInterface>(nullptr, *(Folder / (TEXT("M_") + HeapName) + TEXT(".M_") + HeapName))) HeapSkin = Heap->CreateDynamicMaterialInstance(0, Look);
+	if (HeapSkin) HeapSkin->SetVectorParameterValue(TEXT("Tint"), Tint);
 	Heap->RegisterComponent();
 }
 

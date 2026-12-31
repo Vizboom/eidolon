@@ -16,7 +16,7 @@ namespace Eidolon
 	struct MoveDef { const char* Name; PoseRow Key[3]; };
 	struct FighterStats { float Health, Power, Armour, Crit, Speed, Radius; };
 	/** Where a big attack lands: on whoever it is aimed at, in a cone ahead, all round the caster, on a spot of floor, from afar, or on everyone. */
-	enum class EShape { Blow, Cone, Ring, Spot, Bolt, Raid };
+	enum class EShape { Blow, Cone, Ring, Spot, Bolt, Raid, Mend };
 	struct FoeAbility
 	{
 		const char* Name; bool bCone; float Every, First, Cast, Coef, Range;
@@ -25,7 +25,7 @@ namespace Eidolon
 		float Below = 1.f;
 		EShape Kind() const { return bCone ? EShape::Cone : Shape; }
 		/** Whether a kick stops it. The rest have to be stepped out of. */
-		bool Interruptible() const { const EShape K = Kind(); return K == EShape::Blow || K == EShape::Bolt || K == EShape::Raid; }
+		bool Interruptible() const { const EShape K = Kind(); return K == EShape::Blow || K == EShape::Bolt || K == EShape::Raid || K == EShape::Mend; }
 	};
 	/** A master of one of the dungeons. Where he stands and what he holds are the Unreal layer's business. */
 	struct BossDef
@@ -38,6 +38,26 @@ namespace Eidolon
 	};
 	int BossCount();
 	const BossDef& Boss(int Index);
+	/** One of the ordinary enemies. */
+	struct MobDef
+	{
+		/** The browser game's name for it, which is what maps list. */
+		const char* Id;
+		const char* Model; const char* Title; EStyle Style; FighterStats Stats;
+		/** How far off it attacks from, or 0 for hand to hand. */
+		float Reach;
+		const FoeAbility* Kit[2];
+		/** What it breaks into when killed, or nullptr. */
+		const char* Split; int Pieces;
+	};
+	int MobCount();
+	const MobDef& Mob(int Index);
+	/** -1 if there is none of that name. */
+	int FindMob(const char* Id);
+	/** Where one of the ordinary enemies stands, in Unreal's axes but in metres. */
+	struct MobSpot { const char* Mob; float X, Y, Z, Yaw; int Pack; };
+	int SpotCount();
+	const MobSpot& Spot(int Index);
 
 	const MoveDef* FindMove(const std::string& Name);
 	/** Seconds of wind-up, strike, follow-through, recovery. */
@@ -222,6 +242,12 @@ namespace Eidolon
 		bool bReturning = false;
 		/** Enemies with the same number above 0 stand together: fight one and you fight them all. */
 		int Pack = 0;
+		/** Which of Mob() he is, or -1. */
+		int Mob = -1;
+		/** How far off an enemy attacks from, or 0 for hand to hand. */
+		float Reach = 0;
+		/** A piece of a slime that is not out yet, and the unit whose death lets it out. */
+		bool bDormant = false; int Parent = -1;
 		float CastT = 0, CastDir = 0, NextAbility = 0, EngagedAt = 0, AbilityT[4] = {0, 0, 0, 0};
 		int CastTarget = 0;
 		/** How angry an enemy is with each unit. It goes for whoever tops the list, except for FixT seconds after a taunt. */
@@ -237,7 +263,7 @@ namespace Eidolon
 		float WantX = 0, WantY = 0;
 	};
 
-	enum class EEvent { Swing, Ability, Hit, CastStart, CastDone, CastStop, Interrupt, Dash, Death, Engage, Enrage };
+	enum class EEvent { Swing, Ability, Hit, CastStart, CastDone, CastStop, Interrupt, Dash, Death, Engage, Enrage, Spawn };
 	struct Event { EEvent Type; int Source, Target; float Amount; bool bCrit; EAbility Ability; const FoeAbility* Cast; float X, Y; bool bBleed; };
 
 	/** The hero, and perhaps a paladin at his side, against any number of enemies. */
@@ -246,6 +272,8 @@ namespace Eidolon
 	public:
 		std::vector<Fighter> Units; // Units[0] is the hero
 		std::function<void(const Event&)> OnEvent;
+		/** Whether one can see the other, for whoever has walls. Nobody notices or shoots anyone through one. Everyone sees everyone if it is not set. */
+		std::function<bool(const Fighter&, const Fighter&)> CanSee;
 		Rng Random;
 		/** The hero has no healer in this slice, so enemies are eased and the hero is hardier. 1 and 1 are the real numbers. */
 		float FoeDamageScale = 0.42f, HeroHealthScale = 3.f;
@@ -259,6 +287,8 @@ namespace Eidolon
 		int AddGuard(float X, float Y, float Dir, int Pack = 0);
 		/** One of the bosses, by its place in Boss(). */
 		int AddBoss(int Which, float X, float Y, float Dir);
+		/** One of the ordinary enemies, by its place in Mob(). Whatever it will break into is added after it, not yet alive. */
+		int AddMob(int Which, float X, float Y, float Dir, int Pack = 0);
 		/** Call once, after the enemies are in. He tanks: follows the hero, then holds the enemy's attention and turns it away. */
 		int AddPaladin(float X, float Y, float Dir);
 		void Step(float Dt);
@@ -282,6 +312,8 @@ namespace Eidolon
 		void Emit(EEvent Type, int Source, int Target, float Amount = 0, bool bCrit = false, EAbility Ability = EAbility::Count, const FoeAbility* Cast = nullptr, float X = 0, float Y = 0, bool bBleed = false);
 		void Damage(int Source, int Target, float Coef, bool bCanCrit, EAbility Ability = EAbility::Count, const FoeAbility* Cast = nullptr, bool bBleed = false);
 		void Land(int Index);
+		void Break(int Dead, int Killer);
+		int Hurt(int Healer) const;
 		int AddFoe(const FighterStats& Stats, EStyle Style, float X, float Y, float Dir, const FoeAbility* First, const FoeAbility* Second);
 		void Release(int Index, int Prey);
 		void Engage(int Foe, int By);

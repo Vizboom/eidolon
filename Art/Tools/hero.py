@@ -123,10 +123,11 @@ def loose_hand(mesh, arm, side):
 
 
 # The bosses, and how far from the wrist their hands really reach, in metres.
-CLOAKED = {'Rusk': .23, 'Gristle': .27, 'Brannoc': .23, 'Malreth': .23, 'Mudgett': .23, 'Grole': .30, 'Harrow': .28}
-LOOSE = {'Ysolde', 'Vael'}
-ROBED = {'Ysolde', 'Vael'}
-THUMB, GIRTH = .8, {'Warden': 1.9, 'Grole': 1.6, 'Gristle': 1.35}.get(NAME, 1.)  # how far the thumb folds, and how thick a handle and fingers the fist has to close round
+CLOAKED = {'Rusk': .23, 'Gristle': .27, 'Brannoc': .23, 'Malreth': .23, 'Mudgett': .23, 'Grole': .30, 'Harrow': .28,
+           'Hookwarden': .34, 'Bloatwarden': .37}
+LOOSE = {'Ysolde', 'Vael', 'Magister'}
+ROBED = {'Ysolde', 'Vael', 'Magister', 'Chaplain', 'Housemaid'}
+THUMB, GIRTH = .8, {'Warden': 1.9, 'Grole': 1.6, 'Gristle': 1.35, 'Hookwarden': 1.5, 'Bloatwarden': 1.7}.get(NAME, 1.)  # how far the thumb folds, and how thick a handle and fingers the fist has to close round
 
 
 def material(name, colour, metal, rough):
@@ -293,6 +294,63 @@ def grave_staff():
     for k in range(3): rod(bm, [(.66 + .012 * k + .006 * math.cos(q), x + .02 * math.cos(q), z + .02 * math.sin(q), .0045) for q in np.linspace(0, math.tau, 15)], 0, 6)
     for s in (-1, 1): rod(bm, [(.66 + .20 * k / 8, x - .03 * k / 8, z + s * (.02 + .10 * math.sin(k / 8 * 2.2)), .011 - .009 * k / 8) for k in range(9)], 1, 8)
     return finish(bm, 'GraveStaff', [leather(), wood(), bone()])
+
+
+def cutlass():
+    """A watchman's short sword: a slightly curved blade and a plain bow over the knuckles."""
+    bm = bmesh.new()
+    def blade(y, w, t, lift): return [bm.verts.new((x, -y, z + lift)) for x, z in ((0, w), (t, w * .3), (t * .7, -w * .5), (0, -w), (-t * .7, -w * .5), (-t, w * .3))]
+    rows = [blade(y, w, t, .09 * max(0., (y - .2) / .7) ** 2) for y, w, t in ((.10, .022, .006), (.24, .025, .006), (.45, .028, .0058), (.64, .033, .0052), (.76, .030, .0045), (.84, .018, .003), (.885, .002, .001))]
+    skin(bm, rows, 2)
+    skin(bm, [ring(bm, -.115 + .21 * k / 20, disc(.0150 + .0016 * (k % 2))) for k in range(21)], 0)
+    ball(bm, -.135, 0, 0, .026, 2)
+    rod(bm, [(.10, 0, z, .011) for z in (-.055, -.03, .03, .055)], 2, 8)
+    rod(bm, [(.105 - .23 * k / 14, 0, -.03 - .05 * math.sin(math.pi * k / 14), .006) for k in range(15)], 2, 8)
+    return finish(bm, 'Cutlass', [leather(), wood(), iron()])
+
+
+def broom():
+    """A yard broom: a besom of birch twigs on a long handle."""
+    bm = bmesh.new(); haft(bm, -.66, .62, .016, (-.13, .10)); rng = np.random.default_rng(7)
+    for i in range(46):
+        a, spread = rng.uniform(0, math.tau), math.sqrt(rng.random())
+        rod(bm, [(.60 + k * (.36 + .10 * rng.random()) / 4, math.cos(a) * spread * (.022 + .085 * k / 4), math.sin(a) * spread * (.022 + .085 * k / 4), .0052 - .0034 * k / 4) for k in range(5)], 1, 5)
+    for y in (.63, .69): rod(bm, [(y - .012, 0, 0, .038), (y + .012, 0, 0, .038)], 2, 12)
+    return finish(bm, 'Broom', [leather(), wood(), iron()])
+
+
+def candle_staff():
+    """A magister's staff with three candles in an iron crown."""
+    bm = bmesh.new(); haft(bm, -.95, .66, .014, (-.085, .085))
+    rod(bm, [(y, 0, 0, r) for y, r in ((.63, .018), (.67, .032), (.69, .014))], 2)
+    for z in (-1, 0, 1):
+        top = .80 if z == 0 else .755
+        if z: rod(bm, [(.665 + .04 * math.sin(k / 8 * math.pi / 2), 0, z * .10 * math.sin(k / 8 * math.pi / 2), .0065) for k in range(9)], 2, 8)
+        rod(bm, [(y, 0, z * .10, r) for y, r in ((top - .100, .006), (top - .092, .024), (top - .084, .012))], 2, 10)
+        rod(bm, [(y, 0, z * .10, r) for y, r in ((top - .085, .012), (top - .02, .0115), (top - .012, .006))], 1, 10)
+        rod(bm, [(top - .014 + .012 * k / 3, 0, z * .10, .0018) for k in range(4)], 0, 5)
+    ball(bm, -.97, 0, 0, .024, 2)
+    return finish(bm, 'CandleStaff', [leather(), bone(), iron()])
+
+
+def book():
+    """A heavy bound book, held by its spine, with iron corners."""
+    bm = bmesh.new()
+    def block(y0, y1, x, z0, z1, mat):
+        v = [bm.verts.new((sx, -y, z)) for y in (y0, y1) for sx, z in ((-x, z0), (x, z0), (x, z1), (-x, z1))]
+        for f in ((0, 1, 2, 3), (7, 6, 5, 4), (0, 4, 5, 1), (1, 5, 6, 2), (2, 6, 7, 3), (3, 7, 4, 0)): bm.faces.new([v[i] for i in f]).material_index = mat
+    block(-.07, .19, .030, -.026, -.014, 0)  # the spine
+    for s in (-1, 1):
+        v0 = len(bm.verts)
+        block(-.075, .195, .0045, -.026, .170, 0)
+        for v in list(bm.verts)[v0:]: v.co.x += s * .032
+        for y in (-.065, .175):
+            for z in (-.014, .158):
+                v0 = len(bm.verts)
+                block(y - .012, y + .012, .0025, z - .012, z + .012, 2)
+                for v in list(bm.verts)[v0:]: v.co.x += s * .0385
+    block(-.066, .186, .027, -.014, .162, 1)  # the pages
+    return finish(bm, 'Book', [leather(), bone(), iron()])
 
 
 def sword():
@@ -567,7 +625,11 @@ if NAME == 'Curdle':  # no bones: it is one heap, which the game squashes and st
 
 KIT = {'Warden': [cleaver], 'Guard': [guard_sword, guard_shield], 'Warrior': [sword], 'Paladin': [hammer, shield], 'Priest': [priest_staff], 'Mage': [mage_staff], 'Druid': [druid_staff], 'Ranger': [arrow, bow, string],
        'Rusk': [great_axe], 'Gristle': [mallet], 'Brannoc': [spear], 'Ysolde': [cantor_staff], 'Malreth': [greatsword],
-       'Mudgett': [pitchfork], 'Grole': [meat_hook], 'Harrow': [maul], 'Vael': [grave_staff]}[NAME]
+       'Mudgett': [pitchfork], 'Grole': [meat_hook], 'Harrow': [maul], 'Vael': [grave_staff],
+       # The ordinary enemies. Some carry two, since another of them wears the same body.
+       'Watchman': [cutlass, priest_staff], 'Gardener': [pitchfork, priest_staff], 'Groundskeeper': [arrow, bow, string], 'Potboy': [hammer, mallet],
+       'Housemaid': [broom, priest_staff], 'Footman': [spear], 'Sergeant': [sword], 'Magister': [candle_staff, book], 'Chaplain': [book],
+       'Hookwarden': [meat_hook], 'Bloatwarden': [maul]}[NAME]
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.ops.import_scene.gltf(filepath=SRC)

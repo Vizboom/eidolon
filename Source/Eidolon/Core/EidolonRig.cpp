@@ -27,11 +27,23 @@ namespace Eidolon
 #include "Grole.inl"
 #include "Harrow.inl"
 #include "Vael.inl"
+#include "Watchman.inl"
+#include "Gardener.inl"
+#include "Groundskeeper.inl"
+#include "Potboy.inl"
+#include "Housemaid.inl"
+#include "Footman.inl"
+#include "Sergeant.inl"
+#include "Magister.inl"
+#include "Chaplain.inl"
+#include "Hookwarden.inl"
+#include "Bloatwarden.inl"
 	const RigBind &WarriorRig = WarriorBind, &PaladinRig = PaladinBind, &PriestRig = PriestBind, &MageRig = MageBind, &DruidRig = DruidBind, &RangerRig = RangerBind, &WardenRig = WardenBind, &GuardRig = GuardBind;
 	const RigBind* RigNamed(const char* Name)
 	{
 		const struct { const char* Name; const RigBind* Bind; } All[] = {{"Warrior", &WarriorBind}, {"Paladin", &PaladinBind}, {"Priest", &PriestBind}, {"Mage", &MageBind}, {"Druid", &DruidBind}, {"Ranger", &RangerBind}, {"Warden", &WardenBind}, {"Guard", &GuardBind},
-			{"Rusk", &RuskBind}, {"Gristle", &GristleBind}, {"Brannoc", &BrannocBind}, {"Ysolde", &YsoldeBind}, {"Malreth", &MalrethBind}, {"Mudgett", &MudgettBind}, {"Grole", &GroleBind}, {"Harrow", &HarrowBind}, {"Vael", &VaelBind}};
+			{"Rusk", &RuskBind}, {"Gristle", &GristleBind}, {"Brannoc", &BrannocBind}, {"Ysolde", &YsoldeBind}, {"Malreth", &MalrethBind}, {"Mudgett", &MudgettBind}, {"Grole", &GroleBind}, {"Harrow", &HarrowBind}, {"Vael", &VaelBind},
+			{"Watchman", &WatchmanBind}, {"Gardener", &GardenerBind}, {"Groundskeeper", &GroundskeeperBind}, {"Potboy", &PotboyBind}, {"Housemaid", &HousemaidBind}, {"Footman", &FootmanBind}, {"Sergeant", &SergeantBind}, {"Magister", &MagisterBind}, {"Chaplain", &ChaplainBind}, {"Hookwarden", &HookwardenBind}, {"Bloatwarden", &BloatwardenBind}};
 		for (const auto& One : All) if (std::string(One.Name) == Name) return One.Bind;
 		return nullptr;
 	}

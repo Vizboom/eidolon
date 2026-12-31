@@ -24,6 +24,10 @@ public:
 	/** Sparks thrown along Way. Impact runs from 0 to 1. */
 	void Burst(const FVector& Where, const FVector& Way, float Impact, const FLinearColor& Colour);
 	void Shockwave(const FVector& Floor, float Radius, const FLinearColor& Colour);
+	/** An arrow or a bolt that leaves From after Delay seconds and streaks to To. */
+	void Shot(const FVector& From, const FVector& To, const FLinearColor& Colour, float Delay, float Width);
+	/** How long one takes to cross this far. */
+	static float Flight(const FVector& From, const FVector& To) { return FMath::Clamp(FVector::Dist(From, To) / 2600.f, 0.08f, 0.6f); }
 	void Watch(AEidolonFighter* Fighter) { Fighters.Add(Fighter); }
 
 protected:
@@ -32,6 +36,7 @@ protected:
 private:
 	struct FSpark { FVector Where, Speed; FLinearColor Colour; float Age, Life, Width; };
 	struct FWave { FVector Where; FLinearColor Colour; float Age, Radius; };
+	struct FShot { FVector From, To; FLinearColor Colour; float Delay, Age, Life, Width; };
 	struct FEdge { FVector Tip, Inner; float Age; };
 	struct FTrail { TArray<FEdge> Edges; FTransform Last; int32 Swing = -1; };
 
@@ -44,6 +49,7 @@ private:
 	UPROPERTY() TArray<AEidolonFighter*> Fighters;
 	TArray<FSpark> Sparks;
 	TArray<FWave> Shockwaves;
+	TArray<FShot> Shots;
 	TArray<FTrail> Trails;
 	std::vector<std::vector<short>> Bank;
 	Eidolon::Rng Random;

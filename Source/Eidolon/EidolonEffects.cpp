@@ -80,6 +80,11 @@ void AEidolonEffects::Shockwave(const FVector& Floor, float Radius, const FLinea
 	Shockwaves.Add(W);
 }
 
+void AEidolonEffects::Shot(const FVector& From, const FVector& To, const FLinearColor& Colour, float Delay, float Width)
+{
+	Shots.Add({From, To, Colour, Delay, 0.f, Flight(From, To), Width});
+}
+
 void AEidolonEffects::Quad(const FVector& A, const FVector& B, const FVector& C, const FVector& D, const FLinearColor& Colour, float Alpha)
 {
 	FColor Shade = Colour.ToFColor(true);
@@ -148,6 +153,17 @@ void AEidolonEffects::Tick(float DeltaSeconds)
 		Lines->DrawLine(S.Where, S.Where - S.Speed * 0.035f, S.Colour * (0.3f + 1.4f * Fade), SDPG_World, S.Width * Fade, 1.f);
 	}
 	Sparks.RemoveAll([](const FSpark& S) { return S.Age >= S.Life; });
+
+	for (FShot& S : Shots)
+	{
+		if (S.Delay > 0.f) { S.Delay -= Dt; continue; }
+		S.Age += Dt;
+		const float K = FMath::Clamp(S.Age / S.Life, 0.f, 1.f);
+		const FVector Head = FMath::Lerp(S.From, S.To, K), Tail = FMath::Lerp(S.From, S.To, FMath::Max(0.f, K - 0.3f));
+		Lines->DrawLine(Tail, Head, S.Colour, SDPG_World, S.Width, 1.f);
+		Lines->DrawLine(FMath::Lerp(Tail, Head, 0.6f), Head, S.Colour * 2.5f, SDPG_World, S.Width * 1.8f, 1.f);
+	}
+	Shots.RemoveAll([](const FShot& S) { return S.Delay <= 0.f && S.Age >= S.Life; });
 
 	for (FWave& W : Shockwaves)
 	{

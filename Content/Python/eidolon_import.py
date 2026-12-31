@@ -10,7 +10,11 @@ HEROES = {'Warrior': ('IronSword',), 'Paladin': ('IronHammer', 'WoodShield'),
           'Priest': ('PlainStaff',), 'Mage': ('CrookedStaff',), 'Druid': ('GnarledStaff',), 'Ranger': ('WoodArrow', 'Longbow', 'BowString'),
           'Warden': ('Cleaver',), 'Guard': ('GuardSword', 'GuardShield'),  # what each one carries
           'Rusk': ('GreatAxe',), 'Gristle': ('CaskMallet',), 'Brannoc': ('BoarSpear',), 'Ysolde': ('CantorStaff',), 'Malreth': ('KingSword',),
-          'Mudgett': ('Pitchfork',), 'Grole': ('MeatHook',), 'Harrow': ('SpikedMaul',), 'Vael': ('GraveStaff',)}
+          'Mudgett': ('Pitchfork',), 'Grole': ('MeatHook',), 'Harrow': ('SpikedMaul',), 'Vael': ('GraveStaff',),
+          # The ordinary enemies.
+          'Watchman': ('Cutlass', 'PlainStaff'), 'Gardener': ('Pitchfork', 'PlainStaff'), 'Groundskeeper': ('WoodArrow', 'Longbow', 'BowString'),
+          'Potboy': ('IronHammer', 'CaskMallet'), 'Housemaid': ('Broom', 'PlainStaff'), 'Footman': ('BoarSpear',), 'Sergeant': ('IronSword',),
+          'Magister': ('CandleStaff', 'Book'), 'Chaplain': ('Book',), 'Hookwarden': ('MeatHook',), 'Bloatwarden': ('SpikedMaul',)}
 INTO = HERO = ''
 
 
@@ -119,7 +123,7 @@ def output(source, where, out=''):
         raise RuntimeError('Could not connect %s to %s' % (source.get_name(), where))
 
 
-def skin(colour, normal, surface):
+def skin(colour, normal, surface, tinted=False):
     lib, prop, kind = unreal.MaterialEditingLibrary, unreal.MaterialProperty, unreal.MaterialSamplerType
 
     def build(made):
@@ -130,7 +134,12 @@ def skin(colour, normal, surface):
             node.set_editor_property('texture', texture)
             node.set_editor_property('sampler_type', sampler)
             return node
-        lib.connect_material_property(sample(colour, -300, kind.SAMPLERTYPE_COLOR), 'RGB', prop.MP_BASE_COLOR)
+        picture = sample(colour, -300, kind.SAMPLERTYPE_COLOR)
+        if tinted:  # white leaves it as painted: the slimes are the Curdle in other colours
+            tint = node(made, 'VectorParameter', parameter_name='Tint', default_value=unreal.LinearColor(1.0, 1.0, 1.0, 1.0))
+            output(join(made, 'Multiply', (picture, 'RGB'), (tint, '')), prop.MP_BASE_COLOR)
+        else:
+            lib.connect_material_property(picture, 'RGB', prop.MP_BASE_COLOR)
         lib.connect_material_property(sample(normal, 300, kind.SAMPLERTYPE_NORMAL), 'RGB', prop.MP_NORMAL)
         packed = sample(surface, 0, kind.SAMPLERTYPE_MASKS)
         lib.connect_material_property(packed, 'G', prop.MP_ROUGHNESS)
@@ -203,7 +212,7 @@ def heap(name):
     hero(name)
     looks = pictures(name)
     bring(name + '.fbx', fbx(False))
-    material('M_' + name, skin(*looks), 2)
+    material('M_' + name, skin(*looks, tinted=True), 3)
     folder = os.path.join(os.path.dirname(ART), 'Content', 'Eidolon', name)
     lost = [one for one in (name, name + 'Colour', name + 'Normal', name + 'Surface', 'M_' + name) if not os.path.exists(os.path.join(folder, one + '.uasset'))]
     if lost:

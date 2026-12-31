@@ -45,6 +45,9 @@ public:
 	void Flash(const FLinearColor& Colour) { FlashColour = Colour; FlashLeft = 1.f; }
 	/** Whether to draw a line round him. */
 	void SetOutlined(bool bOn);
+	/** Out of the fight and out of the world, for what has not yet broken out of its parent. */
+	void SetDormant(bool bDormant);
+	bool IsDormant() const { return bAsleep; }
 	/** Where the weapon was built, for effects. */
 	USceneComponent* GetHand() const { return Hand; }
 
@@ -86,8 +89,8 @@ protected:
 	UPROPERTY() UMaterialInterface* Paint;
 	UPROPERTY() TArray<UStaticMeshComponent*> Shapes;
 
-	/** For the constructor of anyone with wide attacks. */
-	void BuildWarning();
+	/** For the constructor of anyone with wide attacks. What shows them on the floor is made the first time it is needed. */
+	void BuildWarning() { bCanWarn = true; }
 	FLinearColor FlashColour = FLinearColor::Black;
 	float FlashLeft = 0.f;
 	/** 0 standing, 1 flat on the floor. */
@@ -96,8 +99,11 @@ protected:
 private:
 	void ApplyPose(const Eidolon::BodyPose& Pose);
 	bool HoldsWithBothHands() const;
+	void MakeWarning();
 	TArray<FLinearColor> Colours;
-	bool bOutlined = false;
+	bool bOutlined = false, bCanWarn = false, bAsleep = false;
+	/** Frames posed so far. After the first few, one that nobody can see is left as he is. */
+	int32 Posed = 0;
 	float Hip = 94.f, YawSpeed = 0.f, DashLeft = 0.f;
 	/** The wedge and the circle drawn on the floor, each with a part that grows as the blow gets nearer. */
 	UPROPERTY() USceneComponent* Wedge = nullptr;
@@ -162,7 +168,7 @@ public:
 	AEidolonWarden(const FObjectInitializer& ObjectInitializer);
 };
 
-/** A boss of Hollowmoor or the Undercroft. Core/Bosses.inl has its numbers and attacks; Become says which one it is. */
+/** A boss of Hollowmoor or the Undercroft, or with BecomeMob one of the ordinary enemies. Core/Bosses.inl and Core/Mobs.inl have their numbers and attacks. */
 UCLASS()
 class AEidolonBoss : public AEidolonFighter
 {
@@ -174,6 +180,9 @@ public:
 	void Become(int32 Which, float Size, const FString& Weapon, float Reach, bool bBlunt);
 	/** Whether the model of Eidolon::Boss number Which has been imported. */
 	static bool IsImported(int32 Which);
+	/** Before BeginPlay: which of Eidolon::Mob this is. */
+	void BecomeMob(int32 Which);
+	static bool IsMobImported(int32 Which);
 	virtual void Tick(float DeltaSeconds) override;
 
 protected:
@@ -185,4 +194,6 @@ private:
 	UPROPERTY() UMaterialInstanceDynamic* HeapSkin = nullptr;
 	FString HeapName;
 	float Size = 1.f, Rear = 0.f, Lurch = 0.f;
+	/** What colours the heap. White leaves it as it was painted. */
+	FLinearColor Tint = FLinearColor::White;
 };

@@ -2,7 +2,7 @@
 
 A fantasy dungeon crawler for a party of three, being rebuilt in Unreal 4.27. The complete two-dungeon version that plays in a web browser is in [`browser/`](browser/README.md).
 
-A first slice of the move to Unreal: one warrior, a pair of hall guards, one Undercroft warden and the whole of Hollowmoor, with a paladin fighting beside you as the tank. The guards and the warden, all in the great hall, are the only enemies so far, there is no music yet, and the healer who completes the party of three is still to come.
+A move to Unreal in progress: one warrior with a paladin fighting beside him as the tank, both dungeons, their ten bosses and their ordinary enemies, placed where the browser game's maps put them. The hounds are not here yet, there is no music, and the healer who completes the party of three is still to come.
 
 **Status:** builds and opens in Unreal 4.27 on Windows. The combat rules and swing motion have automated tests; the Unreal layer is checked by playing it.
 
@@ -15,7 +15,7 @@ A first slice of the move to Unreal: one warrior, a pair of hall guards, one Und
 
 If the build fails, right-click `Eidolon.uproject`, choose *Generate Visual Studio project files*, open `Eidolon.sln` and build *Development Editor / Win64*. The Output window shows the errors. *Error while enumerating Visual Studio toolchains* means Visual Studio is not installed.
 
-The map looks empty in the editor: the castle, heroes and warden are made when you press Play.
+The map looks empty in the editor: the castle, heroes and enemies are made when you press Play.
 
 ## Update it
 
@@ -29,13 +29,17 @@ It finds the copy of the project you played last in your Documents folder, fetch
 
 ## Eidolon's own characters
 
-The six heroes, the Undercroft warden and the hall guard are Eidolon's own models, in `Art/Warrior`, `Art/Paladin`, `Art/Priest`, `Art/Mage`, `Art/Druid`, `Art/Ranger`, `Art/Warden` and `Art/Guard`. The priest, mage, druid and ranger stand just inside the garden gates, where the game begins, and do not fight yet (`AEidolonCompanion`). The ranger practises her draw while she waits. The updater brings them into Unreal under `Content/Eidolon` the first time, and again whenever the files change. If that fails, the game still runs with plain shapes, and the reason is in `Saved/EidolonImport.txt` and `Documents\eidolon-import-log.txt`.
+Every hero, boss and enemy is Eidolon's own model, one folder each in `Art`. The priest, mage, druid and ranger stand just inside the garden gates, where the game begins, and do not fight yet (`AEidolonCompanion`). The ranger practises her draw while she waits. The updater brings the models into Unreal under `Content/Eidolon` the first time, and again whenever the files change. If that fails, the game still runs with plain shapes, and the reason is in `Saved/EidolonImport.txt` and `Documents\eidolon-import-log.txt`. An enemy whose model did not come in is left out.
 
 The paladin carries a war hammer and a wooden shield. He follows you, joins in once a fight starts, and holds the enemy's attention: his blows count five times over, and he taunts anything that goes for someone else. He turns the enemy away from you, steps out of its wide attacks, and bashes with his shield when a heavy blow is coming, which cuts the damage he takes by 40% for five seconds. His health is at the top left. How he decides is in `Battle::Escort` in `Core/EidolonCore.cpp`.
 
-The warden carries his cleaver low until he sees you, then hunches behind it with his empty hand out. He has four blows: a haul down across you, a two-handed slam, a swat back the other way and a punch with his left fist.
+## Enemies
 
-Two hall guards stand either side of the carpet, past the tables, with the warden well behind them. They stand together (`Fighter::Pack`): fight one and you fight both. Each has a sword and a round steel shield, about a third of the warden's health and a fifth of the strength of his blows, and winds up a Shield Bash that Pummel stops. Everyone in the fight has a small health bar overhead; the bar at the top of the screen is for the one you have targeted.
+The bosses are described in `Core/Bosses.inl` and everyone else in `Core/Mobs.inl`. Where they stand comes from the browser game's maps: `node Art/Tools/packs.mjs` writes it into `Core/Packs.inl`.
+
+Enemies stand in packs (`Fighter::Pack`): fight one and you fight them all. None notices you through a wall. Archers, magisters and the like attack from a distance, so you have to close on them. A chaplain or herbalist mends whoever near them is worst hurt, unless Pummel stops it. A slime breaks into smaller ones when it dies. Everyone in the fight has a small health bar overhead; the bar at the top of the screen is for the one you have targeted.
+
+Some who have no model of their own wear another's: the herbalist the housemaid's, the courtier, handler and duellist the watchman's, and so on, as `Core/Mobs.inl` says. The slimes are the Curdle made small and coloured.
 
 With nothing targeted the warrior is relaxed, with the sword on his shoulder and his left arm free. Target an enemy and he takes up a low two-handed stance. His feet plant and step, so they do not slide; how he paces and steps is in `Animator::Pace` and `Animator::Footwork`. The path a foot takes through the air comes from the `WalkSwing` and `RunSwing` tables, which follow the way people walk and run.
 
@@ -80,7 +84,7 @@ Damage lands when the weapon does. A key pressed up to 0.4 s early is remembered
 | --- | --- |
 | `Source/Eidolon/Core` | Combat rules and swing motion in plain C++, with no Unreal types |
 | `Source/Eidolon/Core/Generated.inl` | Moves, timings and stats copied from the browser game |
-| `Source/Eidolon/EidolonFighter.*` | The jointed body, the warden and the guards |
+| `Source/Eidolon/EidolonFighter.*` | The jointed body, and each kind of fighter that wears it |
 | `Source/Eidolon/Core/EidolonRig.*` | Turns the animator's pose into a full body with knees, elbows and gripping hands |
 | `Source/Eidolon/EidolonModel.*` | Wears one of Eidolon's own models |
 | `Art`, `Content/Python` | Model files, and the script that brings them into Unreal |
@@ -92,10 +96,10 @@ Damage lands when the weapon does. A key pressed up to 0.4 s early is remembered
 | `Source/Eidolon/EidolonCastle.*` | The gardens, the castle and the undercroft: puts the pieces, plants and lights in place |
 | `Art/Castle`, `Art/Tools/castle.mjs`, `Art/Tools/castle.py` | The castle's pieces and surfaces, and the tools that make them from the browser game's layout |
 | `Art/Tools/models` | Every prop, tree and piece of stonework in the two dungeons, modelled in code to the look of `Art/Designs/castle-look.jpg` |
-| `Art/Designs` | Design pictures for the enemies and the castle that are still to be modelled; the game does not read them |
+| `Art/Designs` | Design pictures for the enemies and the castle; the game does not read them |
 | `Art/Tools/painted.py` | Turns paintings of stone, slate, wood, cloth and grass into the castle's repeating surfaces, in the same style as the heroes |
 | `Source/Eidolon/EidolonHall.*`, `EidolonHUD.*` | The plain room used if the castle has not been imported, and the on-screen bars |
 | `Tests/run.sh` | Tests the core without Unreal: motion against a recording of the browser game, then 1,000 whole fights, alone and with the paladin |
 | `Tools/export.mjs` | Copies the numbers again after a change to the browser game: `node Tools/export.mjs` |
 
-There is no healer yet, so you have 1.6 times the health, the paladin has 2.9 times, and the warden does 70% damage. The warden also has 1.3 times the health, since two of you are hitting it. These settings are at the top of `Battle` in `Core/EidolonCore.h`.
+There is no healer yet, so you have 1.6 times the health, the paladin has 2.9 times, and enemies do 70% damage. Some also have more health, since two of you are hitting them. These settings are at the top of `Battle` in `Core/EidolonCore.h`.
