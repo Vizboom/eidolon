@@ -189,6 +189,15 @@ static void GettingOut()
 	Out_ = SetOut(Poor);
 	Expect(Lose(Out_, Poor).Items == 3 && Poor.Stash.empty() && Poor.Bank == 50, "but dying loses it all");
 
+	// A save from before the stations keeps what it had stored safe.
+	Progress Had; Had.Stash = {Plain(Iron), Gear(SlotHelm)};
+	const std::string Now = Had.Save();
+	std::string Then = Now;
+	const size_t At = Then.find(";built=");
+	Then.replace(At, Then.find(';', At + 1) - At, ";ranks=1,0,0,0,0,0,0,");
+	Progress Old_, New_; Old_.Load(Then); New_.Load(Now);
+	Expect(Old_.Stashed() && Old_.Stash.size() == 2 && !New_.Stashed(), "an old save keeps its stash");
+
 	// Travelling on leaves behind what was picked up, not what was set out with.
 	Progress Mover; Mover.Stash = {Plain(Iron), Gear(SlotHelm)};
 	Run Moving = SetOut(Mover);

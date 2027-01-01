@@ -109,7 +109,7 @@ Pick a hero along the top. All six have their own gear and training, and you can
 | Enchanting Table | 30 | 10 wax, 6 stitching, Ysolde's Tuning Fork | Lays an enchantment on a weapon or armour, and breaks unwanted gear down into the dust that takes |
 | Jeweler's Table | 45 | 10 iron, 8 wax, the Crown of the Hollow King | Makes necklaces and trinkets, and sets gems. Bosses carry gems from level 45 |
 
-**Until the Stash is built, what you bring home stays in your bag.** It goes out with you on the next run, and is lost if you die.
+**Until the Stash is built, what you bring home stays in your bag.** It goes out with you on the next run, and is lost if you die. A save from before the stations that had things stored starts with the Stash already built.
 
 **Potions** give a boon and nothing else: more damage, less damage taken, quicker swings, rage at once, or (the whetstone) more critical blows. Choose up to two kinds at the Cauldron, and up to three of each go into your bag when you set out. One can be drunk every 30 seconds. At the dummies they are not used up.
 

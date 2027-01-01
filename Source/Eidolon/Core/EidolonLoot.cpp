@@ -675,6 +675,8 @@ std::string Progress::Save() const
 
 void Progress::Load(const std::string& Text)
 {
+	// A save from before there were stations: only those have upgrade ranks in them.
+	bool bOld = false;
 	for (const std::string& Entry : Parts(Text, ';'))
 	{
 		const size_t Equals = Entry.find('=');
@@ -693,6 +695,7 @@ void Progress::Load(const std::string& Text)
 			Stash.clear();
 			for (const std::string& One : List) { const Thing T = Decode(One); if (T.IsSet() && Stash.size() < 4000) Stash.push_back(T); }
 		}
+		else if (Name == "ranks") bOld = true;
 		else if (Name == "bags") Bags = Within(Number, 0, MostBags);
 		else if (Name == "built")
 		{
@@ -718,6 +721,8 @@ void Progress::Load(const std::string& Text)
 				for (int i = 0; i < TalentCount && i < static_cast<int>(List.size()); ++i) Talents[H][i] = static_cast<unsigned char>(Within(std::atoi(List[static_cast<size_t>(i)].c_str()), 0, 3));
 		}
 	}
+	// What such a save had stored was safe, and stays so.
+	if (bOld && !Stash.empty()) Built[StationStash] = true;
 }
 
 Pile Roll(const Progress& Career, const Foe& Killed, Rng& Random)
