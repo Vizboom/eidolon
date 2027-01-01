@@ -186,6 +186,20 @@ public:
 	AEidolonWarden(const FObjectInitializer& ObjectInitializer);
 };
 
+/** A stuffed dummy on a post, in the armory. Battle::AddDummy has it stand and take whatever it is given. */
+UCLASS()
+class AEidolonDummy : public AEidolonFighter
+{
+	GENERATED_BODY()
+
+public:
+	AEidolonDummy(const FObjectInitializer& ObjectInitializer);
+	virtual void Tick(float DeltaSeconds) override;
+
+protected:
+	virtual void BeginPlay() override;
+};
+
 /** A boss of Hollowmoor or the Undercroft, or with BecomeMob one of the ordinary enemies. Core/Bosses.inl and Core/Mobs.inl have their numbers and attacks. */
 UCLASS()
 class AEidolonBoss : public AEidolonFighter

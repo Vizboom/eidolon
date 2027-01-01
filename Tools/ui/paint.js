@@ -536,10 +536,91 @@ const LOOT = {
     for (const x of [42, 54]) disc(g, x, 45, 4, '#2a1202');
     shine(g, [[34, 26], [22, 6], [40, 20]], lin(g, 22, 6, 40, 26, ...BRASS), '#2a1a04', 1); shine(g, [[62, 26], [74, 6], [56, 20]], lin(g, 74, 6, 56, 26, ...BRASS), '#2a1a04', 1);
   },
+  Dust(g) {
+    glow(g, 48, 56, 40, '#a070ff', .55);
+    shine(g, [[30, 40], [66, 40], [78, 74], [64, 86], [32, 86], [18, 74]], rad(g, 40, 56, 2, 46, '#c8b0ff', '#6a48b8', '#241448'), '#150a2a');
+    g.strokeStyle = lin(g, 30, 30, 66, 40, ...BRASS); g.lineWidth = 6; poly(g, [[32, 38], [64, 38]], false); g.stroke();
+    shine(g, [[34, 34], [40, 20], [56, 20], [62, 34]], lin(g, 34, 20, 62, 34, '#b9884f', '#6f4522'), '#170c04', 1.4);
+    sparks(g, 48, 60, 12, 24, '#f0e4ff');
+  },
+  Ruby(g) {
+    glow(g, 48, 48, 38, '#c01828', .55);
+    shine(g, [[34, 20], [62, 20], [80, 40], [48, 84], [16, 40]], lin(g, 16, 20, 80, 84, '#ffb0b0', '#c01828', '#3a0208'), '#3a0208', 2);
+    shine(g, [[34, 20], [62, 20], [64, 40], [32, 40]], lin(g, 32, 20, 64, 40, '#ffffff', '#ffb0b0', '#c01828'), '#3a0208', 1.2);
+    g.strokeStyle = '#ffffff66'; g.lineWidth = 1.2; poly(g, [[16, 40], [80, 40]], false); g.stroke(); poly(g, [[32, 40], [48, 84], [64, 40]], false); g.stroke();
+    sparks(g, 40, 32, 4, 12, '#ffffff');
+  },
+  Sapphire(g) {
+    glow(g, 48, 48, 38, '#2050d0', .55);
+    shine(g, [[34, 20], [62, 20], [80, 40], [48, 84], [16, 40]], lin(g, 16, 20, 80, 84, '#b8d0ff', '#2050d0', '#081848'), '#081848', 2);
+    shine(g, [[34, 20], [62, 20], [64, 40], [32, 40]], lin(g, 32, 20, 64, 40, '#ffffff', '#b8d0ff', '#2050d0'), '#081848', 1.2);
+    g.strokeStyle = '#ffffff66'; g.lineWidth = 1.2; poly(g, [[16, 40], [80, 40]], false); g.stroke(); poly(g, [[32, 40], [48, 84], [64, 40]], false); g.stroke();
+    sparks(g, 40, 32, 4, 12, '#ffffff');
+  },
+  Emerald(g) {
+    glow(g, 48, 48, 38, '#18a050', .55);
+    shine(g, [[34, 20], [62, 20], [80, 40], [48, 84], [16, 40]], lin(g, 16, 20, 80, 84, '#b8ffc8', '#18a050', '#043818'), '#043818', 2);
+    shine(g, [[34, 20], [62, 20], [64, 40], [32, 40]], lin(g, 32, 20, 64, 40, '#ffffff', '#b8ffc8', '#18a050'), '#043818', 1.2);
+    g.strokeStyle = '#ffffff66'; g.lineWidth = 1.2; poly(g, [[16, 40], [80, 40]], false); g.stroke(); poly(g, [[32, 40], [48, 84], [64, 40]], false); g.stroke();
+    sparks(g, 40, 32, 4, 12, '#ffffff');
+  },
+  Topaz(g) {
+    glow(g, 48, 48, 38, '#e0a010', .55);
+    shine(g, [[34, 20], [62, 20], [80, 40], [48, 84], [16, 40]], lin(g, 16, 20, 80, 84, '#fff0a8', '#e0a010', '#5a3404'), '#5a3404', 2);
+    shine(g, [[34, 20], [62, 20], [64, 40], [32, 40]], lin(g, 32, 20, 64, 40, '#ffffff', '#fff0a8', '#e0a010'), '#5a3404', 1.2);
+    g.strokeStyle = '#ffffff66'; g.lineWidth = 1.2; poly(g, [[16, 40], [80, 40]], false); g.stroke(); poly(g, [[32, 40], [48, 84], [64, 40]], false); g.stroke();
+    sparks(g, 40, 32, 4, 12, '#ffffff');
+  },
+  Fury(g) {
+    glow(g, 48, 58, 36, '#d8301a', .45);
+    const flask = () => { g.beginPath(); g.moveTo(40, 18); g.lineTo(56, 18); g.lineTo(56, 36); g.bezierCurveTo(80, 46, 80, 86, 48, 86); g.bezierCurveTo(16, 86, 16, 46, 40, 36); g.closePath(); };
+    shadow(g, 6, 3); flask(); g.fillStyle = '#cfe4ec55'; g.fill(); noShadow(g);
+    g.save(); flask(); g.clip(); g.fillStyle = rad(g, 38, 56, 3, 44, '#ffb090', '#d8301a', '#4a0602'); g.fillRect(12, 46, 72, 44); g.restore();
+    g.strokeStyle = '#101418'; g.lineWidth = 2; flask(); g.stroke();
+    shine(g, [[38, 10], [58, 10], [56, 20], [40, 20]], lin(g, 38, 0, 58, 0, '#b9884f', '#6f4522'), '#170c04', 1.2);
+    g.strokeStyle = '#ffffff99'; g.lineWidth = 3.4; g.beginPath(); g.moveTo(30, 58); g.bezierCurveTo(29, 68, 34, 76, 42, 78); g.stroke();
+    disc(g, 54, 60, 3, '#ffffff66'); disc(g, 46, 70, 2, '#ffffff55');
+  },
+  Stoneskin(g) {
+    glow(g, 48, 58, 36, '#8a7a62', .45);
+    const flask = () => { g.beginPath(); g.moveTo(40, 18); g.lineTo(56, 18); g.lineTo(56, 36); g.bezierCurveTo(80, 46, 80, 86, 48, 86); g.bezierCurveTo(16, 86, 16, 46, 40, 36); g.closePath(); };
+    shadow(g, 6, 3); flask(); g.fillStyle = '#cfe4ec55'; g.fill(); noShadow(g);
+    g.save(); flask(); g.clip(); g.fillStyle = rad(g, 38, 56, 3, 44, '#e8e0d0', '#8a7a62', '#332a1c'); g.fillRect(12, 46, 72, 44); g.restore();
+    g.strokeStyle = '#101418'; g.lineWidth = 2; flask(); g.stroke();
+    shine(g, [[38, 10], [58, 10], [56, 20], [40, 20]], lin(g, 38, 0, 58, 0, '#b9884f', '#6f4522'), '#170c04', 1.2);
+    g.strokeStyle = '#ffffff99'; g.lineWidth = 3.4; g.beginPath(); g.moveTo(30, 58); g.bezierCurveTo(29, 68, 34, 76, 42, 78); g.stroke();
+    disc(g, 54, 60, 3, '#ffffff66'); disc(g, 46, 70, 2, '#ffffff55');
+  },
+  Quicksilver(g) {
+    glow(g, 48, 58, 36, '#9ab4c8', .45);
+    const flask = () => { g.beginPath(); g.moveTo(40, 18); g.lineTo(56, 18); g.lineTo(56, 36); g.bezierCurveTo(80, 46, 80, 86, 48, 86); g.bezierCurveTo(16, 86, 16, 46, 40, 36); g.closePath(); };
+    shadow(g, 6, 3); flask(); g.fillStyle = '#cfe4ec55'; g.fill(); noShadow(g);
+    g.save(); flask(); g.clip(); g.fillStyle = rad(g, 38, 56, 3, 44, '#ffffff', '#9ab4c8', '#384a5a'); g.fillRect(12, 46, 72, 44); g.restore();
+    g.strokeStyle = '#101418'; g.lineWidth = 2; flask(); g.stroke();
+    shine(g, [[38, 10], [58, 10], [56, 20], [40, 20]], lin(g, 38, 0, 58, 0, '#b9884f', '#6f4522'), '#170c04', 1.2);
+    g.strokeStyle = '#ffffff99'; g.lineWidth = 3.4; g.beginPath(); g.moveTo(30, 58); g.bezierCurveTo(29, 68, 34, 76, 42, 78); g.stroke();
+    disc(g, 54, 60, 3, '#ffffff66'); disc(g, 46, 70, 2, '#ffffff55');
+  },
+  RageElixir(g) {
+    glow(g, 48, 58, 36, '#e0700a', .45);
+    const flask = () => { g.beginPath(); g.moveTo(40, 18); g.lineTo(56, 18); g.lineTo(56, 36); g.bezierCurveTo(80, 46, 80, 86, 48, 86); g.bezierCurveTo(16, 86, 16, 46, 40, 36); g.closePath(); };
+    shadow(g, 6, 3); flask(); g.fillStyle = '#cfe4ec55'; g.fill(); noShadow(g);
+    g.save(); flask(); g.clip(); g.fillStyle = rad(g, 38, 56, 3, 44, '#ffd080', '#e0700a', '#4a1c02'); g.fillRect(12, 46, 72, 44); g.restore();
+    g.strokeStyle = '#101418'; g.lineWidth = 2; flask(); g.stroke();
+    shine(g, [[38, 10], [58, 10], [56, 20], [40, 20]], lin(g, 38, 0, 58, 0, '#b9884f', '#6f4522'), '#170c04', 1.2);
+    g.strokeStyle = '#ffffff99'; g.lineWidth = 3.4; g.beginPath(); g.moveTo(30, 58); g.bezierCurveTo(29, 68, 34, 76, 42, 78); g.stroke();
+    disc(g, 54, 60, 3, '#ffffff66'); disc(g, 46, 70, 2, '#ffffff55');
+  },
+  Whetstone(g) {
+    shine(g, [[12, 60], [62, 34], [86, 46], [36, 74]], lin(g, 12, 34, 86, 74, '#d8d4cc', '#8a857c', '#45423c'), '#1c1a17');
+    shine(g, [[12, 60], [36, 74], [36, 84], [12, 70]], '#55524b', '#1c1a17'); shine(g, [[36, 74], [86, 46], [86, 56], [36, 84]], lin(g, 36, 46, 86, 84, '#8a857c', '#45423c'), '#1c1a17');
+    shine(g, [[40, 46], [84, 10], [88, 14], [46, 52]], lin(g, 40, 10, 88, 52, ...STEEL), '#14181d', 1.2);
+    sparks(g, 44, 50, 8, 16, '#ffe8a0');
+  },
 };
 function paintLoot(name) { const c = canvas(96, 96), g = c.getContext('2d'); seed = 301 + name.length * 17; LOOT[name](g); noShadow(g); return c; }
 
-// ------------------------------------------------------------------ the gear places, in the order of Loot::ESlot
+// ------------------------------------------------------------------ the gear places, in the order of Loot::ESlot, then a staff and a bow for weapons that are one
 
 const STEEL = ['#eef4fa', '#8d98a4', '#2f363f'];
 const WEAR = {
@@ -590,6 +671,40 @@ const WEAR = {
     shine(g, [[30, 74], [66, 74], [62, 86], [34, 86]], lin(g, 30, 0, 66, 0, ...BRASS));
     g.strokeStyle = lin(g, 32, 40, 64, 74, ...BRASS); g.lineWidth = 3; for (const x of [40, 56]) { poly(g, [[x, 40], [x, 74]], false); g.stroke(); }
     sparks(g, 48, 56, 8, 18, '#cfe8ff');
+  },
+  Weapon(g) {
+    g.save(); g.translate(48, 48); g.rotate(.75);
+    shine(g, [[-7, -42], [0, -50], [7, -42], [6, 14], [-6, 14]], lin(g, -7, 0, 7, 0, ...STEEL), '#14181d', 1.4);
+    g.strokeStyle = '#14181d88'; g.lineWidth = 1.4; poly(g, [[0, -42], [0, 12]], false); g.stroke();
+    shine(g, [[-22, 14], [22, 14], [20, 22], [-20, 22]], lin(g, -22, 0, 22, 0, ...BRASS), '#2a1a04', 1.2);
+    shine(g, [[-5, 22], [5, 22], [5, 40], [-5, 40]], lin(g, -5, 0, 5, 0, '#8a5a32', '#4a2c14'), '#170c04', 1.2);
+    disc(g, 0, 45, 7, rad(g, -3, 42, 1, 10, ...BRASS)); disc(g, 0, 18, 3, '#b0140e'); g.restore();
+  },
+  Cloak(g) {
+    shine(g, [[34, 14], [62, 14], [84, 80], [66, 86], [56, 74], [46, 88], [32, 76], [12, 82]], lin(g, 12, 14, 84, 88, '#c0342a', '#7a1a1e', '#3a0a0c'), '#1a0204', 1.8);
+    g.strokeStyle = '#00000055'; g.lineWidth = 3; for (const [a, b] of [[40, 30], [48, 48], [56, 66]]) { g.beginPath(); g.moveTo(a, 22); g.quadraticCurveTo(a - 4, 54, b, 78); g.stroke(); }
+    g.strokeStyle = lin(g, 30, 10, 66, 24, ...BRASS); g.lineWidth = 5; g.beginPath(); g.moveTo(34, 15); g.quadraticCurveTo(48, 28, 62, 15); g.stroke();
+    for (const x of [34, 62]) disc(g, x, 15, 5.5, rad(g, x - 2, 13, 1, 8, ...BRASS));
+  },
+  Hat(g) {
+    shine(g, [[8, 66], [30, 56], [66, 56], [88, 66], [70, 76], [26, 76]], lin(g, 8, 56, 88, 76, '#8a5a32', '#4a2c14', '#241206'), '#170c04', 1.6);
+    shine(g, [[28, 62], [34, 26], [48, 20], [62, 26], [68, 62], [48, 68]], lin(g, 28, 20, 68, 68, '#a8703c', '#5e3818', '#2c1808'), '#170c04', 1.6);
+    g.strokeStyle = lin(g, 28, 0, 68, 0, ...BRASS); g.lineWidth = 7; g.beginPath(); g.moveTo(30, 54); g.quadraticCurveTo(48, 62, 66, 54); g.stroke();
+    shine(g, [[62, 50], [70, 22], [82, 8], [80, 28], [68, 52]], lin(g, 62, 8, 82, 52, '#f4f0e4', '#9fb8d8'), '#23344a', 1.2);
+  },
+  Staff(g) {
+    g.save(); g.translate(48, 48); g.rotate(.6);
+    shine(g, [[-4, -24], [4, -24], [3, 46], [-3, 46]], lin(g, -4, 0, 4, 0, '#a8703c', '#4a2c14'), '#170c04', 1.3);
+    g.strokeStyle = lin(g, -16, -46, 16, -20, ...BRASS); g.lineWidth = 4; g.beginPath(); g.arc(0, -34, 13, .25 * Math.PI, .75 * Math.PI, false); g.stroke();
+    g.beginPath(); g.moveTo(-9, -25); g.quadraticCurveTo(-20, -38, -8, -48); g.moveTo(9, -25); g.quadraticCurveTo(20, -38, 8, -48); g.stroke();
+    glow(g, 0, -35, 20, '#60c0ff', .7); disc(g, 0, -35, 9, rad(g, -3, -38, 1, 12, '#ffffff', '#3a90e0', '#0a2448')); g.restore();
+  },
+  Bow(g) {
+    g.save(); g.translate(48, 48); g.rotate(.6);
+    g.lineCap = 'round'; g.strokeStyle = '#170c04'; g.lineWidth = 9; const limb = () => { g.beginPath(); g.moveTo(-14, -42); g.bezierCurveTo(16, -30, 16, -10, 8, 0); g.bezierCurveTo(16, 10, 16, 30, -14, 42); };
+    shadow(g, 6, 3); limb(); g.stroke(); noShadow(g); g.strokeStyle = lin(g, -14, -42, 16, 42, '#c08850', '#6f4522', '#c08850'); g.lineWidth = 6; limb(); g.stroke();
+    g.strokeStyle = '#e8e0c8'; g.lineWidth = 1.6; poly(g, [[-14, -42], [-14, 42]], false); g.stroke();
+    g.strokeStyle = lin(g, 0, -8, 16, 8, ...BRASS); g.lineWidth = 9; poly(g, [[9, -7], [9, 7]], false); g.stroke(); g.restore();
   },
 };
 function paintWear(name) { const c = canvas(96, 96), g = c.getContext('2d'); seed = 401 + name.length * 13; WEAR[name](g); noShadow(g); return c; }

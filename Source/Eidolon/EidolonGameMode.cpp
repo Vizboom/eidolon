@@ -143,6 +143,15 @@ void AEidolonGameMode::Furnish()
 	Armory = World->SpawnActor<AEidolonArmory>(Hearth, FRotator::ZeroRotator, Always);
 	Portrait = World->SpawnActor<ACameraActor>(Hearth + FVector(-PortraitAway, 0.f, PortraitHigh), FRotator::ZeroRotator, Always);
 	if (Portrait) Portrait->GetCameraComponent()->bConstrainAspectRatio = false; // no black bars
+	for (int32 i = 0; i < AEidolonArmory::DummyCount; ++i)
+	{
+		const FVector At = Hearth + AEidolonArmory::DummyAt(i) + FVector(0.f, 0.f, 95.f);
+		const FRotator Facing(0.f, (Hearth + FVector(-450.f, 0.f, 95.f) - At).Rotation().Yaw, 0.f);
+		if (AEidolonDummy* Dummy = World->SpawnActor<AEidolonDummy>(At, Facing, Always)) Dummies.Add(Dummy);
+	}
+	// The last has been knocked about until there is little left of it, for the blows that only finish.
+	if (Dummies.Num() == AEidolonArmory::DummyCount) Dummies.Last()->Title = TEXT("Battered Dummy");
+	ShowDummies();
 	for (const FStand& One : HeroStands)
 	{
 		// Each looks towards the middle of the room's near end, where the hero comes in.
@@ -196,7 +205,8 @@ void AEidolonGameMode::GoHome()
 	Hero->ResetBody(Hearth + FVector(-560.f, 0.f, 97.f), 0.f);
 	if (AController* Player = Hero->GetController()) Player->SetControlRotation(FRotator(-8.f, 0.f, 0.f));
 	CullIn = 0.f;
-	if (Armory) Armory->Show(Career.Ranks);
+	if (Armory) Armory->Show(Career.Built);
+	ShowDummies();
 	Arrange();
 	Dress();
 }
@@ -209,6 +219,7 @@ void AEidolonGameMode::Show(int32 Which)
 	Pane = Which;
 	if (bWas == bNow) return;
 	PaneFor = 0.f;
+	if (bNow) Rest();
 	Hero->GetCharacterMovement()->StopMovementImmediately();
 	Hero->SetActorHiddenInGame(bNow);
 	Arrange();
@@ -248,12 +259,97 @@ void AEidolonGameMode::TurnFigure(float Radians)
 void AEidolonGameMode::Manage(const Eidolon::Ui::Orders& Do)
 {
 	const int32 Who = Career.Hero;
-	if (!Eidolon::Ui::Apply(Career, Do)) return;
+	if (!Eidolon::Ui::Apply(Career, Do, Chance)) return;
 	KeepCareer(true);
 	if (!bHome) return;
 	if (Career.Hero != Who) Arrange();
-	if (Armory) Armory->Show(Career.Ranks);
+	if (Armory) Armory->Show(Career.Built);
 	Dress();
+	// Newly built dummies join at once, and a change of gear or talents tells on the next blow.
+	if ((FirstDummy >= 0) != Career.Built[Eidolon::Loot::StationDummies])
+	{
+		ShowDummies();
+		StartBattle();
+	}
+	else if (!Battle.Units.empty())
+	{
+		Battle.Build = Eidolon::Loot::BuildFor(Career, Eidolon::Loot::HeroWarrior);
+		Battle.Arm();
+	}
+}
+
+void AEidolonGameMode::ShowDummies()
+{
+	for (AEidolonDummy* Dummy : Dummies) Dummy->SetDormant(!Career.Built[Eidolon::Loot::StationDummies]);
+}
+
+void AEidolonGameMode::Rest()
+{
+	Floaters.Empty();
+	if (FirstDummy < 0 || Battle.Units.empty()) return;
+	Eidolon::Fighter& Me = Battle.Units[0];
+	Me.Target = -1;
+	Me.bAuto = false;
+	Me.Pending = Me.Queued = Eidolon::EAbility::Count;
+	Me.BlowT = -1.f;
+	for (int32 i = 0; i < Dummies.Num(); ++i)
+	{
+		Battle.Units[FirstDummy + i].bEngaged = false;
+		Dummies[i]->SetOutlined(false);
+	}
+	Hero->bFighting = Hero->bAlert = false;
+}
+
+void AEidolonGameMode::Practise(float Dt)
+{
+	// The paladin is far off in the castle, and takes no part in this.
+	Battle.Units[FriendIndex()].bAlive = false;
+	const auto Place_ = [this](int32 Index)
+	{
+		const FVector At = BodyOf(Index)->GetActorLocation();
+		Battle.Units[Index].X = At.X / 100.f;
+		Battle.Units[Index].Y = At.Y / 100.f;
+		Battle.Units[Index].Z = At.Z / 100.f;
+	};
+	Place_(0);
+	for (int32 i = 0; i < Dummies.Num(); ++i) Place_(FirstDummy + i);
+	Eidolon::Fighter& Me = Battle.Units[0];
+	Me.Dir = FMath::DegreesToRadians(Hero->WantYaw);
+	Battle.Step(Dt);
+	if (!Hero->IsSteering()) Hero->WantYaw = FMath::RadiansToDegrees(Me.Dir);
+	Hero->bFighting = Battle.InCombat();
+	Hero->bAlert = Me.Target >= 0;
+	for (int32 i = 0; i < Dummies.Num(); ++i) Dummies[i]->SetOutlined(Me.Target == FirstDummy + i);
+	WatchCooldowns(Dt);
+}
+
+int32 AEidolonGameMode::NearStation() const
+{
+	if (!bHome || Pane != 0 || !Hero) return -1;
+	const FVector Here = Hero->GetActorLocation() - Hearth;
+	int32 Near = -1;
+	float Best = 240.f;
+	for (int32 i = 0; i < Eidolon::Loot::StationCount; ++i)
+	{
+		// Once the dummies are up they are for hitting, not for reading about.
+		if (i == Eidolon::Loot::StationDummies && Career.Built[i]) continue;
+		const float Away = FVector::Dist2D(Here, AEidolonArmory::StationAt(i));
+		if (Away < Best) { Best = Away; Near = i; }
+	}
+	return Near;
+}
+
+void AEidolonGameMode::Drink(int32 Slot)
+{
+	if (!CanFight() || !Hero || Battle.Units.empty() || Slot < 0 || Slot >= Eidolon::Loot::BeltSlots) return;
+	const int32 Item = Career.Belt[Slot];
+	if (Item < 0) return;
+	// Out on a run it is used up. At the dummies it is only a taste, so long as there is one to hand.
+	if ((bHome ? Career.Count(Item) : Eidolon::Loot::Carried(Delve, Item)) == 0) { Notice = TEXT("None left"); NoticeLeft = 1.2f; bTravelled = false; return; }
+	if (const char* Why = Battle.Drink(Item - Eidolon::Loot::FirstPotion)) { Notice = ANSI_TO_TCHAR(Why); NoticeLeft = 1.2f; bTravelled = false; return; }
+	if (!bHome) Eidolon::Loot::Use(Delve, Item);
+	Effects->Play(Eidolon::ESound::Combo, 0.6f);
+	Float(Hero, ANSI_TO_TCHAR(Eidolon::Loot::Item(Item).Name), Gold, 1.2f, 190.f);
 }
 
 void AEidolonGameMode::SetOut()
@@ -263,7 +359,7 @@ void AEidolonGameMode::SetOut()
 	// Straight to the hero: a blend would sweep half a kilometre across the castle.
 	if (APlayerController* Player = Cast<APlayerController>(Hero->GetController())) Player->SetViewTargetWithBlend(Hero, 0.f);
 	bHome = false;
-	Delve = Eidolon::Loot::Run();
+	Delve = Eidolon::Loot::SetOut(Career); // with the bag, or the potions on the belt
 	BeginAgain(0); // everyone back to their places, with the hero's training and gear as they are now
 	CullIn = 0.f;
 	if (AController* Player = Hero->GetController()) Player->SetControlRotation(FRotator(-12.f, HeroYaw, 0.f));
@@ -473,14 +569,26 @@ void AEidolonGameMode::StartBattle()
 		Battle.AddMob(Eidolon::FindMob(Spot.Mob), Spot.X, Spot.Y, FMath::DegreesToRadians(Spot.Yaw), Spot.Pack);
 		for (size_t u = First; u < Battle.Units.size() && Post < Posts.Num(); ++u) Battle.Units[u].Z = Posts[Post++].At.Z / 100.f;
 	}
-	Battle.AddPaladin(PaladinStart.X / 100.f, PaladinStart.Y / 100.f, FMath::DegreesToRadians(PaladinYaw));
 	Bodies.Reset();
 	Bodies.Add(Hero);
 	if (Warden) Bodies.Add(Warden);
 	for (AEidolonGuard* Guard : Guards) Bodies.Add(Guard);
 	for (AEidolonBoss* Boss : Bosses) Bodies.Add(Boss);
 	for (AEidolonBoss* Mob : Mobs) Bodies.Add(Mob);
+	FirstDummy = -1;
+	if (Career.Built[Eidolon::Loot::StationDummies] && Dummies.Num() > 0)
+	{
+		FirstDummy = Bodies.Num();
+		for (int32 i = 0; i < Dummies.Num(); ++i)
+		{
+			const FVector At = Dummies[i]->GetActorLocation();
+			const int32 Id = Battle.AddDummy(At.X / 100.f, At.Y / 100.f, Dummies.Num() > 2 && i == Dummies.Num() - 1 ? 0.15f : 1.f);
+			Battle.Units[Id].Z = At.Z / 100.f;
+			Bodies.Add(Dummies[i]);
+		}
+	}
 	Bodies.Add(Paladin);
+	Battle.AddPaladin(PaladinStart.X / 100.f, PaladinStart.Y / 100.f, FMath::DegreesToRadians(PaladinYaw)); // last, as FriendIndex has it
 	for (int32 i = 0; i < AbilityCount; ++i) { PressAge[i] = ReadyAge[i] = 99.f; bCooling[i] = bWasTempting[i] = false; }
 	Battle.OnEvent = [this](const Eidolon::Event& Event) { Happened(Event); };
 	// Nobody notices or shoots at anyone through a wall.
@@ -542,14 +650,14 @@ AEidolonFighter* AEidolonGameMode::BodyOf(int32 Index) const
 
 void AEidolonGameMode::UseAbility(int32 Slot)
 {
-	if (bHome || !Hero || Battle.Units.empty()) return;
+	if (!CanFight() || !Hero || Battle.Units.empty()) return;
 	PressAge[Slot] = 0.f;
 	if (const char* Why = Battle.Press(static_cast<Eidolon::EAbility>(Slot))) { Notice = ANSI_TO_TCHAR(Why); NoticeLeft = 1.2f; }
 }
 
 void AEidolonGameMode::SelectAt(const APlayerController* Player, float X, float Y, bool bKeep)
 {
-	if (bHome || !Player || Battle.Units.size() < 2) return;
+	if (!CanFight() || !Player || Battle.Units.size() < 2) return;
 	int32 Found = -1;
 	float Closest = 0.f;
 	FVector View;
@@ -573,7 +681,7 @@ void AEidolonGameMode::SelectAt(const APlayerController* Player, float X, float 
 
 void AEidolonGameMode::SelectNext(float ViewYaw)
 {
-	if (bHome || !Hero || Battle.Units.size() < 2) return;
+	if (!CanFight() || !Hero || Battle.Units.size() < 2) return;
 	const int32 Before = Battle.Units[0].Target;
 	Battle.SelectNext(FMath::DegreesToRadians(ViewYaw));
 	if (Battle.Units[0].Target < 0) { Notice = TEXT("No enemy near enough"); NoticeLeft = 1.2f; }
@@ -601,6 +709,13 @@ void AEidolonGameMode::Note(const TCHAR* When) const
 
 void AEidolonGameMode::EndPlay(const EEndPlayReason::Type Reason)
 {
+	// Shutting the game mid-run does not cost the potions taken from the stash.
+	if (!bHome && Career.Stashed())
+	{
+		Eidolon::Loot::Abandon(Delve);
+		Career.Stash.insert(Career.Stash.end(), Delve.Bag.begin(), Delve.Bag.end());
+		Delve.Bag.clear();
+	}
 	KeepCareer(true);
 	Super::EndPlay(Reason);
 }
@@ -647,7 +762,7 @@ void AEidolonGameMode::Reward(int32 Index)
 
 void AEidolonGameMode::LoseRun()
 {
-	const Eidolon::Loot::Haul Gone = Eidolon::Loot::Lose(Delve);
+	const Eidolon::Loot::Haul Gone = Eidolon::Loot::Lose(Delve, Career);
 	Lost.Empty();
 	if (Gone.Items > 0 || Gone.Coins > 0)
 		Lost = FString::Printf(TEXT("What you carried is lost: %d in the bag and %s. What you wear is still yours."), Gone.Items, ANSI_TO_TCHAR(Eidolon::Loot::Money(Gone.Coins).c_str()));
@@ -656,11 +771,11 @@ void AEidolonGameMode::LoseRun()
 
 bool AEidolonGameMode::Abandon(int32 What)
 {
-	if (!Delve.Carrying()) return true;
+	if (!Delve.Gathered()) return true;
 	if (Abandoning == What && AbandonLeft > 0.f)
 	{
 		AbandonLeft = 0.f;
-		Eidolon::Loot::Lose(Delve);
+		Eidolon::Loot::Abandon(Delve);
 		return true;
 	}
 	Abandoning = What;
@@ -702,7 +817,7 @@ void AEidolonGameMode::Scavenge(float Dt)
 	// The run is over. Everything that was in the way goes back to its place, and he goes home.
 	BeginAgain(0);
 	GoHome();
-	FString News = FString::Printf(TEXT("You got out!  %s banked and %d in the stash."), ANSI_TO_TCHAR(Eidolon::Loot::Money(Out.Coins).c_str()), Out.Items - Out.Sold);
+	FString News = FString::Printf(TEXT("You got out!  %s banked and %d in %s."), ANSI_TO_TCHAR(Eidolon::Loot::Money(Out.Coins).c_str()), Out.Items - Out.Sold, Career.Stashed() ? TEXT("the stash") : TEXT("your bag"));
 	if (Out.Sold > 0) News += FString::Printf(TEXT("  %d would not fit, and sold for %s."), Out.Sold, ANSI_TO_TCHAR(Eidolon::Loot::Money(Out.SoldFor).c_str()));
 	Announce(News, 7.f, true);
 	Effects->Play(Eidolon::ESound::Slain, 0.8f);
@@ -752,6 +867,7 @@ void AEidolonGameMode::Tick(float DeltaSeconds)
 	if (bHome)
 	{
 		Linger(Dt);
+		if (FirstDummy >= 0) Practise(Dt);
 		NoticeLeft -= DeltaSeconds;
 		for (FEidolonFloater& F : Floaters) F.Age += DeltaSeconds;
 		Floaters.RemoveAll([](const FEidolonFloater& F) { return F.Age > 1.1f; });
@@ -1042,7 +1158,7 @@ void AEidolonGameMode::Landed(const Eidolon::Event& Event, AEidolonFighter* From
 	const FVector Edge = To->GetActorLocation() - Way.GetSafeNormal2D() * To->GetCapsuleComponent()->GetScaledCapsuleRadius() * 0.7f + FVector(0.f, 0.f, 25.f);
 	Effects->Burst(Edge, Way, Impact, To == Hero ? Blood : Event.bCrit || Event.Ability == Eidolon::EAbility::Hammer ? Gold : Ember);
 	To->Flash(Event.bCrit ? FLinearColor(1.4f, 1.f, 0.4f) : To == Hero ? FLinearColor(0.9f, 0.05f, 0.02f) : FLinearColor(0.7f, 0.55f, 0.45f));
-	if (Air)
+	if (Air && !Dummies.Contains(To)) // straw does not bleed
 	{
 		Air->Splash(Edge, Way, Impact);
 		if (Impact > 0.35f) Air->Stain(Edge + Way.GetSafeNormal2D() * 70.f, 25.f + Impact * 55.f, To);

@@ -651,7 +651,7 @@ namespace Eidolon
 	}
 	void Battle::Reset(float X, float Y, float Dir)
 	{
-		Units.clear(); Time = 0;
+		Units.clear(); Time = 0; Meter = DamageMeter();
 		Fighter P; P.Stats = GWarlord; P.Stats.Health *= HeroHealthScale; P.Health = P.Stats.Health; P.X = X; P.Y = Y; P.Dir = Dir; P.bPlayer = P.bAlly = true; P.Style = EStyle::Two;
 		Units.push_back(P);
 		Arm();
@@ -702,6 +702,46 @@ namespace Eidolon
 		F.Pack = Pack;
 		F.AbilityT[0] *= 0.6f + Random.Next() * 0.8f; // two of them should not strike as one
 		return Id;
+	}
+	int Battle::AddDummy(float X, float Y, float Share)
+	{
+		const FighterStats Stuffed{100000.f, 0.f, 0.f, 0.f, 0.f, 0.5f};
+		const int Id = AddFoe(Stuffed, EStyle::One, X, Y, 0.f, nullptr, nullptr);
+		Fighter& F = Units[static_cast<size_t>(Id)];
+		F.bDummy = true; F.Hold = Share; F.Health = F.Stats.Health * Share;
+		return Id;
+	}
+	const char* Battle::Drink(int Potion)
+	{
+		Fighter& P = Units[0];
+		if (Potion < 0 || Potion >= PotionCount) return "Nothing to drink";
+		if (!P.bAlive) return "You are dead";
+		if (P.PotionWait > 0) return "Not ready yet";
+		P.PotionWait = PotionEvery;
+		if (Potion == PotionFury) P.FuryT = 20.f;
+		if (Potion == PotionStoneskin) P.StoneT = 20.f;
+		if (Potion == PotionQuicksilver) P.QuickT = 20.f;
+		if (Potion == PotionRage) P.Rage = std::min(100.f, P.Rage + 50.f);
+		if (Potion == PotionWhetstone) P.WhetT = 300.f;
+		return nullptr;
+	}
+	void DamageMeter::Hit(int Kind, float Amount)
+	{
+		if (!bRunning)
+		{
+			const float Last = Total > 0 ? PerSecond() : Before;
+			*this = DamageMeter();
+			Before = Last;
+			bRunning = true;
+		}
+		Seconds += Since;
+		Since = 0;
+		Total += Amount;
+		if (Kind >= 0 && Kind < Kinds) By[Kind] += Amount;
+	}
+	void DamageMeter::Step(float Dt)
+	{
+		if (bRunning && (Since += Dt) > Rest) { bRunning = false; Since = 0; }
 	}
 	int Battle::AddPaladin(float X, float Y, float Dir)
 	{
@@ -764,12 +804,14 @@ namespace Eidolon
 		if (!D.bAlive) return;
 		float V = Coef * S.Stats.Power * (0.95f + Random.Next() * 0.1f) * (S.bAlly ? 1.f : FoeDamageScale) * (D.ShieldT > 0 ? 1.f - DawnGuard : 1.f);
 		const bool bReckless = S.RecklessT > 0;
-		const bool bCrit = bCanCrit && S.bAlly && Random.Next() < S.Stats.Crit + (bReckless ? 0.3f : 0.f);
+		const bool bCrit = bCanCrit && S.bAlly && Random.Next() < S.Stats.Crit + (bReckless ? 0.3f : 0.f) + (S.WhetT > 0 ? 0.08f : 0.f);
 		if (bCrit) V *= 1.6f + (S.bPlayer ? Build.CritDamage : 0.f);
 		if (bReckless) V *= 1.15f;
-		if (D.bPlayer) V *= 1.f - std::min(0.6f, Build.Ward + (D.LastStandT > 0 ? 0.3f : 0.f) + (D.BraceT > 0 ? Build.Brace : 0.f));
+		if (S.FuryT > 0) V *= 1.2f;
+		if (D.bPlayer) V *= 1.f - std::min(0.6f, Build.Ward + (D.LastStandT > 0 ? 0.3f : 0.f) + (D.BraceT > 0 ? Build.Brace : 0.f) + (D.StoneT > 0 ? 0.2f : 0.f));
 		V = std::round(V * (1.f - std::min(0.7f, D.Stats.Armour)));
-		D.Health = std::max(0.f, D.Health - V);
+		D.Health = std::max(D.bDummy ? 1.f : 0.f, D.Health - V);
+		if (D.bDummy) { D.IdleT = 0; Meter.Hit(bBleed ? DamageMeter::Bleeding : static_cast<int>(Ability), V); }
 		if (D.bPlayer) D.Rage = std::min(100.f, D.Rage + std::min(12.f, 2.f + V / D.Stats.Health * 60.f));
 		if (!D.bAlly && S.bAlly) { Engage(Target, Source); D.Threat.resize(Units.size(), 0.f); D.Threat[static_cast<size_t>(Source)] += V * (S.bPlayer ? 1.f + Build.Threat : TankThreat); }
 		Emit(EEvent::Hit, Source, Target, V, bCrit, Ability, Cast, 0, 0, bBleed);
@@ -931,7 +973,8 @@ namespace Eidolon
 		const Fighter& Foe = Units[static_cast<size_t>(U.Target)];
 		if (!Foe.bAlive || Dist(U, Foe) > (U.bAlly ? 3.4f + Foe.Stats.Radius : U.Reach > 0 ? U.Reach + 1.5f : 3.f + U.Stats.Radius)) return;
 		if (!U.bAlly && U.Reach > 0 && CanSee && !CanSee(U, Foe)) return;
-		U.SwingT = 2.f / (U.bPlayer ? U.Haste : 1.f); U.Dir = AngleTo(U, Foe); U.BlowT = ContactTime(U.Style, U.Haste); U.BlowTarget = U.Target;
+		const float Quick = U.bPlayer ? U.Haste * (U.QuickT > 0 ? 1.25f : 1.f) : 1.f;
+		U.SwingT = 2.f / Quick; U.Dir = AngleTo(U, Foe); U.BlowT = ContactTime(U.Style, U.bPlayer ? Quick : U.Haste); U.BlowTarget = U.Target;
 		if (U.bPlayer) U.Rage = std::min(100.f, U.Rage + 9.f);
 		Emit(EEvent::Swing, Index, U.Target);
 	}
@@ -1119,6 +1162,8 @@ namespace Eidolon
 		P.RecklessT = std::max(0.f, P.RecklessT - Dt);
 		P.LastStandT = std::max(0.f, P.LastStandT - Dt);
 		P.BraceT = std::max(0.f, P.BraceT - Dt);
+		for (float* Left : {&P.FuryT, &P.StoneT, &P.QuickT, &P.WhetT, &P.PotionWait}) *Left = std::max(0.f, *Left - Dt);
+		Meter.Step(Dt);
 		Storm(Dt);
 		if (P.Queued != EAbility::Count)
 		{
@@ -1142,6 +1187,14 @@ namespace Eidolon
 				Escort(static_cast<int>(i), Dt);
 			}
 			if (U.BleedT > 0) { U.BleedT -= Dt; if ((U.BleedTick -= Dt) <= 0) { U.BleedTick += 3.f; Damage(0, static_cast<int>(i), 0.35f * (1.f + Build.Bleed), false, EAbility::Count, nullptr, true); if (!U.bAlive) continue; } }
+			if (U.bDummy)
+			{
+				U.Health = U.Stats.Health * U.Hold;
+				U.StunT = 0;
+				// Left alone, it is out of the fight again.
+				if (U.bEngaged && (U.IdleT += Dt) > DamageMeter::Rest) { U.bEngaged = false; U.BleedT = U.ExposedT = 0; U.Target = -1; }
+				continue;
+			}
 			if (U.StunT > 0) { U.StunT -= Dt; U.BlowT = -1; U.WantX = U.WantY = 0; continue; }
 			if (!U.bAlly) Think(static_cast<int>(i), Dt);
 			AutoAttack(static_cast<int>(i), Dt);

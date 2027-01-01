@@ -65,7 +65,7 @@ Clips are picked by name. What was found and chosen is written to `Saved/Eidolon
 
 ## Controls
 
-WASD or the arrows move, Tab targets the nearest enemy and then the next one, Space jumps, the wheel zooms, T goes on to the next room of the castle, R starts the fight again at the nearest of those rooms, or after a death takes you home. B or I opens the bag, or in the armory your gear. The zoom stays where you leave it, and only the outer walls bring the camera closer.
+WASD or the arrows move, Tab targets the nearest enemy and then the next one, Space jumps, the wheel zooms, T goes on to the next room of the castle, R starts the fight again at the nearest of those rooms, or after a death takes you home. B or I opens the bag, or in the armory your gear. E uses the station you are standing by, and H and J drink your two potions. The zoom stays where you leave it, and only the outer walls bring the camera closer.
 
 **Mouse.** Click an enemy, with either button, to target it. Holding the right button and dragging turns the camera and does not change the target. A left click on empty space lets go of the target outside a fight. Click an ability to use it.
 
@@ -94,20 +94,24 @@ The game begins in the armory, and you come back to it after every run. Walk abo
 
 Pick a hero along the top. All six have their own gear and training, and you can dress any of them and plan their talents, but **only the warrior can go out** so far. Level, money, stash and what you have built are shared.
 
-- **Gear.** The hero stands on the dais with eight places round them: helm, neck, wrists, hands, belt, pants and two trinkets. Click a piece in the stash to wear it, right click a worn piece to take it off, click a place to show only what fits it, and drag beside the hero to turn them. Plate fits the warrior and paladin, cloth the priest and mage, leather the ranger and druid, and jewellery anyone. Gear can only be changed at home.
+- **Gear.** The hero stands on the dais with eleven places round them: weapon, helm, neck, wrists, hands, belt, pants, two trinkets, a cloak and a hat. Click a piece to wear it, right click a worn piece to take it off, click a place to show only what fits it, and drag beside the hero to turn them. Plate fits the warrior and paladin, cloth the priest and mage, leather the ranger and druid, and jewellery anyone. Swords, axes and maces go to the warrior and paladin, staves to the priest, mage and druid, and bows to the ranger. Gear can only be changed at home.
 - **Training.** Each class has two talent trees of eight, taken from the browser game. A hero gets a point for every second level, and rows open as you put points into a tree. "Start over" gives them all back, free. The warrior's Recklessness, Bladestorm, Last Stand and Shockwave are learnt here and go onto your action bars. The paladin who fights beside you wears the paladin's gear, but it and the paladin's talents change nothing yet.
-- **Stash.** Everything you have brought out. Sell what you do not want.
-- **Build.** Seven things to build, three ranks each, paid for in money, materials and boss trophies. They show in the room.
+- **Bag, then Stash.** What you own. Sell what you do not want.
+- **Workshop.** Seven stations to unlock, each by reaching a level and bringing back the materials. Walk up to one and press E, or use the tab.
 
-| Upgrade | Each rank gives |
-| --- | --- |
-| Weapon Rack | 3% more damage |
-| Armour Stand | 4% more health |
-| Training Dummy | 10% more experience |
-| Stitching Bench | 2 more bag slots |
-| Stash Shelves | 12 more places for gear (24 to begin with) |
-| Merchant's Scales | 10% better sale prices |
-| Chart Table | gear turns up 25% more often |
+| Station | Level | To build it | What it does |
+| --- | --- | --- | --- |
+| Stash | 1 | 3 wood, 2 iron | Keeps what you bring home safe for good, with room for 72 pieces of gear |
+| Loom | 5 | 5 linen, 4 wood | Sews bigger bags (4 slots each, up to 4), and weaves cloaks and hats, which are for looks only |
+| Training Dummies | 5 | 6 wood, 2 linen, 1 iron | Three dummies to hit, with your damage a second counted and compared with the last time. The third is nearly down, for Execute |
+| Forge | 10 | 10 iron, 6 wood, Rusk's Gate Key | Makes weapons and armour, and raises a piece up to +5 |
+| Cauldron | 15 | 4 jelly, 6 iron, Gristle's Cellar Tap | Brews potions, three at a time |
+| Enchanting Table | 30 | 10 wax, 6 stitching, Ysolde's Tuning Fork | Lays an enchantment on a weapon or armour, and breaks unwanted gear down into the dust that takes |
+| Jeweler's Table | 45 | 10 iron, 8 wax, the Crown of the Hollow King | Makes necklaces and trinkets, and sets gems. Bosses carry gems from level 45 |
+
+**Until the Stash is built, what you bring home stays in your bag.** It goes out with you on the next run, and is lost if you die.
+
+**Potions** give a boon and nothing else: more damage, less damage taken, quicker swings, rage at once, or (the whetstone) more critical blows. Choose up to two kinds at the Cauldron, and up to three of each go into your bag when you set out. One can be drunk every 30 seconds. At the dummies they are not used up.
 
 ## Loot and getting out
 
@@ -120,7 +124,9 @@ Kills give experience (up to level 60) and drop money, treasure, materials and g
 | 30 to 44 | more silver | 24 |
 | 45 and up | gold | 24, and up to 12 more bought with banked gold |
 
-**Nothing you pick up is yours until you get it out.** Stand on a way out, marked by rings of green light, for 6 seconds with no one fighting you. The ways out are the gate, the fountain court, the wine cellar, the broken vault, the settling hall and the warden cells. Your money is banked, everything else goes into the stash (gear that will not fit is sold), and you are back in the armory. **If you die, everything you carried is lost.** What you were wearing stays yours. T and R ask a second time before leaving loot behind. There are no healing items.
+The Loom's bags add up to 16 more.
+
+**Nothing you pick up is yours until you get it out.** Stand on a way out, marked by rings of green light, for 6 seconds with no one fighting you. The ways out are the gate, the fountain court, the wine cellar, the broken vault, the settling hall and the warden cells. Your money is banked, everything else goes into the stash (gear that will not fit is sold) or stays in your bag if there is no stash yet, and you are back in the armory. **If you die, everything you carried is lost.** What you were wearing stays yours. T and R ask a second time before leaving behind what you have picked up. There are no healing items.
 
 Right click something in the bag to put it down. To try the higher levels, open the console (the key above Tab) and type `EidolonLevel 45`.
 
@@ -131,9 +137,9 @@ Right click something in the bag to put it down. To try the higher levels, open 
 | `Source/Eidolon/Core` | Combat rules and swing motion in plain C++, with no Unreal types |
 | `Source/Eidolon/Core/Generated.inl` | Moves, timings and stats copied from the browser game |
 | `Source/Eidolon/EidolonFighter.*` | The jointed body, and each kind of fighter that wears it |
-| `Source/Eidolon/Core/EidolonLoot.*` | Money, levels, what enemies drop, the bag, gear, the stash, the upgrades and getting out |
-| `Source/Eidolon/Core/EidolonTalents.*` | The talent trees, and what a hero is worth with talents, gear and upgrades added up |
-| `Source/Eidolon/Core/GearMeshes.inl`, `Art/Tools/gear.py` | The armour's shapes, fitted to each hero, and the tool that makes them |
+| `Source/Eidolon/Core/EidolonLoot.*` | Money, levels, what enemies drop, the bag, gear, the stations and getting out |
+| `Source/Eidolon/Core/EidolonTalents.*` | The talent trees, and what a hero is worth with talents and gear added up |
+| `Source/Eidolon/Core/GearMeshes.inl`, `Art/Tools/gear.py` | The shapes of armour, weapons, cloaks and hats, fitted to each hero, and the tool that makes them |
 | `Source/Eidolon/EidolonArmory.*` | The room you come home to |
 | `Source/Eidolon/Core/EidolonRig.*` | Turns the animator's pose into a full body with knees, elbows and gripping hands |
 | `Source/Eidolon/EidolonModel.*` | Wears one of Eidolon's own models |

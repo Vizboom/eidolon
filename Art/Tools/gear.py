@@ -1,7 +1,9 @@
-"""Makes the armour each hero can wear, shaped round their own body, and writes it as C++ data.
+"""Makes what each hero can wear and hold, and writes it as C++ data. Armour, cloaks and hats are shaped round each hero's own body;
+weapons are shaped round the hand that holds them.
 Usage: python gear.py <repository folder>    (needs the bpy module)
 Writes Source/Eidolon/Core/GearMeshes.inl. Every piece is measured off the hero's model, so it has to be run again if a model changes.
-Coordinates are the game's: metres, x to the hero's left, y up, z ahead, each vertex relative to the joint its piece rides on."""
+Coordinates are the game's: metres, x to the hero's left, y up, z ahead, each vertex relative to the joint its piece rides on.
+A weapon is relative to the hand: its point along z, its edge along y."""
 import sys, os, math
 import bpy, bmesh
 from mathutils import Vector
@@ -10,11 +12,11 @@ ROOT = os.path.abspath(sys.argv[1])
 # In the order of Eidolon::Loot::EHeroClass, with what each wears.
 HEROES = (('Warrior', 'plate'), ('Paladin', 'plate'), ('Priest', 'cloth'), ('Mage', 'cloth'), ('Ranger', 'leather'), ('Druid', 'leather'))
 # In the order of Eidolon::Loot::ESlot.
-HELM, NECK, WRIST, HANDS, BELT, PANTS, TRINKET = range(7)
+HELM, NECK, WRIST, HANDS, BELT, PANTS, TRINKET, WEAPON, CLOAK, HAT = range(10)
 # In the order of Eidolon::EBone.
 BONES = ('Hips', 'Spine02', 'Spine01', 'Spine', 'neck', 'Head', 'LeftShoulder', 'LeftArm', 'LeftForeArm', 'LeftHand', 'RightShoulder', 'RightArm', 'RightForeArm', 'RightHand',
          'LeftUpLeg', 'LeftLeg', 'LeftFoot', 'LeftToeBase', 'RightUpLeg', 'RightLeg', 'RightFoot', 'RightToeBase')
-MAIN, TRIM, GEM = 0, 1, 2
+MAIN, TRIM, GEM, GRIP = 0, 1, 2, 3
 UP, AHEAD, LEFT = Vector((0, 1, 0)), Vector((0, 0, 1)), Vector((1, 0, 0))
 
 
@@ -436,9 +438,233 @@ def trinket(body, armour, variant, side):
     return p, BONES.index('Hips')
 
 
+# ------------------------------------------------------------------------------------------------------------------------- cloaks and hats
+
+def cloak(body, variant):
+    """0 a cape to the knees, 1 a long cloak to the ankles, 2 a mantle about the shoulders."""
+    p = Piece()
+    j = body.joint
+    shoulder = (j['LeftArm'].y + j['RightArm'].y) / 2
+    half = abs(j['LeftArm'].x - j['RightArm'].x) / 2
+    mid = j['Spine'].x
+    pts = body.of('Hips', 'Spine02', 'Spine01', 'Spine', 'neck', 'LeftShoulder', 'RightShoulder', 'LeftUpLeg', 'RightUpLeg', 'LeftLeg', 'RightLeg', least=0.5)
+    bottom = (j['LeftLeg'].y - 0.08, j['LeftFoot'].y + 0.04, shoulder - 0.3)[variant]
+    top = shoulder + 0.07
+    columns, rows_count = 13, 5 if variant == 2 else 11
+    wide_top = half * (1.12 if variant == 2 else 0.98)
+    wide_low = half * (1.35, 1.75, 1.4)[variant]
+
+    def behind(x, y):
+        near = [q.z for q in pts if abs(q.x - x) < 0.05 and abs(q.y - y) < 0.05]
+        return min(near) if near else None
+
+    rows, hang = [], [j['Spine'].z - 0.06] * columns
+    for i in range(rows_count):
+        k = i / (rows_count - 1)
+        y = top + (bottom - top) * k
+        width = wide_top + (wide_low - wide_top) * k
+        row = []
+        for c in range(columns):
+            u = c / (columns - 1) * 2 - 1
+            x = mid + u * width
+            z = behind(x, y)
+            if z is not None:
+                hang[c] = min(hang[c], z - 0.022)  # cloth hangs straight down from whatever it last lay on
+            fold = math.cos(u * math.pi * 3.5) * 0.018 * k
+            round_ = (u * u) * (0.07 if i else 0.04) * (1 - k * 0.5)  # the sides come forward round the arms
+            row.append(Vector((x, y - (0.02 * u * u if i == 0 else 0), hang[c] + fold + round_ - 0.03 * k)))
+        rows.append(row)
+    # No column stands much proud of its neighbours, or the cloth would show ridges.
+    for row in rows:
+        for _ in range(3):
+            z = [row[max(0, c - 1)].z * 0.25 + row[c].z * 0.5 + row[min(columns - 1, c + 1)].z * 0.25 for c in range(columns)]
+            for c in range(columns):
+                row[c].z = min(row[c].z, z[c])
+    sheet(p, MAIN, rows, False)
+    out = Vector((0, 0, -0.006))
+    sheet(p, TRIM, [[q + out for q in rows[-1]], [q + out + UP * 0.035 for q in rows[-1]]], False)
+    for c, inward in ((0, 1), (columns - 1, columns - 2)):
+        sheet(p, TRIM, [[row[c] + out, row[c].lerp(row[inward], 0.35) + out] for row in rows], False)
+    # Over the shoulders, and clasped in front.
+    chest = [q for q in pts if abs(q.y - (shoulder - 0.02)) < 0.05 and abs(q.x - mid) < half * 0.7]
+    front = max((q.z for q in chest), default=j['Spine'].z + 0.1) + 0.014
+    for c in (0, columns - 1):
+        start = rows[0][c]
+        side = 1 if start.x > mid else -1
+        over = Vector((mid + side * half * 0.75, shoulder + 0.085, j['neck'].z + 0.01))
+        clasp = Vector((mid + side * half * 0.38, shoulder - 0.015, front))
+        sheet(p, MAIN, [[start, rows[0][c + (1 if c == 0 else -1)] ], [over, over + Vector((-side * 0.06, 0.01, 0))], [clasp, clasp + Vector((-side * 0.035, 0.012, 0))]], False)
+        gem(p, GEM, clasp + Vector((-side * 0.015, 0, 0.012)), 0.022, 0.022, 0.01)
+    if variant == 1:  # a hood, lying back
+        hood = [[rows[0][c] + Vector((0, 0.005, -0.012)) for c in range(3, columns - 3)],
+                [Vector((rows[0][c].x * 0.8 + mid * 0.2, shoulder - 0.08, rows[0][c].z - 0.09)) for c in range(3, columns - 3)],
+                [Vector((rows[0][c].x * 0.25 + mid * 0.75, shoulder - 0.22, rows[2][c].z - 0.03)) for c in range(3, columns - 3)]]
+        sheet(p, MAIN, hood, False)
+        sheet(p, TRIM, [[q + out for q in hood[1]], [q.lerp(hood[0][i], 0.2) + out * 2 for i, q in enumerate(hood[1])]], False)
+    return p, BONES.index('Spine')
+
+
+def hat(body, variant):
+    """0 a wide hat, 1 a feathered one, 2 a pointed one."""
+    p = Piece()
+    head = body.joint['Head']
+    pts = body.of('Head', 'headfront', least=0.6)
+    top = max(q.y for q in pts)
+    brow = head.y + (top - head.y) * 0.66
+    skull = [q for q in pts if q.y > head.y + 0.04]
+    crown = [q for q in skull if q.y > brow]
+    mid = Vector((head.x, 0, sum(q.z for q in crown) / max(1, len(crown))))
+    axis = Axis(Vector((mid.x, head.y, mid.z)), Vector((mid.x, top, mid.z)))
+    r = max(profile(axis, skull, brow - head.y, [i * math.pi / 8 for i in range(16)], 0.035, 0.19, 0.085)) + 0.012
+    rise = max(0.08, top - brow)
+    base = Vector((mid.x, brow, mid.z))
+    brim = (0.12, 0.075, 0.105)[variant]
+    lathe(p, MAIN, base, [(-0.012, r + brim), (0.0, r + brim * 0.96), (0.012, r + 0.004)], 22)
+    if variant == 0:
+        lathe(p, MAIN, base, [(0.012, r + 0.004), (rise * 0.8, r * 0.96), (rise + 0.035, r * 0.72), (rise + 0.045, 0.002)], 22)
+    elif variant == 1:
+        lathe(p, MAIN, base, [(0.012, r + 0.004), (rise, r * 0.9), (rise + 0.07, r * 0.66), (rise + 0.085, 0.002)], 22)
+        root = base + Vector((r * 0.85, 0.045, r * 0.3))
+        tip = root + Vector((0.04, 0.2, -0.19))
+        side = Vector((0.004, 0.035, 0.03))
+        bend = root.lerp(tip, 0.5) + UP * 0.06
+        sheet(p, GEM, [[root, root], [bend + side, bend - side], [tip, tip]], False)
+    else:
+        lathe(p, MAIN, base, [(0.012, r + 0.004), (rise * 0.75, r * 0.82), (rise + 0.09, r * 0.48), (rise + 0.19, r * 0.22)], 22)
+        spike(p, MAIN, base + UP * (rise + 0.185), base + Vector((0.035, rise + 0.3, -0.1)), r * 0.23)
+    lathe(p, TRIM, base, [(0.012, r + 0.01), (0.02, r + 0.014), (0.045, r + 0.006), (0.05, r * 0.98)], 22)
+    gem(p, GEM, base + Vector((0, 0.032, r + 0.018)), 0.018, 0.022, 0.01)
+    return p, BONES.index('Head')
+
+
+# ------------------------------------------------------------------------------------------------------------------------- weapons
+
+def rod(piece, zone, z0, z1, r0, r1=None, segments=10):
+    """Along the weapon, from z0 to z1, closed at both ends."""
+    r1 = r0 if r1 is None else r1
+    lathe(piece, zone, Vector((0, 0, z0)), [(0.0, 0.001), (0.0, r0), (z1 - z0, r1), (z1 - z0, 0.001)], segments, AHEAD, UP)
+
+
+def tube(piece, zone, path, radii, segments=8):
+    """Round a line that bends only up and down and fore and aft."""
+    rows = []
+    for i, q in enumerate(path):
+        along = (path[min(i + 1, len(path) - 1)] - path[max(i - 1, 0)]).normalized()
+        other = LEFT.cross(along).normalized()
+        rows.append([q + (LEFT * math.cos(a) + other * math.sin(a)) * radii[i] for a in [k / segments * 2 * math.pi for k in range(segments)]])
+    sheet(piece, zone, rows, True)
+
+
+def slab(piece, zone, outline, thick):
+    """A flat shape in the y z plane, thickest in the middle."""
+    middle = sum(outline, Vector()) / len(outline)
+    n = len(outline)
+    for side in (1, -1):
+        verts = [middle + LEFT * side * thick] + list(outline)
+        piece.add(zone, verts, [(0, 1 + i, 1 + (i + 1) % n) if side > 0 else (0, 1 + (i + 1) % n, 1 + i) for i in range(n)])
+
+
+def blade_weapon(variant):
+    p = Piece()
+    P = lambda y, z: Vector((0, y, z))
+    if variant == 0:  # a longsword
+        rows = []
+        for z, w, t in ((0.12, 0.036, 0.011), (0.2, 0.034, 0.012), (0.72, 0.029, 0.009), (0.86, 0.022, 0.007), (0.97, 0.001, 0.001)):
+            rows.append([Vector((t, 0, z)), Vector((0, w, z)), Vector((-t, 0, z)), Vector((0, -w, z))])
+        sheet(p, MAIN, rows, True)
+        box(p, TRIM, Vector((0, 0, 0.11)), 0.03, 0.22, 0.028)
+        for s in (1, -1):
+            spike(p, TRIM, P(s * 0.1, 0.11), P(s * 0.15, 0.135), 0.017, 6)
+            gem(p, GEM, Vector((s * 0.017, 0, 0.112)), 0.01, 0.018, 0.018)
+        rod(p, GRIP, -0.09, 0.1, 0.017)
+        lathe(p, TRIM, Vector((0, 0, -0.105)), [(-0.028, 0.002), (-0.018, 0.027), (0.006, 0.027), (0.016, 0.012)], 10, AHEAD, UP)
+    elif variant == 1:  # a war axe
+        rod(p, GRIP, -0.14, 0.74, 0.019)
+        slab(p, MAIN, [P(0.015, 0.54), P(0.09, 0.51), P(0.19, 0.45), P(0.22, 0.55), P(0.225, 0.64), P(0.2, 0.74), P(0.11, 0.69), P(0.015, 0.68)], 0.02)
+        spike(p, MAIN, P(-0.02, 0.61), P(-0.15, 0.62), 0.028, 6)
+        rod(p, TRIM, 0.52, 0.7, 0.028)
+        rod(p, TRIM, -0.16, -0.12, 0.027)
+        spike(p, TRIM, Vector((0, 0, 0.73)), Vector((0, 0, 0.83)), 0.018, 6)
+        for s in (1, -1):
+            gem(p, GEM, Vector((s * 0.03, 0, 0.61)), 0.012, 0.02, 0.02)
+    else:  # a mace
+        rod(p, GRIP, -0.12, 0.3, 0.019)
+        rod(p, TRIM, 0.3, 0.6, 0.017)
+        lathe(p, MAIN, Vector((0, 0, 0.66)), [(-0.07, 0.018), (-0.045, 0.048), (0.035, 0.048), (0.065, 0.02)], 12, AHEAD, UP)
+        for i in range(6):
+            a = i * math.pi / 3
+            out = Vector((math.sin(a), math.cos(a), 0))
+            at = lambda r, z: out * r + Vector((0, 0, z))
+            flange = [at(0.04, 0.6), at(0.095, 0.63), at(0.098, 0.69), at(0.04, 0.73)]
+            side = Vector((math.cos(a), -math.sin(a), 0)) * 0.009
+            mid_ = sum(flange, Vector()) / 4
+            for s in (1, -1):
+                p.add(MAIN, [mid_ + side * s] + flange, [(0, 1, 2), (0, 2, 3), (0, 3, 4), (0, 4, 1)] if s > 0 else [(0, 2, 1), (0, 3, 2), (0, 4, 3), (0, 1, 4)])
+        spike(p, TRIM, Vector((0, 0, 0.72)), Vector((0, 0, 0.82)), 0.022, 6)
+        rod(p, TRIM, -0.15, -0.11, 0.028)
+        gem(p, GEM, Vector((0, 0, -0.16)), 0.018, 0.018, 0.018)
+    return p
+
+
+def staff_weapon(variant):
+    p = Piece()
+    P = lambda y, z: Vector((0, y, z))
+    rod(p, MAIN, -0.92, 0.64, 0.019, 0.023)
+    rod(p, TRIM, -0.95, -0.88, 0.024)
+    rod(p, GRIP, -0.1, 0.1, 0.026)
+    rod(p, TRIM, 0.6, 0.66, 0.031)
+    if variant == 0:  # a stone held in prongs
+        for i in range(4):
+            a = i * math.pi / 2
+            out = Vector((math.sin(a), math.cos(a), 0))
+            foot, knee, tip = Vector((0, 0, 0.65)) + out * 0.022, Vector((0, 0, 0.73)) + out * 0.062, Vector((0, 0, 0.83)) + out * 0.02
+            spike(p, TRIM, foot, knee, 0.013, 5)
+            spike(p, TRIM, knee, tip, 0.011, 5)
+        gem(p, GEM, Vector((0, 0, 0.75)), 0.042, 0.042, 0.062)
+    elif variant == 1:  # a crook
+        path = [P(0, 0.64), P(0.01, 0.76), P(0.05, 0.86), P(0.12, 0.9), P(0.19, 0.86), P(0.21, 0.79), P(0.17, 0.73), P(0.12, 0.74), P(0.11, 0.78)]
+        tube(p, MAIN, path, [0.022, 0.021, 0.02, 0.019, 0.018, 0.017, 0.016, 0.013, 0.008])
+        gem(p, GEM, P(0.14, 0.81), 0.022, 0.028, 0.028)
+    else:  # an orb in a ring
+        gem(p, GEM, Vector((0, 0, 0.79)), 0.06, 0.06, 0.06)
+        lathe(p, GEM, Vector((0, 0, 0.79)), [(-0.05, 0.002), (-0.032, 0.039), (0.0, 0.05), (0.032, 0.039), (0.05, 0.002)], 12, AHEAD, UP)
+        ring = [P(math.sin(a) * 0.105, 0.79 - math.cos(a) * 0.105) for a in [math.radians(d) for d in range(0, 361, 30)]]
+        tube(p, TRIM, ring, [0.012] * len(ring), 6)
+        spike(p, TRIM, Vector((0, 0, 0.89)), Vector((0, 0, 0.98)), 0.017, 6)
+    return p
+
+
+def bow_weapon(variant):
+    """Its ends are where the string is drawn to: 76.8 cm above and below the grip and 14.3 cm behind it."""
+    p = Piece()
+    thick = (0.018, 0.02, 0.027)[variant]
+    for s in (1, -1):
+        path, radii = [], []
+        for i in range(13):
+            k = i / 12
+            z = -0.143 * k * k
+            if variant == 0:  # it bellies back and curls forward again at the ends
+                z += -0.085 * math.sin(math.pi * k) + 0.05 * math.sin(math.pi * 2 * k) * k
+            path.append(Vector((0, s * 0.768 * k, z)))
+            radii.append(thick * (1 - 0.6 * k))
+        tube(p, MAIN, path, radii)
+        tube(p, TRIM, path[-2:], [radii[-2] * 1.35, radii[-1] * 1.6], 8)
+        if variant == 2:
+            for i in (4, 8):
+                spike(p, TRIM, path[i], path[i] + Vector((0, s * 0.02, 0.085)), radii[i] * 0.8, 5)
+                tube(p, TRIM, path[i - 1:i + 1], [radii[i - 1] * 1.25, radii[i] * 1.25])
+    tube(p, GRIP, [Vector((0, -0.085, -0.002)), Vector((0, 0, 0)), Vector((0, 0.085, -0.002))], [thick * 1.3] * 3)
+    for x in (1, -1):
+        gem(p, GEM, Vector((x * thick * 1.35, 0.06, 0)), 0.008, 0.016, 0.012)
+    return p
+
+
+WEAPONS = (blade_weapon, staff_weapon, bow_weapon)
+
+
 # ------------------------------------------------------------------------------------------------------------------------- writing it out
 
-VARIANTS = {HELM: 3, NECK: 2, WRIST: 2, HANDS: 2, BELT: 2, PANTS: 2, TRINKET: 3}
+VARIANTS = {HELM: 3, NECK: 2, WRIST: 2, HANDS: 2, BELT: 2, PANTS: 2, TRINKET: 3, CLOAK: 3, HAT: 3}
 
 
 def build(body, armour, slot, variant, side):
@@ -454,25 +680,36 @@ def build(body, armour, slot, variant, side):
         return [belt(body, armour, variant)]
     if slot == PANTS:
         return legs(body, armour, variant)
+    if slot == CLOAK:
+        return [cloak(body, variant)]
+    if slot == HAT:
+        return [hat(body, variant)]
     return [trinket(body, armour, variant, side)]
 
 
 def main():
     verts, tris, sections = [], [], []
+
+    def write(h, slot, variant, side, piece, bone, origin):
+        for zone, (v, t) in sorted(piece.zones.items()):
+            sections.append((h, slot, variant, side, zone, bone, len(verts) // 3, len(v), len(tris) // 3, len(t)))
+            for p in v:
+                q = p - origin
+                verts.extend(int(round(c * 10000)) for c in (q.x, q.y, q.z))
+            for tri in t:
+                tris.extend(tri)
+
+    # Weapons fit any hand: hero -1, with the sort of weapon where the side would be, and no bone.
+    for sort, make in enumerate(WEAPONS):
+        for variant in range(3):
+            write(-1, WEAPON, variant, sort, make(variant), -1, Vector())
     for h, (name, armour) in enumerate(HEROES):
         body = Body(name)
         for slot, count in VARIANTS.items():
             for variant in range(count):
                 for side in range(2 if slot == TRINKET else 1):
                     for piece, bone in build(body, armour, slot, variant, side):
-                        origin = body.joint[BONES[bone]]
-                        for zone, (v, t) in sorted(piece.zones.items()):
-                            sections.append((h, slot, variant, side, zone, bone, len(verts) // 3, len(v), len(tris) // 3, len(t)))
-                            for p in v:
-                                q = p - origin
-                                verts.extend(int(round(c * 10000)) for c in (q.x, q.y, q.z))
-                            for tri in t:
-                                tris.extend(tri)
+                        write(h, slot, variant, side, piece, bone, body.joint[BONES[bone]])
         print(name, 'done')
     path = os.path.join(ROOT, 'Source', 'Eidolon', 'Core', 'GearMeshes.inl')
     rows = lambda data, n: ''.join(','.join(map(str, data[i:i + n])) + ',\n' for i in range(0, len(data), n))

@@ -192,8 +192,6 @@ HeroBuild BuildFor(const Progress& Career, int Hero)
 	HeroBuild B;
 	const GearStats G = WornStats(Career, Hero);
 	B.Health = G.Health; B.Power = G.Power; B.Crit = G.Crit; B.Haste = G.Haste; B.Armour = G.Armour;
-	B.PowerShare = 0.03f * Career.Ranks[UpWeapons];
-	B.HealthShare = 0.04f * Career.Ranks[UpArmour];
 	if (Hero != HeroWarrior) return B;
 	const unsigned char* R = Career.Talents[Hero];
 	B.HealthShare += 0.04f * R[Toughness];

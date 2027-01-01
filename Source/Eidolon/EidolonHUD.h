@@ -27,6 +27,8 @@ protected:
 private:
 	void Listen(APlayerController& Player, Eidolon::Ui::Input& In) const;
 	void Look(AEidolonGameMode& Game, Eidolon::Ui::View& View);
+	/** The belt of potions, and in the armory the station he stands by and how the practice goes. */
+	void LookAtHome(AEidolonGameMode& Game, Eidolon::Ui::View& View);
 	/** The money, the bag, what lies about and the way out. */
 	void LookAtLoot(AEidolonGameMode& Game, Eidolon::Ui::View& View);
 	void Obey(AEidolonGameMode& Game, APlayerController& Player, const Eidolon::Ui::Orders& Do);

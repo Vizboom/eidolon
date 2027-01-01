@@ -18,6 +18,8 @@
 #include "Misc/Paths.h"
 #include "RHI.h"
 
+#include <algorithm>
+
 namespace
 {
 	const TCHAR* const UiSection = TEXT("Eidolon.UI");
@@ -127,6 +129,7 @@ void AEidolonHUD::Look(AEidolonGameMode& Game, Eidolon::Ui::View& View)
 		if (Name.Z > 0.f) View.Friends.push_back({Name.X, Name.Y, "Paladin"});
 	}
 	const AEidolonFighter* Myself = Game.BodyOf(0);
+	const bool bFoes = !Game.IsBrowsing(); // none of it over the armory's screens
 	for (const AEidolonCompanion* One : Game.GetCompanions())
 	{
 		if (Game.IsBrowsing() || !One || !One->HasModel() || One->IsHidden() || !Myself || FVector::Dist2D(One->GetActorLocation(), Myself->GetActorLocation()) > 2500.f) continue;
@@ -136,7 +139,7 @@ void AEidolonHUD::Look(AEidolonGameMode& Game, Eidolon::Ui::View& View)
 
 	// The enemy he has picked, or else any that is after him or the paladin.
 	int32 Shown = Me.Target;
-	for (int32 i = 1; i < Game.FriendIndex(); ++i)
+	for (int32 i = 1; bFoes && i < Game.FriendIndex(); ++i)
 	{
 		const Eidolon::Fighter& One = Game.Battle.Units[i];
 		const AEidolonFighter* Body = Game.BodyOf(i);
@@ -145,7 +148,7 @@ void AEidolonHUD::Look(AEidolonGameMode& Game, Eidolon::Ui::View& View)
 		const FVector Over = Project(Body->GetActorLocation() + FVector(0.f, 0.f, Body->GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + 15.f));
 		if (Over.Z > 0.f) View.Foes.push_back({Over.X, Over.Y, One.Health / One.Stats.Health, One.Cast ? FMath::Min(1.f, One.CastT / One.Cast->Cast) : -1.f});
 	}
-	if (Shown > 0 && Game.BodyOf(Shown))
+	if (bFoes && Shown > 0 && Game.BodyOf(Shown))
 	{
 		const Eidolon::Fighter& Foe = Game.Battle.Units[Shown];
 		View.TargetName = Plain(Game.BodyOf(Shown)->Title);
@@ -156,7 +159,7 @@ void AEidolonHUD::Look(AEidolonGameMode& Game, Eidolon::Ui::View& View)
 			View.CastName = Foe.Cast->Name;
 		}
 	}
-	if (const AEidolonFighter* Body = Me.Target > 0 && Game.Battle.Units[Me.Target].bAlive ? Game.BodyOf(Me.Target) : nullptr)
+	if (const AEidolonFighter* Body = bFoes && Me.Target > 0 && Game.Battle.Units[Me.Target].bAlive ? Game.BodyOf(Me.Target) : nullptr)
 	{
 		const float Rise = Body->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
 		const FVector Middle = Body->GetActorLocation(), Top = Project(Middle + FVector(0.f, 0.f, Rise + 15.f)), Foot = Project(Middle - FVector(0.f, 0.f, Rise));
@@ -181,7 +184,38 @@ void AEidolonHUD::Look(AEidolonGameMode& Game, Eidolon::Ui::View& View)
 	View.bGoodNews = Game.IsTravelNotice();
 	View.bRaysSupported = GRHISupportsRayTracing;
 	LookAtLoot(Game, View);
+	LookAtHome(Game, View);
 	View.Build = std::string("Built ") + __DATE__ " " __TIME__; // tells an old build from a new one
+}
+
+void AEidolonHUD::LookAtHome(AEidolonGameMode& Game, Eidolon::Ui::View& View)
+{
+	const Eidolon::Loot::Progress& Career = Game.GetCareer();
+	const Eidolon::Fighter& Me = Game.Battle.Units[0];
+	for (int32 i = 0; i < Eidolon::Loot::BeltSlots; ++i)
+	{
+		View.Potion[i] = Career.Belt[i];
+		// At home, what is kept; out on a run, what is in the bag.
+		View.PotionsLeft[i] = Career.Belt[i] < 0 ? 0 : Game.IsHome() ? Career.Count(Career.Belt[i]) : Eidolon::Loot::Carried(Game.GetDelve(), Career.Belt[i]);
+	}
+	View.PotionWait = Me.PotionWait;
+	View.Boon[Eidolon::PotionFury] = Me.FuryT;
+	View.Boon[Eidolon::PotionStoneskin] = Me.StoneT;
+	View.Boon[Eidolon::PotionQuicksilver] = Me.QuickT;
+	View.Boon[Eidolon::PotionWhetstone] = Me.WhetT;
+	View.NearStation = Game.NearStation();
+	View.bTraining = Game.IsTraining();
+	if (!View.bTraining) return;
+	const Eidolon::DamageMeter& Meter = Game.Battle.Meter;
+	View.Dummies.bShown = Meter.Total > 0.f;
+	View.Dummies.bRunning = Meter.bRunning;
+	View.Dummies.PerSecond = Meter.PerSecond();
+	View.Dummies.Total = Meter.Total;
+	View.Dummies.Seconds = Meter.Seconds;
+	View.Dummies.Before = Meter.Before;
+	for (int32 Kind = 0; Kind < Eidolon::DamageMeter::Kinds; ++Kind)
+		if (Meter.By[Kind] > 0.f) View.Dummies.By.push_back({Kind, Meter.By[Kind]});
+	std::sort(View.Dummies.By.begin(), View.Dummies.By.end(), [](const Eidolon::Ui::Practice::Share& A, const Eidolon::Ui::Practice::Share& B) { return A.Amount > B.Amount; });
 }
 
 void AEidolonHUD::LookAtLoot(AEidolonGameMode& Game, Eidolon::Ui::View& View)
@@ -268,6 +302,7 @@ void AEidolonHUD::Obey(AEidolonGameMode& Game, APlayerController& Player, const 
 	AEidolonHero* Hero = Cast<AEidolonHero>(Player.GetPawn());
 	for (const int Ability : Do.Use) Game.UseAbility(Ability);
 	if (Do.bJump && Hero) Hero->Leap();
+	if (Do.Drink >= 0) Game.Drink(Do.Drink);
 	if (Do.bNextTarget) Game.SelectNext(Player.GetControlRotation().Yaw);
 	if (Do.bTravel) Game.Travel();
 	if (Do.bRestart) Game.ResetFight();

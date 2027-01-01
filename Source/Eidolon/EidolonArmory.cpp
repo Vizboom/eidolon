@@ -17,7 +17,7 @@ AEidolonArmory::AEidolonArmory()
 	Cube = CubeAt.Object; Tube = TubeAt.Object; Ball = BallAt.Object; Paint = PaintAt.Object;
 
 	const uint32 Stone = 0x8c8078, Dark = 0x4a4442, Flag = 0x6a6058, Wooden = 0x6a4428, Beam = 0x3a2616, Ironwork = 0x8a8e96, Gold = 0xb08a40, Red = 0x7a1a1e,
-		Straw = 0xb89a58, Cloth = 0xcabfa8, Blue = 0x2a3a6a, Green = 0x3a5a34, Flame = 0xffa030;
+		Straw = 0xb89a58, Cloth = 0xcabfa8, Blue = 0x2a3a6a, Green = 0x3a5a34, Flame = 0xffa030, Black = 0x2a2a2e, Sheet = 0x8a8478;
 
 	// The room. The heroes look towards -X, and the camera that looks at them stands at X -490.
 	Block(Cube, FVector(-150.f, 0.f, -25.f), FVector(1350.f, 1650.f, 50.f), Dark, true);
@@ -55,70 +55,162 @@ AEidolonArmory::AEidolonArmory()
 	// A ledge under the floor, where whoever is not wanted yet waits.
 	Block(Cube, FVector(0.f, 0.f, -525.f), FVector(200.f, 200.f, 50.f), Dark, true);
 
-	// The weapon rack, left of the far wall.
-	for (float Z : {55.f, 125.f}) Block(Cube, FVector(485.f, -600.f, Z), FVector(16.f, 190.f, 10.f), Wooden);
-	for (float Y : {-695.f, -505.f}) Block(Cube, FVector(490.f, Y, 80.f), FVector(20.f, 12.f, 160.f), Beam, true);
-	for (int32 i = 0; i < 6; ++i)
+	// The stations, each there once it is built. Until then a dust sheet stands where it will be.
+	for (int32 i = 0; i < StationCount; ++i)
 	{
-		const float Y = -675.f + i * 30.f;
-		const int32 Rank = 1 + i / 2;
-		Block(Cube, FVector(470.f, Y, 100.f), FVector(4.f, 7.f, 130.f), Ironwork, false, UpWeapons, Rank);
-		Block(Cube, FVector(470.f, Y, 38.f), FVector(6.f, 26.f, 5.f), Gold, false, UpWeapons, Rank);
-		Block(Tube, FVector(470.f, Y, 20.f), FVector(6.f, 6.f, 30.f), Beam, false, UpWeapons, Rank);
+		if (i == StationDummies) continue;
+		const FVector At = StationAt(i);
+		Block(Cube, At + FVector(0.f, 0.f, 30.f), FVector(80.f, 80.f, 60.f), Sheet, true, i, true);
+		Block(Ball, At + FVector(-6.f, 8.f, 58.f), FVector(74.f, 70.f, 40.f), Sheet, false, i, true);
+		Block(Cube, At + FVector(0.f, 0.f, 2.f), FVector(110.f, 110.f, 4.f), Dark, false, i, true);
 	}
-	// The armour stand, right of the far wall.
-	Block(Tube, FVector(470.f, 600.f, 80.f), FVector(12.f, 12.f, 160.f), Wooden, true);
-	Block(Cube, FVector(470.f, 600.f, 130.f), FVector(10.f, 90.f, 10.f), Wooden);
-	Block(Cube, FVector(470.f, 600.f, 4.f), FVector(70.f, 70.f, 8.f), Beam);
-	Block(Cube, FVector(462.f, 600.f, 112.f), FVector(28.f, 56.f, 64.f), Ironwork, false, UpArmour, 1);
-	Block(Ball, FVector(470.f, 600.f, 176.f), FVector(32.f, 32.f, 36.f), Ironwork, false, UpArmour, 2);
-	Block(Tube, FVector(440.f, 660.f, 100.f), FVector(70.f, 70.f, 8.f), Red, false, UpArmour, 3, FRotator(90.f, 0.f, 0.f));
-	Block(Ball, FVector(434.f, 660.f, 100.f), FVector(12.f, 18.f, 18.f), Gold, false, UpArmour, 3);
-	// The training dummy, on the left wall.
-	const auto Dummy = [&](float X, int32 Rank)
+	const auto Table = [&](const FVector& At, int32 Which)
 	{
-		const int32 Of = Rank > 0 ? UpTraining : -1;
-		Block(Tube, FVector(X, -720.f, 50.f), FVector(12.f, 12.f, 100.f), Wooden, Rank == 0, Of, Rank); // what is not built yet is not in the way
-		Block(Tube, FVector(X, -720.f, 118.f), FVector(46.f, 46.f, 64.f), Straw, false, Of, Rank);
-		Block(Cube, FVector(X, -720.f, 132.f), FVector(120.f, 10.f, 10.f), Wooden, false, Of, Rank);
-		Block(Ball, FVector(X, -720.f, 168.f), FVector(30.f, 30.f, 34.f), Straw, false, Of, Rank);
+		Block(Cube, At + FVector(0.f, 0.f, 76.f), FVector(130.f, 80.f, 10.f), Wooden, true, Which);
+		for (float Dx : {-55.f, 55.f}) for (float Dy : {-30.f, 30.f}) Block(Cube, At + FVector(Dx, Dy, 36.f), FVector(10.f, 10.f, 72.f), Beam, false, Which);
 	};
-	Dummy(-40.f, 0);
-	Block(Tube, FVector(20.f, -700.f, 128.f), FVector(50.f, 50.f, 6.f), Red, false, UpTraining, 1, FRotator(90.f, 0.f, 0.f));
-	Block(Tube, FVector(-40.f, -720.f, 188.f), FVector(38.f, 38.f, 8.f), Ironwork, false, UpTraining, 2);
-	Dummy(180.f, 3);
-	// Tables: the stitching bench on the left, the merchant's scales on the right and the charts far left.
-	const auto Table = [&](float X, float Y)
+
+	// The stash, on the right wall: shelves of boxes with a chest in front.
 	{
-		Block(Cube, FVector(X, Y, 76.f), FVector(150.f, 80.f, 10.f), Wooden, true);
-		for (float Dx : {-65.f, 65.f}) for (float Dy : {-30.f, 30.f}) Block(Cube, FVector(X + Dx, Y + Dy, 36.f), FVector(10.f, 10.f, 72.f), Beam);
-	};
-	Table(-330.f, -730.f);
-	Block(Cube, FVector(-380.f, -730.f, 90.f), FVector(34.f, 50.f, 16.f), Cloth, false, UpSatchel, 1);
-	Block(Cube, FVector(-320.f, -720.f, 90.f), FVector(34.f, 50.f, 16.f), Green, false, UpSatchel, 2);
-	Block(Ball, FVector(-265.f, -735.f, 98.f), FVector(34.f, 30.f, 32.f), 0x7a5030, false, UpSatchel, 3);
-	Table(-330.f, 730.f);
-	Block(Tube, FVector(-330.f, 730.f, 110.f), FVector(5.f, 5.f, 60.f), Gold);
-	Block(Cube, FVector(-330.f, 730.f, 140.f), FVector(84.f, 5.f, 5.f), Gold);
-	for (float Dx : {-40.f, 40.f}) Block(Tube, FVector(-330.f + Dx, 730.f, 116.f), FVector(30.f, 30.f, 3.f), Gold);
-	for (int32 i = 0; i < 3; ++i) Block(Tube, FVector(-385.f + i * 28.f, 706.f, 85.f + i * 2.f), FVector(20.f, 20.f, 8.f + i * 4.f), 0xd8a830, false, UpScales, i + 1);
-	Table(-560.f, -730.f);
-	Block(Cube, FVector(-575.f, -730.f, 82.f), FVector(100.f, 62.f, 2.f), Cloth, false, UpCharts, 1);
-	Block(Tube, FVector(-505.f, -700.f, 92.f), FVector(12.f, 12.f, 50.f), Cloth, false, UpCharts, 2, FRotator(0.f, 30.f, 90.f));
-	Block(Tube, FVector(-625.f, -755.f, 94.f), FVector(6.f, 6.f, 22.f), Cloth, false, UpCharts, 3);
-	Block(Ball, FVector(-625.f, -755.f, 109.f), FVector(5.f, 5.f, 10.f), Flame, false, UpCharts, 3);
-	// The stash shelves, on the right wall, with a chest in front.
-	for (float X : {-70.f, 160.f}) Block(Cube, FVector(X, 780.f, 115.f), FVector(12.f, 60.f, 230.f), Beam, true);
-	for (int32 i = 0; i < 3; ++i) Block(Cube, FVector(45.f, 780.f, 60.f + i * 72.f), FVector(240.f, 60.f, 8.f), Wooden);
-	for (int32 Rank = 1; Rank <= 3; ++Rank)
+		const FVector At = StationAt(StationStash);
+		for (float X : {-115.f, 115.f}) Block(Cube, At + FVector(X, 75.f, 115.f), FVector(12.f, 60.f, 230.f), Beam, true, StationStash);
 		for (int32 i = 0; i < 3; ++i)
-			Block(Cube, FVector(-20.f + i * 66.f, 778.f, 85.f + (Rank - 1) * 72.f), FVector(44.f, 40.f, 40.f), i == 1 ? Blue : i == 2 ? 0x5a3a20 : Wooden, false, UpShelves, Rank);
-	Block(Cube, FVector(45.f, 700.f, 24.f), FVector(90.f, 52.f, 46.f), Wooden, true);
-	Block(Cube, FVector(45.f, 700.f, 50.f), FVector(94.f, 56.f, 10.f), Beam);
-	Block(Cube, FVector(45.f, 672.f, 36.f), FVector(14.f, 6.f, 18.f), Gold);
+		{
+			Block(Cube, At + FVector(0.f, 75.f, 60.f + i * 72.f), FVector(240.f, 60.f, 8.f), Wooden, false, StationStash);
+			for (int32 j = 0; j < 3; ++j)
+				Block(Cube, At + FVector(-66.f + j * 66.f, 73.f, 85.f + i * 72.f), FVector(44.f, 40.f, 40.f), j == 1 ? Blue : j == 2 ? 0x5a3a20 : Wooden, false, StationStash);
+		}
+		Block(Cube, At + FVector(0.f, -5.f, 24.f), FVector(90.f, 52.f, 46.f), Wooden, true, StationStash);
+		Block(Cube, At + FVector(0.f, -5.f, 50.f), FVector(94.f, 56.f, 10.f), Beam, false, StationStash);
+		Block(Cube, At + FVector(0.f, -33.f, 36.f), FVector(14.f, 6.f, 18.f), Gold, false, StationStash);
+	}
+	// The forge, against the far wall: a furnace with its fire and chimney, an anvil, a quenching trough and a rack of blades.
+	{
+		const FVector At = StationAt(StationForge);
+		Block(Cube, At + FVector(75.f, -70.f, 55.f), FVector(90.f, 110.f, 110.f), Stone, true, StationForge);
+		Block(Cube, At + FVector(29.f, -70.f, 60.f), FVector(6.f, 60.f, 44.f), 0x140c08, false, StationForge);
+		Block(Ball, At + FVector(30.f, -70.f, 52.f), FVector(8.f, 46.f, 26.f), Flame, false, StationForge);
+		Block(Cube, At + FVector(75.f, -70.f, 140.f), FVector(80.f, 96.f, 60.f), Dark, false, StationForge);
+		Block(Cube, At + FVector(85.f, -70.f, 340.f), FVector(60.f, 60.f, 360.f), Dark, false, StationForge);
+		Block(Tube, At + FVector(-20.f, 0.f, 22.f), FVector(46.f, 46.f, 44.f), Beam, true, StationForge);
+		Block(Cube, At + FVector(-20.f, 0.f, 55.f), FVector(26.f, 40.f, 22.f), Black, false, StationForge);
+		Block(Cube, At + FVector(-20.f, 0.f, 72.f), FVector(36.f, 72.f, 14.f), Black, false, StationForge);
+		Block(Tube, At + FVector(-20.f, 48.f, 72.f), FVector(14.f, 14.f, 30.f), Black, false, StationForge, false, FRotator(0.f, 0.f, 90.f));
+		Block(Cube, At + FVector(-22.f, -6.f, 83.f), FVector(8.f, 60.f, 5.f), 0xff7a20, false, StationForge); // the work, still hot
+		Block(Cube, At + FVector(40.f, 75.f, 28.f), FVector(50.f, 90.f, 56.f), Wooden, true, StationForge);
+		Block(Cube, At + FVector(40.f, 75.f, 57.f), FVector(40.f, 80.f, 2.f), Blue, false, StationForge);
+		for (float Z : {120.f, 180.f}) Block(Cube, At + FVector(92.f, 70.f, Z), FVector(10.f, 130.f, 8.f), Wooden, false, StationForge);
+		for (int32 i = 0; i < 4; ++i)
+		{
+			Block(Cube, At + FVector(84.f, 20.f + i * 34.f, 155.f), FVector(4.f, 7.f, 100.f), Ironwork, false, StationForge);
+			Block(Cube, At + FVector(84.f, 20.f + i * 34.f, 106.f), FVector(6.f, 24.f, 5.f), Gold, false, StationForge);
+		}
+		Lamp(At + FVector(10.f, -70.f, 90.f), 1600.f, FLinearColor(1.f, 0.42f, 0.12f), false, StationForge);
+	}
+	// The enchanting table, opposite: a dark stone with a crystal hanging over it, candles and an open book.
+	{
+		const FVector At = StationAt(StationEnchant);
+		Block(Tube, At + FVector(0.f, 0.f, 40.f), FVector(46.f, 46.f, 80.f), Dark, true, StationEnchant);
+		Block(Tube, At + FVector(0.f, 0.f, 84.f), FVector(130.f, 130.f, 12.f), 0x2a2438, true, StationEnchant);
+		Block(Tube, At + FVector(0.f, 0.f, 91.f), FVector(100.f, 100.f, 2.f), 0x6a48c0, false, StationEnchant);
+		Block(Tube, At + FVector(0.f, 0.f, 92.f), FVector(86.f, 86.f, 2.f), 0x2a2438, false, StationEnchant);
+		Block(Cube, At + FVector(-20.f, -8.f, 97.f), FVector(34.f, 24.f, 5.f), Cloth, false, StationEnchant, false, FRotator(0.f, 20.f, 0.f));
+		Block(Cube, At + FVector(-12.f, 16.f, 97.f), FVector(34.f, 24.f, 5.f), Cloth, false, StationEnchant, false, FRotator(0.f, 20.f, 0.f));
+		Block(Cube, At + FVector(0.f, 0.f, 150.f), FVector(26.f, 26.f, 26.f), 0x9ac8ff, false, StationEnchant, false, FRotator(45.f, 0.f, 45.f));
+		for (int32 i = 0; i < 5; ++i)
+		{
+			const float A = i * 2.f * PI / 5.f + 0.4f;
+			const FVector Round(FMath::Cos(A) * 52.f, FMath::Sin(A) * 52.f, 0.f);
+			Block(Tube, At + Round + FVector(0.f, 0.f, 100.f), FVector(7.f, 7.f, 20.f), Cloth, false, StationEnchant);
+			Block(Ball, At + Round + FVector(0.f, 0.f, 114.f), FVector(5.f, 5.f, 9.f), 0xc0a0ff, false, StationEnchant);
+		}
+		Lamp(At + FVector(-10.f, 0.f, 170.f), 1400.f, FLinearColor(0.5f, 0.35f, 1.f), false, StationEnchant);
+	}
+	// The loom, on the left wall: an upright frame strung with thread, half a length of cloth on it, and bolts and a bag beside.
+	{
+		const FVector At = StationAt(StationLoom);
+		for (float X : {-65.f, 65.f})
+		{
+			Block(Cube, At + FVector(X, 0.f, 95.f), FVector(12.f, 14.f, 190.f), Wooden, true, StationLoom);
+			Block(Cube, At + FVector(X, 0.f, 5.f), FVector(16.f, 70.f, 10.f), Beam, false, StationLoom);
+		}
+		for (float Z : {45.f, 180.f}) Block(Tube, At + FVector(0.f, 0.f, Z), FVector(14.f, 14.f, 140.f), Beam, false, StationLoom, false, FRotator(90.f, 0.f, 0.f));
+		for (int32 i = 0; i < 13; ++i) Block(Cube, At + FVector(-54.f + i * 9.f, 0.f, 133.f), FVector(1.5f, 1.5f, 92.f), Cloth, false, StationLoom);
+		Block(Cube, At + FVector(0.f, 0.f, 68.f), FVector(116.f, 4.f, 40.f), Red, false, StationLoom);
+		Block(Cube, At + FVector(0.f, 3.f, 80.f), FVector(116.f, 4.f, 6.f), Gold, false, StationLoom);
+		for (int32 i = 0; i < 3; ++i) Block(Tube, At + FVector(105.f, 5.f, 14.f + i * 24.f), FVector(24.f, 24.f, 70.f), i == 0 ? Blue : i == 1 ? Green : Red, false, StationLoom, false, FRotator(0.f, 90.f, 90.f));
+		Block(Ball, At + FVector(-105.f, 15.f, 22.f), FVector(48.f, 44.f, 46.f), 0x7a5030, false, StationLoom);
+		Block(Cube, At + FVector(-105.f, 15.f, 46.f), FVector(26.f, 24.f, 8.f), 0x4a3018, false, StationLoom);
+	}
+	// The cauldron, over its fire, with a shelf of bottles.
+	{
+		const FVector At = StationAt(StationCauldron);
+		for (int32 i = 0; i < 3; ++i)
+		{
+			const float A = i * 2.f * PI / 3.f;
+			Block(Cube, At + FVector(FMath::Cos(A) * 30.f, FMath::Sin(A) * 30.f, 12.f), FVector(12.f, 12.f, 24.f), Black, false, StationCauldron);
+			Block(Tube, At + FVector(0.f, 0.f, 6.f), FVector(12.f, 12.f, 70.f), Beam, false, StationCauldron, false, FRotator(90.f, i * 60.f, 0.f));
+		}
+		Block(Ball, At + FVector(0.f, 0.f, 16.f), FVector(34.f, 34.f, 24.f), Flame, false, StationCauldron);
+		Block(Ball, At + FVector(0.f, 0.f, 54.f), FVector(96.f, 96.f, 74.f), Black, true, StationCauldron);
+		Block(Tube, At + FVector(0.f, 0.f, 86.f), FVector(82.f, 82.f, 10.f), Black, false, StationCauldron);
+		Block(Tube, At + FVector(0.f, 0.f, 91.5f), FVector(72.f, 72.f, 2.f), 0x4ac84a, false, StationCauldron);
+		for (int32 i = 0; i < 4; ++i) Block(Ball, At + FVector(-18.f + i * 13.f, (i % 2 ? 10.f : -12.f), 95.f), FVector(9.f, 9.f, 7.f), 0x9af07a, false, StationCauldron);
+		Block(Cube, At + FVector(110.f, -50.f, 110.f), FVector(90.f, 24.f, 6.f), Wooden, false, StationCauldron);
+		for (float X : {70.f, 150.f}) Block(Cube, At + FVector(X, -50.f, 55.f), FVector(8.f, 20.f, 110.f), Beam, false, StationCauldron);
+		for (int32 i = 0; i < 5; ++i)
+		{
+			const uint32 Brew = i % 3 == 0 ? 0xc03030 : i % 3 == 1 ? 0x3060c0 : 0x40a050;
+			Block(Ball, At + FVector(78.f + i * 17.f, -50.f, 121.f), FVector(13.f, 13.f, 16.f), Brew, false, StationCauldron);
+			Block(Tube, At + FVector(78.f + i * 17.f, -50.f, 132.f), FVector(4.f, 4.f, 8.f), Cloth, false, StationCauldron);
+		}
+		Lamp(At + FVector(0.f, 0.f, 130.f), 1000.f, FLinearColor(0.45f, 1.f, 0.4f), false, StationCauldron);
+	}
+	// The jeweler's table: a lamp, a pair of fine scales, a velvet cloth and stones.
+	{
+		const FVector At = StationAt(StationJeweler);
+		Table(At, StationJeweler);
+		Block(Cube, At + FVector(-5.f, -4.f, 82.f), FVector(66.f, 46.f, 2.f), 0x3a1a4a, false, StationJeweler);
+		const uint32 Stones[4] = {0xc02030, 0x2050d0, 0x20b060, 0xe0a020};
+		for (int32 i = 0; i < 4; ++i) Block(Cube, At + FVector(-26.f + i * 14.f, -10.f + (i % 2) * 14.f, 87.f), FVector(7.f, 7.f, 7.f), Stones[i], false, StationJeweler, false, FRotator(45.f, 30.f, 45.f));
+		Block(Tube, At + FVector(40.f, 10.f, 104.f), FVector(4.f, 4.f, 46.f), Gold, false, StationJeweler);
+		Block(Cube, At + FVector(40.f, 10.f, 126.f), FVector(56.f, 4.f, 4.f), Gold, false, StationJeweler);
+		for (float Dx : {-26.f, 26.f}) Block(Tube, At + FVector(40.f + Dx, 10.f, 108.f), FVector(20.f, 20.f, 2.f), Gold, false, StationJeweler);
+		Block(Tube, At + FVector(-50.f, 20.f, 96.f), FVector(8.f, 8.f, 30.f), Gold, false, StationJeweler);
+		Block(Ball, At + FVector(-50.f, 20.f, 118.f), FVector(14.f, 14.f, 18.f), Flame, false, StationJeweler);
+		Lamp(At + FVector(-30.f, -20.f, 150.f), 900.f, FLinearColor(1.f, 0.78f, 0.45f), false, StationJeweler);
+	}
+	// The practice ground, at the near end: straw mats and painted marks where the dummies stand.
+	for (int32 i = 0; i < DummyCount; ++i)
+	{
+		const FVector At = DummyAt(i);
+		Block(Tube, At + FVector(0.f, 0.f, 1.5f), FVector(96.f, 96.f, 2.f), Straw, false, StationDummies);
+		Block(Tube, At + FVector(0.f, 0.f, 2.f), FVector(62.f, 62.f, 2.f), i == 2 ? Red : Wooden, false, StationDummies);
+	}
 }
 
-void AEidolonArmory::Block(UStaticMesh* Kind, const FVector& Centre, const FVector& Size, uint32 Colour, bool bSolid, int32 Which, int32 Rank, const FRotator& Turn)
+FVector AEidolonArmory::StationAt(int32 Which)
+{
+	using namespace Eidolon::Loot;
+	switch (Which)
+	{
+	case StationStash: return FVector(40.f, 705.f, 0.f);
+	case StationLoom: return FVector(-40.f, -750.f, 0.f);
+	case StationDummies: return FVector(-650.f, -260.f, 0.f);
+	case StationForge: return FVector(420.f, -580.f, 0.f);
+	case StationCauldron: return FVector(-390.f, -720.f, 0.f);
+	case StationEnchant: return FVector(420.f, 580.f, 0.f);
+	default: return FVector(-390.f, 720.f, 0.f);
+	}
+}
+
+FVector AEidolonArmory::DummyAt(int32 Which)
+{
+	// Two stand close enough to be cut down together, and one apart, already all but finished.
+	return Which == 0 ? FVector(-650.f, -330.f, 0.f) : Which == 1 ? FVector(-665.f, -190.f, 0.f) : FVector(-650.f, 330.f, 0.f);
+}
+
+void AEidolonArmory::Block(UStaticMesh* Kind, const FVector& Centre, const FVector& Size, uint32 Colour, bool bSolid, int32 Which, bool bCover, const FRotator& Turn)
 {
 	UStaticMeshComponent* C = CreateDefaultSubobject<UStaticMeshComponent>(*FString::Printf(TEXT("Block%d"), Blocks.Num()));
 	C->SetupAttachment(RootComponent);
@@ -126,16 +218,17 @@ void AEidolonArmory::Block(UStaticMesh* Kind, const FVector& Centre, const FVect
 	C->SetRelativeLocation(Centre);
 	C->SetRelativeRotation(Turn);
 	C->SetRelativeScale3D(Size / 100.f);
+	Solid.Add(bSolid);
 	if (bSolid) C->SetCollisionProfileName(TEXT("BlockAll")); else C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	// Only the walls and the ceiling hold the camera in.
 	if (bSolid && FMath::Max(Size.X, Size.Y) < 1000.f) C->SetCollisionResponseToChannel(ECC_Camera, ECR_Ignore);
 	Blocks.Add(C);
 	Colours.Add(FLinearColor(FColor((Colour >> 16) & 255, (Colour >> 8) & 255, Colour & 255)));
 	Belongs.Add(Which);
-	Ranked.Add(Rank);
+	Covers.Add(bCover);
 }
 
-void AEidolonArmory::Lamp(const FVector& Where, float Intensity, const FLinearColor& Colour, bool bShadows)
+void AEidolonArmory::Lamp(const FVector& Where, float Intensity, const FLinearColor& Colour, bool bShadows, int32 Which)
 {
 	UPointLightComponent* Light = CreateDefaultSubobject<UPointLightComponent>(*FString::Printf(TEXT("Lamp%d"), Lamps++));
 	Light->SetupAttachment(RootComponent);
@@ -144,6 +237,9 @@ void AEidolonArmory::Lamp(const FVector& Where, float Intensity, const FLinearCo
 	Light->SetAttenuationRadius(1100.f);
 	Light->SetLightColor(Colour);
 	Light->SetCastShadows(bShadows);
+	if (Which < 0) return;
+	Lights.Add(Light);
+	LightOf.Add(Which);
 }
 
 void AEidolonArmory::BeginPlay()
@@ -153,8 +249,14 @@ void AEidolonArmory::BeginPlay()
 		if (UMaterialInstanceDynamic* Skin = Blocks[i] ? Blocks[i]->CreateDynamicMaterialInstance(0, Paint) : nullptr) Skin->SetVectorParameterValue(TEXT("Color"), Colours[i]);
 }
 
-void AEidolonArmory::Show(const int* Ranks)
+void AEidolonArmory::Show(const bool* Built)
 {
 	for (int32 i = 0; i < Blocks.Num(); ++i)
-		if (Belongs[i] >= 0 && Blocks[i]) Blocks[i]->SetHiddenInGame(Ranks[Belongs[i]] < Ranked[i]);
+	{
+		if (Belongs[i] < 0 || !Blocks[i]) continue;
+		const bool bGone = Built[Belongs[i]] == Covers[i];
+		Blocks[i]->SetHiddenInGame(bGone);
+		if (Solid[i]) Blocks[i]->SetCollisionEnabled(bGone ? ECollisionEnabled::NoCollision : ECollisionEnabled::QueryAndPhysics); // what is not there is not in the way
+	}
+	for (int32 i = 0; i < Lights.Num(); ++i) if (Lights[i]) Lights[i]->SetVisibility(Built[LightOf[i]]);
 }

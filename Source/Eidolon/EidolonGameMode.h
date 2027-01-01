@@ -12,6 +12,7 @@ class AEidolonArmory;
 class AEidolonAtmosphere;
 class AEidolonBoss;
 class AEidolonCompanion;
+class AEidolonDummy;
 class AEidolonEffects;
 class AEidolonFighter;
 class AEidolonHero;
@@ -71,6 +72,12 @@ public:
 	void Show(int32 Which);
 	/** Do what the armory's screens asked, and keep it. */
 	void Manage(const Eidolon::Ui::Orders& Do);
+	/** Whether there are dummies to practise on, here in the armory. */
+	bool IsTraining() const { return bHome && FirstDummy >= 0; }
+	/** Which station the hero stands by, with no screen up, or -1. */
+	int32 NearStation() const;
+	/** Drink whatever is in that place on the belt (0 or 1). */
+	void Drink(int32 Slot);
 	/** Turn the hero on show, in radians. */
 	void TurnFigure(float Radians);
 	/** From the armory, out on a run. */
@@ -108,6 +115,14 @@ private:
 	void LoseRun();
 	/** Pick up what is underfoot, and see whether he is getting out. */
 	void Scavenge(float Dt);
+	/** Out on a run, or at the dummies with no screen up. */
+	bool CanFight() const { return !bHome || (Pane == 0 && FirstDummy >= 0); }
+	/** A frame of hitting the dummies. */
+	void Practise(float Dt);
+	/** Stand the dummies up once they are built. */
+	void ShowDummies();
+	/** Let go of whatever he was hitting at home. */
+	void Rest();
 	/** True if there is nothing to lose by going, or this is the second time of asking. */
 	bool Abandon(int32 What);
 	void KeepCareer(bool bNow);
@@ -185,5 +200,8 @@ private:
 	UPROPERTY() AEidolonEffects* Effects;
 	UPROPERTY() AEidolonAtmosphere* Air;
 	UPROPERTY() TArray<AEidolonCompanion*> Companions;
+	UPROPERTY() TArray<AEidolonDummy*> Dummies;
+	/** Where the first of them is in Battle.Units, or -1 while there are none. */
+	int32 FirstDummy = -1;
 	bool bCooling[static_cast<int32>(Eidolon::EAbility::BarCount)], bWasTempting[static_cast<int32>(Eidolon::EAbility::BarCount)];
 };

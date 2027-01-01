@@ -1,9 +1,26 @@
-// The armory's screens: gear round the hero, training, the stash and the things to build. Included by
+// The armory's screens: gear round the hero, talents, the stash and the workstations. Included by
 // EidolonUI.cpp, inside its private namespace, so that it shares the painter and the atlas.
 
 const Colour RarityColour[4] = {Rgb(0xe8e0d0), Rgb(0x74d464), Rgb(0x6cb0ff), Rgb(0xc890ff)};
 const char* const ArmourName[3] = {"plate", "cloth", "leather"};
-const char* const SlotNoun[Loot::SlotKinds] = {"helm", "necklace", "wrists", "gloves", "belt", "legs", "trinket"};
+const char* const SlotNoun[Loot::SlotKinds] = {"helm", "necklace", "wrists", "gloves", "belt", "legs", "trinket", "weapon", "cloak", "hat"};
+const char* const WeaponSort[3] = {"blade", "staff", "bow"};
+const char* const EnchantText[Loot::EnchantCount] = {"", "3% more critical blows", "3% more haste", "more power", "more health", "more armour"};
+const char* const GemText[Loot::GemCount] = {"power", "health", "haste", "critical blows"};
+
+/** The picture of a kind of gear, which for a weapon depends on its sort. */
+int WearSprite(const Loot::Thing& T)
+{
+	if (T.Slot == Loot::SlotWeapon && T.Armour > 0) return T.Armour == 1 ? SprWearStaff : SprWearBow;
+	return SprWearHelm + T.Slot;
+}
+int WearSprite(int Slot, int Hero)
+{
+	Loot::Thing T;
+	T.Slot = Slot;
+	T.Armour = Slot == Loot::SlotWeapon ? Loot::WeaponsOf(Hero) : 0;
+	return WearSprite(T);
+}
 
 Colour ColourOf(const Loot::Thing& T)
 {
@@ -19,26 +36,29 @@ void DrawThing(Painter& P, const Rect4& R, const Loot::Thing& T, float K, bool b
 	if (T.IsGear())
 	{
 		if (T.Rarity > 0) P.Picture(SprGlow, R.X - R.W * 0.42f, R.Y - R.H * 0.42f, R.W * 1.84f, R.H * 1.84f, Fade(ColourOf(T), 0.26f));
-		P.Picture(SprWearHelm + T.Slot, R.X + In_, R.Y + In_, R.W - 2 * In_, R.H - 2 * In_);
+		P.Picture(WearSprite(T), R.X + In_, R.Y + In_, R.W - 2 * In_, R.H - 2 * In_);
 	}
 	else P.Picture(SprItemSpoon + Loot::Item(T.Id).Picture, R.X + In_, R.Y + In_, R.W - 2 * In_, R.H - 2 * In_);
 	const Colour Edge = T.IsGear() && T.Rarity > 0 ? ColourOf(T) : White;
 	P.Picture(SprSlot, R.X, R.Y, R.W, R.H, bAt ? Rgb(0xffe2a6) : Edge);
+	if (T.IsGear() && T.Gem > 0) P.Picture(SprItemRuby + T.Gem - 1, R.X + R.W * 0.62f, R.Y + R.H * 0.04f, R.W * 0.34f, R.H * 0.34f);
+	if (T.IsGear() && T.Plus > 0) P.Text(Bold, 14 * K, R.X + 7 * K, R.Y + R.H - 12 * K, "+" + std::to_string(T.Plus), Ink);
 	if (Count > 1) P.Text(Bold, 15 * K, R.X + R.W - 7 * K, R.Y + R.H - 12 * K, std::to_string(Count), Ink, AlignRight);
 }
 
 std::string Percent(float Share) { return Number2(Share * 100) + "%"; }
 
 /** What a thing is, line by line, against what is worn there if anything is. Draws from X, Y and returns the height. */
-float DescribeThing(Painter& P, float X, float Y, float Wide, const Loot::Thing& T, const Loot::Thing* Worn, const Loot::Progress* Career, float K, bool bDraw)
+float DescribeThing(Painter& P, float X, float Y, float Wide, const Loot::Thing& T, const Loot::Thing* Worn, float K, bool bDraw)
 {
 	float At = Y + 22 * K;
 	At += P.Wrapped(Title, 23 * K, X, At, Wide, Loot::NameOf(T), ColourOf(T), bDraw) - 2 * K;
 	const auto Line = [&](const std::string& Text, Colour C, float Px = 16) { if (bDraw) P.Text(Body, Px * K, X, At, Text, C); At += (Px + 7) * K; };
-	if (T.IsGear())
+	if (T.IsGear() && Loot::IsCosmetic(T.Slot)) Line(std::string("A ") + SlotNoun[T.Slot] + ", for looks", Dim);
+	else if (T.IsGear())
 	{
-		const bool bJewel = T.Slot == Loot::SlotNeck || T.Slot == Loot::SlotTrinket;
-		Line(std::string(Loot::RarityName(T.Rarity)) + (bJewel ? "" : std::string(" ") + ArmourName[T.Armour]) + " " + SlotNoun[T.Slot] + ", level " + std::to_string(T.Level), Dim);
+		const std::string Sort = Loot::IsJewellery(T.Slot) ? std::string(SlotNoun[T.Slot]) : T.Slot == Loot::SlotWeapon ? std::string(WeaponSort[T.Armour]) : std::string(ArmourName[T.Armour]) + " " + SlotNoun[T.Slot];
+		Line(std::string(Loot::RarityName(T.Rarity)) + " " + Sort + ", level " + std::to_string(T.Level), Dim);
 		const Loot::GearStats S = Loot::StatsOf(T), W = Worn ? Loot::StatsOf(*Worn) : Loot::GearStats();
 		const auto Stat = [&](float Value, float Old, const char* Name, bool bShare)
 		{
@@ -51,25 +71,28 @@ float DescribeThing(Painter& P, float X, float Y, float Wide, const Loot::Thing&
 		};
 		Stat(S.Health, W.Health, "health", false); Stat(S.Power, W.Power, "power", false); Stat(S.Armour, W.Armour, "armour", true);
 		Stat(S.Crit, W.Crit, "critical chance", true); Stat(S.Haste, W.Haste, "haste", true);
+		if (T.Enchant) Line(std::string("Enchanted: ") + Loot::EnchantName(T.Enchant), Rgb(0xc8a8ff), 15);
+		if (T.Gem) Line(std::string("Set with ") + (T.Gem == 3 ? "an " : "a ") + Loot::Item(Loot::FirstGem + T.Gem - 1).Name, Rgb(0xffc0d0), 15);
 	}
 	else
 	{
 		const Loot::EKind Kind = Loot::Item(T.Id).Kind;
-		Line(Kind == Loot::EKind::Material ? "Material for the armory" : Kind == Loot::EKind::Trophy ? "A boss's trophy, for the armory" : "Treasure, only good for selling", Dim);
+		if (Kind == Loot::EKind::Potion) At += P.Wrapped(Body, 16 * K, X, At, Wide, Loot::PotionText(T.Id - Loot::FirstPotion), Ink, bDraw) + 10 * K;
+		else Line(Kind == Loot::EKind::Material ? "Material for the armory" : Kind == Loot::EKind::Trophy ? "A boss's trophy, for the armory" : Kind == Loot::EKind::Gem ? "Set into gear at the jeweler's table" : "Treasure, only good for selling", Dim);
 	}
-	Line("Sells for " + Loot::Money(Career ? Career->Price(T) : Loot::ValueOf(T)), Dim, 15);
+	Line("Sells for " + Loot::Money(Loot::ValueOf(T)), Dim, 15);
 	return At - Y;
 }
 
 /** A tooltip by the pointer. */
-void Tip(Painter& P, float Mx, float My, float W, float H, const Loot::Thing& T, const Loot::Thing* Worn, const Loot::Progress* Career, float K, const char* Hint)
+void Tip(Painter& P, float Mx, float My, float W, float H, const Loot::Thing& T, const Loot::Thing* Worn, float K, const char* Hint)
 {
-	const float Wide = 300 * K, High = DescribeThing(P, 0, 0, Wide - 28 * K, T, Worn, Career, K, false) + (Hint ? 30 : 10) * K;
+	const float Wide = 300 * K, High = DescribeThing(P, 0, 0, Wide - 28 * K, T, Worn, K, false) + (Hint ? 30 : 10) * K;
 	float X = Mx + 24 * K, Y = My - 20 * K;
 	if (X + Wide > W) X = Mx - Wide - 24 * K;
 	X = Limit(X, 0, std::max(0.f, W - Wide)); Y = Limit(Y, 0, std::max(0.f, H - High));
 	P.Frame(SprPlate, X, Y, Wide, High, 16, K * 0.8f);
-	DescribeThing(P, X + 14 * K, Y, Wide - 28 * K, T, Worn, Career, K, true);
+	DescribeThing(P, X + 14 * K, Y, Wide - 28 * K, T, Worn, K, true);
 	if (Hint) P.Text(Bold, 14 * K, X + 14 * K, Y + High - 16 * K, Hint, Gold);
 }
 
@@ -123,9 +146,10 @@ void GearScreen(Hall& A)
 	// What gear, training and the armory add.
 	A.Window(30, 150, 430, 760);
 	A.Say(62, 200, Loot::Class(Hero).Name, Gold, 36, Title);
-	A.Say(62, 238, std::string("Wears ") + ArmourName[static_cast<int>(Loot::ArmourOf(Hero))] + " and any jewellery", Dim, 16);
+	const char* const Uses[3] = {"swords, axes and maces", "staves", "bows"};
+	A.Say(62, 238, std::string("Wears ") + ArmourName[static_cast<int>(Loot::ArmourOf(Hero))] + ", carries " + Uses[Loot::WeaponsOf(Hero)], Dim, 16);
 	const HeroBuild B = Loot::BuildFor(C, Hero);
-	A.Say(62, 292, "Gear, training and armory add", Ink, 18, Bold);
+	A.Say(62, 292, "Gear and talents add", Ink, 18, Bold);
 	int Row = 0;
 	const auto Stat = [&](const char* Name, const std::string& Value) { A.Say(62, 330 + Row * 34.f, Name, Dim, 18); A.Say(428, 330 + Row * 34.f, Value, Ink, 18, Bold, AlignRight); ++Row; };
 	Stat("Health", "+" + Whole(B.Health) + (B.HealthShare > 0 ? " and " + Percent(B.HealthShare) : ""));
@@ -134,12 +158,16 @@ void GearScreen(Hall& A)
 	Stat("Critical chance", "+" + Percent(B.Crit));
 	Stat("Haste", "+" + Percent(B.Haste));
 	A.P.Wrapped(Body, 15 * M, A.OX + 62 * M, A.OY + 560 * M, 366 * M, Loot::Class(Hero).Text, Dim);
-	A.P.Wrapped(Body, 15 * M, A.OX + 62 * M, A.OY + 720 * M, 366 * M, "Click gear in the stash to wear it. Right click a worn piece to take it off. Drag beside the hero to turn.", Dim);
+	A.P.Wrapped(Body, 15 * M, A.OX + 62 * M, A.OY + 720 * M, 366 * M, "Click gear on the right to wear it. Right click a worn piece to take it off. Drag beside the hero to turn.", Dim);
 
-	// The places on the hero, four to a side.
-	for (int i = 0; i < Loot::WornCount; ++i)
+	// The places on the hero, down each side.
+	const int Sides[2][6] = {{Loot::WornWeapon, Loot::WornHelm, Loot::WornNeck, Loot::WornWrist, Loot::WornHands, -1},
+		{Loot::WornBelt, Loot::WornPants, Loot::WornTrinket, Loot::WornTrinket2, Loot::WornCloak, Loot::WornHat}};
+	for (int Side = 0; Side < 2; ++Side) for (int Down = 0; Down < 6; ++Down)
 	{
-		const Rect4 R = A.At(i < 4 ? 590.f : 1238.f, 196 + (i % 4) * 128.f, 92, 92);
+		const int i = Sides[Side][Down];
+		if (i < 0) continue;
+		const Rect4 R = A.At(Side ? 1246.f : 590.f, 160 + Down * 122.f, 86, 86);
 		const Loot::Thing& Worn = C.Worn[Hero][i];
 		const bool bAt = A.Under(R), bPicked = A.S.Filter == static_cast<int>(Loot::SlotOf(i));
 		A.Mark(Screen::IdWorn + i, R);
@@ -149,7 +177,7 @@ void GearScreen(Hall& A)
 		else
 		{
 			A.P.Picture(SprSlotEmpty, R.X, R.Y, R.W, R.H);
-			A.P.Picture(SprWearHelm + Loot::SlotOf(i), R.X + R.W * 0.17f, R.Y + R.H * 0.17f, R.W * 0.66f, R.H * 0.66f, Rgb(0x8a8078, 0.4f));
+			A.P.Picture(WearSprite(Loot::SlotOf(i), Hero), R.X + R.W * 0.17f, R.Y + R.H * 0.17f, R.W * 0.66f, R.H * 0.66f, Rgb(0x8a8078, 0.4f));
 			A.P.Picture(SprSlot, R.X, R.Y, R.W, R.H, bAt ? Rgb(0xffe2a6) : Rgb(0x9a928a));
 		}
 		A.P.Text(Bold, 15 * M, R.X + R.W / 2, R.Y + R.H + 14 * M, Loot::WornName(i), Worn.IsSet() ? ColourOf(Worn) : Dim, AlignCentre);
@@ -161,14 +189,14 @@ void GearScreen(Hall& A)
 
 	// The stash, as far as this hero can wear it.
 	A.Window(1360, 150, 530, 760);
-	A.Say(1390, 196, "Stash", Gold, 32, Title);
-	A.Say(1860, 198, std::to_string(C.GearStored()) + " / " + std::to_string(C.GearRoom()) + " pieces", Dim, 15, Body, AlignRight);
+	A.Say(1390, 196, C.Stashed() ? "Stash" : "Bag", Gold, 32, Title);
+	A.Say(1860, 198, C.Stashed() ? std::to_string(C.GearStored()) + " / " + std::to_string(Loot::StashRoom) + " pieces" : std::to_string(C.Stash.size()) + " / " + std::to_string(C.Capacity()) + " slots", Dim, 15, Body, AlignRight);
 	std::vector<int> Shown;
 	for (size_t i = 0; i < C.Stash.size(); ++i)
 	{
 		const Loot::Thing& T = C.Stash[i];
 		if (!T.IsGear() || (A.S.Filter >= 0 && T.Slot != A.S.Filter)) continue;
-		if (Loot::CanWear(Hero, T, T.Slot)) Shown.push_back(static_cast<int>(i));
+		if (Loot::CanWear(Hero, T, Loot::PlaceOf(T.Slot))) Shown.push_back(static_cast<int>(i));
 	}
 	if (A.S.Filter >= 0)
 	{
@@ -195,7 +223,7 @@ void GearScreen(Hall& A)
 		Hint = "Click to wear it";
 		if (A.bLeft && Place >= 0) { A.Do.Wear = Index; A.Do.WearPlace = Place; A.Do.bClicked = true; A.bLeft = false; }
 	}
-	if (Shown.empty()) A.Say(1625, 880, "Gear found out there is kept here.", Dim, 16, Body, AlignCentre);
+	if (Shown.empty()) A.Say(1625, 880, C.Stashed() ? "Gear found out there is kept here." : "Without a stash, dying loses all this.", C.Stashed() ? Dim : Bad, 16, Body, AlignCentre);
 	else if (Pages > 1)
 	{
 		if (A.Button(Screen::IdPrev, A.At(1500, 858, 60, 36), "<", false, A.S.Page > 0)) --A.S.Page;
@@ -203,7 +231,7 @@ void GearScreen(Hall& A)
 		if (A.Button(Screen::IdNext, A.At(1690, 858, 60, 36), ">", false, A.S.Page + 1 < Pages)) ++A.S.Page;
 	}
 
-	if (Hovered) Tip(A.P, A.Now.X, A.Now.Y, A.Now.Width, A.Now.Height, *Hovered, Against, &C, M, Hint);
+	if (Hovered) Tip(A.P, A.Now.X, A.Now.Y, A.Now.Width, A.Now.Height, *Hovered, Against, M, Hint);
 }
 
 void TalentScreen(Hall& A)
@@ -213,7 +241,7 @@ void TalentScreen(Hall& A)
 	const float M = A.M;
 	const int Points = Loot::TalentPoints(C.Level) - Loot::TalentSpent(C, Hero);
 	A.Window(150, 140, 1620, 820);
-	A.Say(190, 192, std::string(Loot::Class(Hero).Name) + "'s training", Gold, 34, Title);
+	A.Say(190, 192, std::string(Loot::Class(Hero).Name) + "'s talents", Gold, 34, Title);
 	A.Say(960, 192, std::to_string(std::max(0, Points)) + (Points == 1 ? " point to spend" : " points to spend") + "  (one every second level)", Points > 0 ? Rgb(0xffdc92) : Dim, 18, Bold, AlignCentre);
 	if (A.Button(Screen::IdForget, A.At(1560, 170, 170, 42), "Start over", false, Loot::TalentSpent(C, Hero) > 0, 16)) A.Do.bForget = true;
 	for (int Branch = 0; Branch < Loot::BranchCount; ++Branch)
@@ -251,11 +279,12 @@ void StashScreen(Hall& A)
 	const Loot::Progress& C = *A.Game.Career;
 	const float M = A.M;
 	A.Window(150, 140, 1620, 820);
-	A.Say(190, 192, "Stash", Gold, 34, Title);
-	const char* const Names[4] = {"All", "Gear", "Materials", "Treasure"};
+	A.Say(190, 192, C.Stashed() ? "Stash" : "Bag", Gold, 34, Title);
+	const char* const Names[4] = {"All", "Gear", "Supplies", "Treasure"};
 	for (int i = 0; i < 4; ++i)
 		if (A.Button(Screen::IdKind + i, A.At(360 + i * 178.f, 170, 170, 42), Names[i], A.S.Kind == i, true, 17)) { A.S.Kind = i; A.S.Page = 0; A.S.Picked = -1; }
-	A.Say(1730, 192, std::to_string(C.GearStored()) + " / " + std::to_string(C.GearRoom()) + " places for gear", Dim, 16, Body, AlignRight);
+	A.Say(1730, 192, C.Stashed() ? std::to_string(C.GearStored()) + " / " + std::to_string(Loot::StashRoom) + " places for gear"
+		: std::to_string(C.Stash.size()) + " / " + std::to_string(C.Capacity()) + " slots. Lost if you die: build a stash.", C.Stashed() ? Dim : Rgb(0xffb090), 16, Body, AlignRight);
 
 	// Gear one to a square; the rest heaped with its own kind.
 	struct Entry { int Index, Count; };
@@ -265,7 +294,7 @@ void StashScreen(Hall& A)
 	{
 		const Loot::Thing& T = C.Stash[i];
 		const Loot::EKind Kind = T.IsGear() ? Loot::EKind::Treasure : Loot::Item(T.Id).Kind;
-		if (!T.IsGear() && Kind == Loot::EKind::Treasure) Treasure += C.Price(T);
+		if (!T.IsGear() && Kind == Loot::EKind::Treasure) Treasure += Loot::ValueOf(T);
 		if (A.S.Kind == 1 && !T.IsGear()) continue;
 		if (A.S.Kind == 2 && (T.IsGear() || Kind == Loot::EKind::Treasure)) continue;
 		if (A.S.Kind == 3 && (T.IsGear() || Kind != Loot::EKind::Treasure)) continue;
@@ -304,54 +333,328 @@ void StashScreen(Hall& A)
 	{
 		const Loot::Thing& T = C.Stash[static_cast<size_t>(A.S.Picked)];
 		DrawThing(A.P, A.At(1470, 262, 120, 120), T, M, false);
-		DescribeThing(A.P, A.OX + 1356 * M, A.OY + 396 * M, 348 * M, T, nullptr, &C, M, true);
+		DescribeThing(A.P, A.OX + 1356 * M, A.OY + 396 * M, 348 * M, T, nullptr, M, true);
 		const int Count = T.IsGear() ? 1 : C.Count(T.Id);
-		if (A.Button(Screen::IdSell, A.At(1370, 690, 320, 46), "Sell for " + Loot::Money(C.Price(T)), false)) { A.Do.Sell = A.S.Picked; A.S.Picked = -1; }
+		if (A.Button(Screen::IdSell, A.At(1370, 690, 320, 46), "Sell for " + Loot::Money(Loot::ValueOf(T)), false)) { A.Do.Sell = A.S.Picked; A.S.Picked = -1; }
 		if (Count > 1 && A.Button(Screen::IdSellStack, A.At(1370, 746, 320, 42), "Sell all " + std::to_string(Count), false, true, 16)) { A.Do.Sell = A.S.Picked; A.Do.bSellStack = true; A.S.Picked = -1; }
 	}
-	else A.P.Wrapped(Body, 16 * M, Side.X + 26 * M, Side.Y + 40 * M, 348 * M, C.Stash.empty() ? "Nothing yet. What you carry out of a run is kept here." : "Click something to look at it or sell it. Materials and trophies build up the armory.", Dim);
+	else A.P.Wrapped(Body, 16 * M, Side.X + 26 * M, Side.Y + 40 * M, 348 * M, C.Stash.empty() ? "Nothing yet. What you carry out of a run is kept here." : "Click something to look at it or sell it. Materials and trophies build the workstations and what they make.", Dim);
 	if (A.Button(Screen::IdSellTreasure, A.At(1330, 870, 400, 46), "Sell all treasure" + (Treasure > 0 ? " for " + Loot::Money(Treasure) : std::string()), false, Treasure > 0, 16)) A.Do.bSellTreasure = true;
-	if (Hovered) Tip(A.P, A.Now.X, A.Now.Y, A.Now.Width, A.Now.Height, *Hovered, nullptr, &C, M, nullptr);
+	if (Hovered) Tip(A.P, A.Now.X, A.Now.Y, A.Now.Width, A.Now.Height, *Hovered, nullptr, M, nullptr);
 }
 
-void UpgradeScreen(Hall& A)
+/** What something costs: each material with what there is of it, then the money. Returns nothing; Y is the top of the pictures. */
+void DrawCost(Hall& A, float X, float Y, const Loot::Work& W, float Size, const Loot::Thing*& Hovered, Loot::Thing& Looked)
+{
+	const Loot::Progress& C = *A.Game.Career;
+	const float M = A.M;
+	float At = X;
+	for (const Loot::Need& N : W.Needs)
+	{
+		if (N.Count <= 0) continue;
+		const Loot::Thing T = Loot::Plain(N.Item);
+		const Rect4 R = A.At(At, Y, Size, Size);
+		const int Have = C.Count(N.Item);
+		DrawThing(A.P, R, T, M, A.Under(R));
+		A.P.Text(Bold, 14 * M, R.X + R.W / 2, R.Y + R.H + 11 * M, std::to_string(std::min(Have, 999)) + " / " + std::to_string(N.Count), Have >= N.Count ? Rgb(0xa9dd93) : Bad, AlignCentre);
+		if (A.Under(R)) { Looked = T; Hovered = &Looked; }
+		At += Size + 20;
+	}
+	if (W.Coins > 0) A.P.Money(A.OX + (At + 4) * M, A.OY + (Y + Size / 2) * M, W.Coins, 17 * M, false, C.Bank >= W.Coins ? Ink : Bad);
+}
+
+void Plate(Hall& A, float X, float Y, float Wide, float High)
+{
+	const Rect4 R = A.At(X, Y, Wide, High);
+	A.P.Frame(SprPlate, R.X, R.Y, R.W, R.H, 16, A.M * 0.9f);
+}
+
+/** The pieces a station can work on, worn ones first. Picking one puts it in A.S.Piece. Returns what is picked, or null. */
+template <class F> const Loot::Thing* Picker(Hall& A, float X, float Y, int Across, int Down, F Fits, const Loot::Thing*& Hovered)
+{
+	const Loot::Progress& C = *A.Game.Career;
+	const float M = A.M;
+	std::vector<int> Refs;
+	for (int i = 0; i < Loot::WornCount; ++i) if (C.Worn[C.Hero][i].IsGear() && Fits(C.Worn[C.Hero][i])) Refs.push_back(-1 - i);
+	for (size_t i = 0; i < C.Stash.size(); ++i) if (C.Stash[i].IsGear() && Fits(C.Stash[i])) Refs.push_back(static_cast<int>(i));
+	// Paying for work shuffles what is stored, so the picked piece is looked for by its own number.
+	const Loot::Thing* Chosen = C.Piece(A.S.Piece);
+	if (A.S.Piece != NoPiece && (!Chosen || Chosen->Seed != A.S.PieceSeed))
+	{
+		A.S.Piece = NoPiece;
+		for (const int Ref : Refs) if (C.Piece(Ref)->Seed == A.S.PieceSeed) { A.S.Piece = Ref; break; }
+		Chosen = C.Piece(A.S.Piece);
+	}
+	if (Chosen && !Fits(*Chosen)) A.S.Piece = NoPiece;
+	const int PerPage = Across * Down, Pages = std::max(1, (static_cast<int>(Refs.size()) + PerPage - 1) / PerPage);
+	A.S.Page = std::max(0, std::min(A.S.Page, Pages - 1));
+	for (int Cell = 0; Cell < PerPage; ++Cell)
+	{
+		const Rect4 R = A.At(X + (Cell % Across) * 86.f, Y + (Cell / Across) * 86.f, 78, 78);
+		const int Which = A.S.Page * PerPage + Cell;
+		if (Which >= static_cast<int>(Refs.size())) { A.P.Picture(SprSlotEmpty, R.X, R.Y, R.W, R.H, Rgb(0x8a8480)); continue; }
+		const int Ref = Refs[static_cast<size_t>(Which)];
+		const Loot::Thing& T = *C.Piece(Ref);
+		const bool bAt = A.Under(R);
+		A.Mark(Screen::IdPick + Cell, R);
+		if (A.S.Piece == Ref) A.P.Picture(SprGlow, R.X - R.W * 0.44f, R.Y - R.H * 0.44f, R.W * 1.88f, R.H * 1.88f, Rgb(0xffb030, 0.9f));
+		DrawThing(A.P, R, T, M, bAt);
+		if (Ref < 0) A.P.Text(Bold, 12 * M, R.X + R.W / 2, R.Y + 10 * M, "worn", Rgb(0xffdc92), AlignCentre);
+		if (bAt) { A.bOver = true; Hovered = &T; }
+		if (bAt && A.bLeft) { A.S.Piece = Ref; A.S.PieceSeed = T.Seed; A.bLeft = false; A.Do.bClicked = true; }
+	}
+	if (Pages > 1)
+	{
+		const float By = Y + Down * 86.f + 4;
+		if (A.Button(Screen::IdPickPrev, A.At(X, By, 52, 32), "<", false, A.S.Page > 0)) --A.S.Page;
+		A.Say(X + Across * 43.f, By + 16, std::to_string(A.S.Page + 1) + " / " + std::to_string(Pages), Ink, 16, Bold, AlignCentre);
+		if (A.Button(Screen::IdPickNext, A.At(X + Across * 86.f - 60, By, 52, 32), ">", false, A.S.Page + 1 < Pages)) ++A.S.Page;
+	}
+	if (Refs.empty()) A.Say(X, Y + Down * 86.f + 20, "Nothing here to work on yet.", Dim, 16);
+	return C.Piece(A.S.Piece);
+}
+
+/** Make something: a picture, its name, what it takes and a button. */
+void MakeRow(Hall& A, float X, float Y, int Slot, const Loot::Thing*& Hovered, Loot::Thing& Looked)
+{
+	const Loot::Progress& C = *A.Game.Career;
+	const float M = A.M;
+	Plate(A, X, Y, 500, 92);
+	const Rect4 R = A.At(X + 12, Y + 14, 64, 64);
+	A.P.Picture(SprSlotEmpty, R.X, R.Y, R.W, R.H);
+	A.P.Picture(WearSprite(Slot, C.Hero), R.X + 6 * M, R.Y + 6 * M, R.W - 12 * M, R.H - 12 * M);
+	A.Say(X + 90, Y + 19, Slot == Loot::SlotWeapon ? std::string("Weapon") : std::string(Loot::WornName(Loot::PlaceOf(Slot)) == std::string("Trinket 1") ? "Trinket" : Loot::WornName(Loot::PlaceOf(Slot))), Gold, 21, Title);
+	DrawCost(A, X + 90, Y + 34, C.MakeCost(Slot), 32, Hovered, Looked);
+	const bool bCan = C.CanMake(Slot);
+	if (A.Button(Screen::IdMake + Slot, A.At(X + 386, Y + 24, 100, 44), "Make", false, bCan, 18)) A.Do.Make = Slot;
+}
+
+/** The side of a screen that shows the piece picked, and raises it. Returns how far down it got. */
+float PieceSide(Hall& A, float X, float Y, float High, const Loot::Thing* T, const char* Ask)
+{
+	const float M = A.M;
+	Plate(A, X, Y, 340, High);
+	if (!T) { A.P.Wrapped(Body, 16 * M, A.OX + (X + 22) * M, A.OY + (Y + 34) * M, 296 * M, Ask, Dim); return Y + 80; }
+	const float Tall = DescribeThing(A.P, A.OX + (X + 20) * M, A.OY + (Y + 8) * M, 300 * M, *T, nullptr, M, true);
+	return Y + 8 + Tall / M;
+}
+
+void RaiseButton(Hall& A, float X, float Y, const Loot::Thing& T, const Loot::Thing*& Hovered, Loot::Thing& Looked)
+{
+	const Loot::Progress& C = *A.Game.Career;
+	if (T.Plus >= Loot::MostPlus) { A.Say(X + 20, Y + 20, "Raised as far as it goes.", Rgb(0xa9dd93), 17, Bold); return; }
+	DrawCost(A, X + 20, Y, C.RaiseCost(T), 44, Hovered, Looked);
+	const bool bCan = C.CanRaise(A.S.Piece);
+	if (A.Button(Screen::IdRaise, A.At(X + 20, Y + 70, 300, 44), "Raise to +" + std::to_string(T.Plus + 1), false, bCan, 19)) { A.Do.Raise = A.S.Piece; }
+}
+
+void ForgeScreen(Hall& A, const Loot::Thing*& Hovered, Loot::Thing& Looked)
+{
+	const Loot::Progress& C = *A.Game.Career;
+	A.Say(560, 252, std::string("Make for the ") + Loot::Class(C.Hero).Name, Ink, 19, Bold);
+	const int Made[6] = {Loot::SlotWeapon, Loot::SlotHelm, Loot::SlotWrist, Loot::SlotHands, Loot::SlotBelt, Loot::SlotPants};
+	for (int i = 0; i < 6; ++i) MakeRow(A, 556, 270 + i * 98.f, Made[i], Hovered, Looked);
+	A.Say(1080, 252, "Make better", Ink, 19, Bold);
+	const Loot::Thing* T = Picker(A, 1080, 272, 3, 6, [](const Loot::Thing& P_) { return P_.Slot == Loot::SlotWeapon || (!Loot::IsJewellery(P_.Slot) && !Loot::IsCosmetic(P_.Slot)); }, Hovered);
+	const float At = PieceSide(A, 1366, 272, 580, T, "Pick a piece to raise it a step. Each step adds 8% to all it gives, up to five.");
+	if (T) RaiseButton(A, 1366, std::max(At + 6, 700.f), *T, Hovered, Looked);
+}
+
+void JewelerScreen(Hall& A, const Loot::Thing*& Hovered, Loot::Thing& Looked)
+{
+	const Loot::Progress& C = *A.Game.Career;
+	const float M = A.M;
+	A.Say(560, 252, "Make", Ink, 19, Bold);
+	MakeRow(A, 556, 270, Loot::SlotNeck, Hovered, Looked);
+	MakeRow(A, 556, 368, Loot::SlotTrinket, Hovered, Looked);
+	// The stones to hand.
+	A.Say(560, 500, "Your stones", Ink, 19, Bold);
+	for (int i = 0; i < Loot::GemCount; ++i)
+	{
+		const Loot::Thing Stone_ = Loot::Plain(Loot::FirstGem + i);
+		const Rect4 R = A.At(560 + i * 110.f, 520, 72, 72);
+		DrawThing(A.P, R, Stone_, M, A.Under(R));
+		A.Say(596 + i * 110.f, 610, std::to_string(C.Count(Stone_.Id)), C.Count(Stone_.Id) ? Ink : Dim, 17, Bold, AlignCentre);
+		A.Say(596 + i * 110.f, 634, Loot::Item(Stone_.Id).Name, Dim, 14, Body, AlignCentre);
+		if (A.Under(R)) { Looked = Stone_; Hovered = &Looked; }
+	}
+	A.P.Wrapped(Body, 15 * M, A.OX + 560 * M, A.OY + 676 * M, 480 * M, "Bosses carry stones from level 45, and now and then lesser enemies do. A piece holds one; setting another breaks the first.", Dim);
+	A.Say(1080, 252, "Improve a piece", Ink, 19, Bold);
+	const Loot::Thing* T = Picker(A, 1080, 272, 3, 6, [](const Loot::Thing& P_) { return !Loot::IsCosmetic(P_.Slot); }, Hovered);
+	const float At = PieceSide(A, 1366, 272, 640, T, "Pick a piece to set a stone in it. Necklaces and trinkets can be raised here too.");
+	if (!T) return;
+	const float Gems = std::max(At + 4, 560.f);
+	for (int i = 0; i < Loot::GemCount; ++i)
+	{
+		const int Item = Loot::FirstGem + i;
+		const bool bCan = C.CanSet(A.S.Piece, Item);
+		if (A.Button(Screen::IdGem + i, A.At(1386, Gems + i * 42, 300, 38), std::string("Set ") + Loot::Item(Item).Name + "  (" + GemText[i] + ")", T->Gem == i + 1, bCan, 16)) { A.Do.Gem = Item; A.Do.Piece = A.S.Piece; }
+	}
+	A.Say(1386, Gems + 186, "Setting costs", Dim, 14);
+	A.P.Money(A.OX + 1500 * M, A.OY + (Gems + 186) * M, C.GemCost().Coins, 15 * M, false, C.Bank >= C.GemCost().Coins ? Ink : Bad);
+	if (Loot::IsJewellery(T->Slot)) RaiseButton(A, 1366, Gems + 210 > 800 ? 800 : Gems + 210, *T, Hovered, Looked);
+}
+
+void EnchantScreen(Hall& A, const Loot::Thing*& Hovered, Loot::Thing& Looked)
+{
+	const Loot::Progress& C = *A.Game.Career;
+	const float M = A.M;
+	A.Say(560, 252, "Pick a weapon or armour", Ink, 19, Bold);
+	const Loot::Thing* T = Picker(A, 560, 272, 5, 6, [](const Loot::Thing& P_) { return !Loot::IsCosmetic(P_.Slot); }, Hovered);
+	const float At = PieceSide(A, 1030, 272, 580, T, "Enchantments go on weapons and armour, one to a piece. They cost Arcane Dust, which comes from breaking down gear you do not want.");
+	A.Say(1400, 252, "Lay on it", Ink, 19, Bold);
+	int Row = 0;
+	for (int i = Loot::Keen; i < Loot::EnchantCount; ++i)
+	{
+		if (T && !Loot::Takes(T->Slot, i)) continue;
+		const float Y = 272 + Row++ * 74.f;
+		const bool bOn = T && T->Enchant == i, bCan = T && C.CanEnchant(A.S.Piece, i);
+		if (A.Button(Screen::IdEnchant + i, A.At(1400, Y, 330, 44), Loot::EnchantName(i), bOn, bCan, 19)) { A.Do.Enchant = i; A.Do.Piece = A.S.Piece; }
+		A.Say(1565, Y + 57, std::string(EnchantText[i]) + (i < Loot::Stalwart ? "  (weapons)" : "  (armour)"), Dim, 14, Body, AlignCentre);
+	}
+	A.Say(1400, 662, "Each costs", Dim, 15);
+	DrawCost(A, 1400, 678, C.EnchantCost(), 50, Hovered, Looked);
+	A.Say(1400, 776, "Arcane Dust held: " + std::to_string(C.Count(Loot::Dust)), Ink, 16);
+	if (T && A.S.Piece >= 0 && !Loot::IsCosmetic(T->Slot))
+	{
+		const bool bCan = C.CanBreak(A.S.Piece);
+		if (A.Button(Screen::IdBreak, A.At(1050, std::max(At + 10, 790.f), 300, 46), "Break down for " + std::to_string(1 + T->Rarity) + " dust", false, bCan, 17)) { A.Do.Break = A.S.Piece; A.S.Piece = NoPiece; }
+	}
+	else if (T) A.Say(1200, std::max(At + 24, 812.f), "Take it off to break it down.", Dim, 15, Body, AlignCentre);
+	(void)M;
+}
+
+void LoomScreen(Hall& A, const Loot::Thing*& Hovered, Loot::Thing& Looked)
+{
+	const Loot::Progress& C = *A.Game.Career;
+	const float M = A.M;
+	Plate(A, 556, 252, 520, 360);
+	A.Say(580, 286, "Bags", Gold, 27, Title);
+	A.Say(580, 322, std::to_string(C.Capacity()) + " slots now. " + std::to_string(C.Bags) + " of " + std::to_string(Loot::MostBags) + " bags sewn, " + std::to_string(Loot::BagAdds) + " slots each.", Ink, 17);
+	for (int i = 0; i < Loot::MostBags; ++i) A.P.Picture(SprBag, A.OX + (580 + i * 70) * M, A.OY + 346 * M, 58 * M, 58 * M, i < C.Bags ? White : Rgb(0x3a3430));
+	if (C.Bags < Loot::MostBags)
+	{
+		DrawCost(A, 580, 432, C.BagCost(), 58, Hovered, Looked);
+		if (A.Button(Screen::IdSew, A.At(580, 530, 300, 50), "Sew a bigger bag", false, C.CanSewBag(), 20)) A.Do.bSewBag = true;
+	}
+	else A.Say(580, 470, "Every bag there is has been sewn.", Rgb(0xa9dd93), 18, Bold);
+
+	A.Say(1110, 286, "Cloaks and hats", Gold, 27, Title);
+	A.Say(1110, 320, "For looks only, woven in a colour of the loom's choosing.", Dim, 16);
+	const int Slots_[2] = {Loot::SlotCloak, Loot::SlotHat};
+	for (int Row = 0; Row < 2; ++Row)
+		for (int Shape = 0; Shape < 3; ++Shape)
+		{
+			const float X = 1110 + Shape * 206.f, Y = 344 + Row * 190.f;
+			Plate(A, X, Y, 196, 176);
+			const Rect4 R = A.At(X + 58, Y + 10, 80, 80);
+			A.P.Picture(SprSlotEmpty, R.X, R.Y, R.W, R.H);
+			A.P.Picture(SprWearHelm + Slots_[Row], R.X + 8 * M, R.Y + 8 * M, R.W - 16 * M, R.H - 16 * M);
+			A.Say(X + 98, Y + 108, Loot::ShapeName(Slots_[Row], Shape), Ink, 16, Bold, AlignCentre);
+			if (A.Button(Screen::IdWeave + Row * 3 + Shape, A.At(X + 38, Y + 124, 120, 40), "Weave", false, C.CanWeave(), 17)) { A.Do.WeaveSlot = Slots_[Row]; A.Do.WeaveShape = Shape; }
+		}
+	A.Say(1110, 752, "Each takes", Dim, 16);
+	DrawCost(A, 1110, 772, C.WeaveCost(), 52, Hovered, Looked);
+	A.Say(580, 660, "Put cloaks and hats on from the Gear tab.", Dim, 16);
+	A.Say(580, 688, "A hat is shown in place of a helm, whose good you keep.", Dim, 16);
+}
+
+void CauldronScreen(Hall& A, const Loot::Thing*& Hovered, Loot::Thing& Looked)
+{
+	const Loot::Progress& C = *A.Game.Career;
+	const float M = A.M;
+	for (int i = 0; i < PotionCount; ++i)
+	{
+		const float Y = 248 + i * 128.f;
+		const int Item = Loot::FirstPotion + i;
+		Plate(A, 556, Y, 1180, 118);
+		const Rect4 R = A.At(572, Y + 19, 80, 80);
+		DrawThing(A.P, R, Loot::Plain(Item), M, false);
+		A.Say(672, Y + 30, Loot::Item(Item).Name, Gold, 23, Title);
+		A.Say(672, Y + 62, Loot::PotionText(i), Ink, 16);
+		A.Say(672, Y + 90, "You have " + std::to_string(C.Count(Item)), C.Count(Item) ? Rgb(0xa9dd93) : Dim, 16, Bold);
+		DrawCost(A, 1130, Y + 24, C.BrewCost(i), 52, Hovered, Looked);
+		if (A.Button(Screen::IdBrew + i, A.At(1390, Y + 35, 150, 48), "Brew " + std::to_string(Loot::Brewed), false, C.CanBrew(i), 19)) A.Do.Brew = i;
+		const bool bOnBelt = C.Belt[0] == Item || C.Belt[1] == Item;
+		if (C.Stashed())
+		{
+			if (A.Button(Screen::IdBelt + i, A.At(1560, Y + 35, 156, 48), bOnBelt ? "Taken on runs" : "Take on runs", bOnBelt, true, 16)) A.Do.Belt = i;
+		}
+		else
+		{
+			if (A.Button(Screen::IdBelt + i, A.At(1560, Y + 35, 156, 48), bOnBelt ? "On the belt" : "To the belt", bOnBelt, true, 16)) A.Do.Belt = i;
+		}
+	}
+	A.Say(1146, 912, C.Stashed() ? "Up to " + std::to_string(Loot::OnBelt) + " of each potion taken on runs goes into your bag when you set out. Two kinds at most."
+		: "Brewed potions are in your bag. Put up to two kinds on the belt to drink them.", Dim, 15, Body, AlignCentre);
+}
+
+void WorkshopScreen(Hall& A)
 {
 	const Loot::Progress& C = *A.Game.Career;
 	const float M = A.M;
 	A.Window(150, 140, 1620, 820);
-	A.Say(190, 192, "Build up the armory", Gold, 34, Title);
-	A.Say(1730, 192, "Materials and trophies come from runs and are shared by every hero.", Dim, 16, Body, AlignRight);
+	const int Icons[Loot::StationCount] = {SprBag, SprItemLinen, SprGlyphTrap, SprItemIron, SprItemFury, SprItemDust, SprItemRuby};
+	A.S.Station = std::max(0, std::min(A.S.Station, static_cast<int>(Loot::StationCount) - 1));
+	for (int i = 0; i < Loot::StationCount; ++i)
+	{
+		const Loot::StationDef& D = Loot::Station(i);
+		const Rect4 R = A.At(172, 166 + i * 111.f, 350, 103);
+		const bool bAt = A.Under(R), bOn = A.S.Station == i;
+		A.Mark(Screen::IdStation + i, R);
+		A.P.Frame(bOn ? SprButtonOn : bAt ? SprButtonHover : SprButton, R.X, R.Y, R.W, R.H, 14, M * 0.9f);
+		A.P.Picture(Icons[i], R.X + 16 * M, R.Y + 20 * M, 62 * M, 62 * M, C.Built[i] ? White : Rgb(0x6a6460));
+		A.P.Text(Title, 20 * M, R.X + 92 * M, R.Y + 36 * M, D.Name, C.Built[i] || bOn ? Gold : Ink);
+		const std::string Status = C.Built[i] ? "Built" : C.CanUnlock(i) ? "Ready to build" : C.Level < D.Level ? "From level " + std::to_string(D.Level) : "Needs materials";
+		A.P.Text(Bold, 15 * M, R.X + 92 * M, R.Y + 70 * M, Status, C.Built[i] ? Rgb(0xa9dd93) : C.CanUnlock(i) ? Rgb(0xffdc92) : Dim);
+		if (bAt) A.bOver = true;
+		if (bAt && A.bLeft) { A.bLeft = false; if (!bOn) { A.S.Station = i; A.S.Page = 0; A.S.Piece = NoPiece; } A.Do.bClicked = true; }
+	}
+	const int Which = A.S.Station;
+	const Loot::StationDef& D = Loot::Station(Which);
 	const Loot::Thing* Hovered = nullptr;
 	Loot::Thing Looked;
-	for (int i = 0; i < Loot::UpgradeCount; ++i)
+	A.Say(560, 190, D.Name, Gold, 34, Title);
+	A.Say(560, 224, D.Text, Dim, 17);
+	if (!C.Built[Which])
 	{
-		const Loot::UpgradeDef& U = Loot::Upgrade(i);
-		const float X = 178 + (i % 2) * 786.f, Y = 226 + (i / 2) * 180.f;
-		const int Rank = C.Ranks[i];
-		const Rect4 Card = A.At(X, Y, 778, 172);
-		A.P.Frame(SprPlate, Card.X, Card.Y, Card.W, Card.H, 16, M * 0.9f);
-		A.Say(X + 24, Y + 30, U.Name, Gold, 27, Title);
-		A.Say(X + 24, Y + 60, U.Effect + std::string(" a rank"), Ink, 17);
-		for (int R = 0; R < Loot::MaxRank; ++R) A.P.Picture(SprKnob, A.OX + (X + 650 + R * 36) * M, A.OY + (Y + 14) * M, 32 * M, 32 * M, R < Rank ? White : Rgb(0x3a3430));
-		if (Rank >= Loot::MaxRank) { A.Say(X + 24, Y + 122, "Built as far as it goes.", Rgb(0xa9dd93), 18, Bold); continue; }
-		float At = X + 24;
-		for (const Loot::Need& N : U.Needs[Rank])
+		Plate(A, 556, 262, 1180, 420);
+		A.Say(590, 314, "Not built yet", Ink, 27, Title);
+		A.Say(590, 356, "Level " + std::to_string(D.Level) + (C.Level >= D.Level ? ": reached" : ": you are level " + std::to_string(C.Level)), C.Level >= D.Level ? Rgb(0xa9dd93) : Bad, 19, Bold);
+		A.Say(590, 408, "And these, from your runs:", Dim, 17);
+		float At = 590;
+		for (const Loot::Need& N : D.Needs)
 		{
 			if (N.Count <= 0) continue;
 			const Loot::Thing T = Loot::Plain(N.Item);
-			const Rect4 R = A.At(At, Y + 84, 60, 60);
+			const Rect4 R = A.At(At, 434, 86, 86);
 			const int Have = C.Count(N.Item);
 			DrawThing(A.P, R, T, M, A.Under(R));
-			A.P.Text(Bold, 16 * M, R.X + R.W / 2, R.Y + R.H + 13 * M, std::to_string(std::min(Have, 999)) + " / " + std::to_string(N.Count), Have >= N.Count ? Rgb(0xa9dd93) : Bad, AlignCentre);
+			A.Say(At + 43, 538, std::to_string(std::min(Have, 999)) + " / " + std::to_string(N.Count), Have >= N.Count ? Rgb(0xa9dd93) : Bad, 18, Bold, AlignCentre);
+			A.Say(At + 43, 564, Loot::Item(N.Item).Name, Dim, 14, Body, AlignCentre);
 			if (A.Under(R)) { Looked = T; Hovered = &Looked; }
-			At += 82;
+			At += 190;
 		}
-		const long long Cost = U.Cost[Rank];
-		A.Say(X + 340, Y + 102, "and", Dim, 16);
-		A.P.Money(A.OX + (X + 340) * M, A.OY + (Y + 132) * M, Cost, 19 * M, false, C.Bank >= Cost ? Ink : Bad);
-		if (A.Button(Screen::IdBuild + i, A.At(X + 586, Y + 98, 170, 52), "Build", C.CanBuild(i), C.CanBuild(i), 20)) A.Do.Build = i;
+		if (A.Button(Screen::IdUnlock, A.At(590, 600, 300, 56), "Build it", C.CanUnlock(Which), C.CanUnlock(Which), 23)) A.Do.Unlock = Which;
+		if (!C.Stashed() && Which != Loot::StationStash) A.Say(920, 628, "Until the stash is built, all you keep is lost if you die.", Rgb(0xffb090), 16);
 	}
-	if (Hovered) Tip(A.P, A.Now.X, A.Now.Y, A.Now.Width, A.Now.Height, *Hovered, nullptr, &C, M, nullptr);
+	else if (Which == Loot::StationStash)
+	{
+		A.Say(560, 300, "What you bring out is safe here, whatever happens to you.", Ink, 19);
+		A.Say(560, 334, std::to_string(C.GearStored()) + " of " + std::to_string(Loot::StashRoom) + " places for gear are taken. Everything else takes no room.", Dim, 17);
+		if (A.Button(Screen::IdOpenStash, A.At(560, 370, 300, 52), "Open the stash", false, true, 21)) { A.S.Pane = PaneStash; A.S.Page = 0; }
+	}
+	else if (Which == Loot::StationDummies)
+	{
+		A.P.Wrapped(Body, 19 * M, A.OX + 560 * M, A.OY + 300 * M, 900 * M, "Three dummies stand at the near end of the room, behind where you come in. Close this screen and fight them with everything you have. The damage is counted and shown with what dealt it, and the last time's figure beside it, to set one lot of gear or talents against another.", Ink);
+		A.P.Wrapped(Body, 17 * M, A.OX + 560 * M, A.OY + 420 * M, 900 * M, "One dummy is all but finished, for trying Execute. Two stand close, for blows that cleave. Potions drunk here are not used up.", Dim);
+	}
+	else if (Which == Loot::StationLoom) LoomScreen(A, Hovered, Looked);
+	else if (Which == Loot::StationForge) ForgeScreen(A, Hovered, Looked);
+	else if (Which == Loot::StationCauldron) CauldronScreen(A, Hovered, Looked);
+	else if (Which == Loot::StationEnchant) EnchantScreen(A, Hovered, Looked);
+	else JewelerScreen(A, Hovered, Looked);
+	if (Hovered) Tip(A.P, A.Now.X, A.Now.Y, A.Now.Width, A.Now.Height, *Hovered, nullptr, M, nullptr);
 }
 
 /** The whole of the armory's interface: who and where you are, the tabs, whichever screen is up, and the way out. */
@@ -369,19 +672,20 @@ void ArmoryFrame(Hall& A)
 
 	for (int Hero = 0; Hero < Loot::HeroCount; ++Hero)
 		if (A.Button(Screen::IdHero + Hero, A.At(482 + Hero * 160.f, 18, 152, 44), Loot::Class(Hero).Name, C.Hero == Hero, true, 19) && C.Hero != Hero) { A.Do.PickHero = Hero; A.S.Page = 0; A.S.Filter = -1; }
-	const char* const Tabs[4] = {"Gear", "Training", "Stash", "Build"};
+	const char* const Tabs[4] = {"Gear", "Talents", C.Stashed() ? "Stash" : "Bag", "Workshop"};
 	for (int i = 0; i < 4; ++i)
-		if (A.Button(Screen::IdPane + i, A.At(602 + i * 180.f, 74, 170, 44), Tabs[i], A.S.Pane == i + 1, true, 19)) { A.S.Pane = A.S.Pane == i + 1 ? 0 : i + 1; A.S.Page = 0; A.S.Filter = -1; A.S.Picked = -1; }
+		if (A.Button(Screen::IdPane + i, A.At(602 + i * 180.f, 74, 170, 44), Tabs[i], A.S.Pane == i + 1, true, 19)) { A.S.Pane = A.S.Pane == i + 1 ? 0 : i + 1; A.S.Page = 0; A.S.Filter = -1; A.S.Picked = -1; A.S.Piece = NoPiece; }
 
 	if (A.S.Pane == PaneGear) GearScreen(A);
 	else if (A.S.Pane == PaneTalents) TalentScreen(A);
 	else if (A.S.Pane == PaneStash) StashScreen(A);
-	else if (A.S.Pane == PaneBuild) UpgradeScreen(A);
+	else if (A.S.Pane == PaneWorkshop) WorkshopScreen(A);
 
-	const bool bCan = Loot::CanGoOut(C.Hero);
-	if (A.Button(Screen::IdSetOut, A.At(780, 988, 360, 66), "Set out", bCan, bCan, 28)) A.Do.bSetOut = true;
-	if (!bCan) A.Say(960, 972, std::string("The ") + Loot::Class(C.Hero).Name + " cannot go out yet. Pick the warrior to set out.", Dim, 16, Body, AlignCentre);
-	else if (A.S.Pane == 0) A.Say(960, 968, "Walk about, or choose a tab above.", Dim, 16, Body, AlignCentre);
+	// With dummies to fight, the action buttons take the middle and the way out moves aside.
+	const bool bCan = Loot::CanGoOut(C.Hero), bAside = A.Game.bTraining && A.S.Pane == 0;
+	if (A.Button(Screen::IdSetOut, bAside ? A.At(1620, 928, 270, 62) : A.At(780, 988, 360, 66), "Set out", bCan, bCan, 28)) A.Do.bSetOut = true;
+	if (!bCan) A.Say(960, bAside ? 140.f : 972.f, std::string("The ") + Loot::Class(C.Hero).Name + " cannot go out yet. Pick the warrior to set out.", Dim, 16, Body, AlignCentre);
+	else if (A.S.Pane == 0 && !bAside) A.Say(960, 968, "Walk about, or choose a tab above.", Dim, 16, Body, AlignCentre);
 
 	// Turning the hero with the mouse, on the gear screen.
 	if (A.S.Pane == PaneGear)

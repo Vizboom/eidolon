@@ -241,6 +241,7 @@ static void Bag()
 static void Stocked(Player& P, Loot::Progress& Career)
 {
 	Career.Level = 30; Career.Bank = 100000;
+	Career.Built[Loot::StationStash] = true;
 	Career.Stash = {Gear(Loot::SlotHelm), Gear(Loot::SlotHelm, Loot::EArmour::Cloth), Gear(Loot::SlotNeck), Loot::Plain(Loot::Iron), Loot::Plain(Loot::Iron), Loot::Plain(Loot::Iron), Loot::Plain(Loot::Wood), Loot::Plain(Loot::Wood), Loot::Plain(1), Gear(Loot::SlotPants, Loot::EArmour::Plate, Loot::Rare)};
 	P.Game.Career = &Career;
 	P.Game.bArmory = true;
@@ -251,7 +252,8 @@ static void Stocked(Player& P, Loot::Progress& Career)
 static Orders Act(Player& P, Loot::Progress& Career, int Id, bool bRight = false)
 {
 	const Orders O = bRight ? P.RightClick(Id) : P.Click(Id);
-	Apply(Career, O);
+	Eidolon::Rng Dice;
+	Apply(Career, O, Dice);
 	return O;
 }
 
@@ -315,12 +317,89 @@ static void Armoury()
 	Act(P, Career, Screen::IdSellTreasure);
 	Expect(Career.Count(1) == 0 && Career.Bank == Before + 110, "and all the treasure at once");
 
-	Career.Stash.push_back(Loot::Plain(Loot::Iron));
 	Act(P, Career, Screen::IdPane + 3);
-	Act(P, Career, Screen::IdBuild + Loot::UpWeapons);
-	Expect(Career.Ranks[Loot::UpWeapons] == 1 && Career.Count(Loot::Iron) == 0, "an upgrade is built from them");
-	Act(P, Career, Screen::IdBuild + Loot::UpCharts);
-	Expect(Career.Ranks[Loot::UpCharts] == 0, "but not one there is nothing for");
+	Expect(P.Ui.Pane() == PaneWorkshop, "the workshop");
+	const auto Give = [&](int Item, int Count) { for (int i = 0; i < Count; ++i) Career.Stash.push_back(Loot::Plain(Item)); };
+	Act(P, Career, Screen::IdStation + Loot::StationForge);
+	Act(P, Career, Screen::IdUnlock);
+	Expect(!Career.Built[Loot::StationForge], "nothing to build it with");
+	Give(Loot::Iron, 30); Give(Loot::Wood, 20); Give(Loot::FirstTrophy, 1);
+	Act(P, Career, Screen::IdUnlock);
+	Expect(Career.Built[Loot::StationForge], "the forge is built");
+	const size_t Held = Career.Stash.size();
+	Act(P, Career, Screen::IdMake + Loot::SlotWeapon);
+	Expect(Career.Stash.size() == Held - 7 + 1 && Career.Stash.back().Slot == Loot::SlotWeapon, "a weapon is made");
+	Career.Wear(static_cast<int>(Career.Stash.size()) - 1, Loot::HeroWarrior, Loot::WornWeapon);
+	P.Frame();
+	Act(P, Career, Screen::IdPick + 0);
+	Act(P, Career, Screen::IdRaise);
+	Expect(Career.Worn[0][Loot::WornWeapon].Plus == 1, "and raised where it is worn");
+	// A stored piece stays picked though paying for it moves what is stored about.
+	Career.Stash.clear();
+	Give(Loot::Iron, 30);
+	Career.Stash.push_back(Gear(Loot::SlotHelm, Loot::EArmour::Plate, Loot::Common, 99));
+	P.Frame();
+	Act(P, Career, Screen::IdPick + 1);
+	Act(P, Career, Screen::IdRaise);
+	Act(P, Career, Screen::IdRaise);
+	Expect(Career.Stash.back().Plus == 2 && Career.Count(Loot::Iron) == 25, "twice running");
+
+	Give(Loot::Linen, 20); Give(Loot::Wood, 20);
+	Act(P, Career, Screen::IdStation + Loot::StationLoom);
+	Act(P, Career, Screen::IdUnlock);
+	Act(P, Career, Screen::IdSew);
+	Expect(Career.Bags == 1, "a bag is sewn");
+	Act(P, Career, Screen::IdWeave + 3 + 2);
+	Expect(Career.Stash.back().Slot == Loot::SlotHat, "and a hat woven");
+
+	Give(Loot::Jelly, 10); Give(Loot::FirstTrophy + 1, 1);
+	Act(P, Career, Screen::IdStation + Loot::StationCauldron);
+	Act(P, Career, Screen::IdUnlock);
+	Act(P, Career, Screen::IdBrew + Eidolon::PotionFury);
+	Act(P, Career, Screen::IdBelt + Eidolon::PotionFury);
+	Expect(Career.Count(Loot::FirstPotion) == Loot::Brewed && Career.Belt[0] == Loot::FirstPotion, "potions are brewed and taken");
+
+	Career.Level = 45;
+	Give(Loot::Wax, 40); Give(Loot::Stitching, 10); Give(Loot::FirstTrophy + 3, 1); Give(Loot::Dust, 3);
+	Act(P, Career, Screen::IdStation + Loot::StationEnchant);
+	Act(P, Career, Screen::IdUnlock);
+	Act(P, Career, Screen::IdPick + 0);
+	Act(P, Career, Screen::IdEnchant + Loot::Keen);
+	Expect(Career.Worn[0][Loot::WornWeapon].Enchant == Loot::Keen, "the weapon is enchanted");
+	Give(Loot::Iron, 20); Give(Loot::FirstTrophy + 4, 1); Give(Loot::FirstGem, 1);
+	Act(P, Career, Screen::IdStation + Loot::StationJeweler);
+	Act(P, Career, Screen::IdUnlock);
+	Act(P, Career, Screen::IdPick + 0);
+	Act(P, Career, Screen::IdGem + 0);
+	Expect(Career.Worn[0][Loot::WornWeapon].Gem == 1, "and set with a ruby");
+	Act(P, Career, Screen::IdMake + Loot::SlotNeck);
+	Expect(Career.Stash.back().Slot == Loot::SlotNeck, "a necklace is made");
+
+	// By a station, the use key opens it.
+	P.Press("Escape");
+	P.Game.NearStation = Loot::StationForge;
+	P.Frame();
+	P.Press("E");
+	Expect(P.Ui.Pane() == PaneWorkshop && P.Ui.Find(Screen::IdMake + Loot::SlotWeapon).W > 0, "E opens the forge");
+	P.Press("Escape");
+	P.Game.NearStation = -1;
+
+	// With dummies and no screen up, he can fight in here.
+	P.Game.bTraining = true;
+	P.Game.Potion[0] = Loot::FirstPotion; P.Game.PotionsLeft[0] = 3;
+	P.Frame();
+	Expect(P.Ui.Find(Screen::IdSlot).W > 0 && P.Ui.Find(Screen::IdPotion).W > 0 && P.Ui.Find(Screen::IdSetOut).W > 0, "bars and potions at the dummies");
+	Expect(P.Press("One").Use.size() == 1 && P.Press("H").Drink == 0 && P.Press("Tab").bNextTarget && !P.Press("T").bTravel, "to fight with");
+	Expect(P.Click(Screen::IdPotion).Drink == 0, "or a click");
+	Expect(P.Click(Screen::IdSlot).Use.size() == 1, "and the buttons");
+	P.Now.X = P.Now.Width * 0.5f; P.Now.Y = P.Now.Height * 0.55f;
+	Expect(P.Press("LeftMouseButton").bSelect, "a click picks a dummy");
+	P.Game.Dummies.bShown = true; P.Game.Dummies.Total = 100; P.Game.Dummies.By = {{0, 100.f}};
+	P.Frame();
+	P.Press("B");
+	Expect(P.Ui.Find(Screen::IdSlot).W == 0 && P.Press("One").Use.empty(), "not with a screen up");
+	P.Press("Escape");
+
 	P.Game.bArmory = false; P.Frame();
 	Expect(P.Ui.Pane() == PaneNone && P.Ui.Find(Screen::IdSlot).W > 0, "out on a run the bars are back");
 
@@ -337,17 +416,31 @@ static void ArmouryFits()
 {
 	const float Sizes[][2] = {{1920, 1080}, {1280, 650}, {1024, 576}, {2560, 1440}, {3840, 2160}, {2560, 1080}, {1280, 1024}, {1440, 900}};
 	// Each kind of control, and how many of it there can be.
-	const int Bases[][2] = {{Screen::IdPane, 4}, {Screen::IdHero, 6}, {Screen::IdSetOut, 1}, {Screen::IdWorn, 8}, {Screen::IdFilter, 1}, {Screen::IdPrev, 1}, {Screen::IdNext, 1}, {Screen::IdForget, 1},
-		{Screen::IdSell, 1}, {Screen::IdSellStack, 1}, {Screen::IdSellTreasure, 1}, {Screen::IdKind, 4}, {Screen::IdBuild, 7}, {Screen::IdTalent, 16}, {Screen::IdCell, 66}, {Screen::IdButton, 1}};
+	const int Bases[][2] = {{Screen::IdPane, 4}, {Screen::IdHero, 6}, {Screen::IdSetOut, 1}, {Screen::IdWorn, 11}, {Screen::IdFilter, 1}, {Screen::IdPrev, 1}, {Screen::IdNext, 1}, {Screen::IdForget, 1},
+		{Screen::IdSell, 1}, {Screen::IdSellStack, 1}, {Screen::IdSellTreasure, 1}, {Screen::IdKind, 4}, {Screen::IdStation, 7}, {Screen::IdUnlock, 1}, {Screen::IdMake, 10}, {Screen::IdRaise, 1}, {Screen::IdBreak, 1}, {Screen::IdOpenStash, 1}, {Screen::IdSew, 1},
+		{Screen::IdEnchant, 6}, {Screen::IdGem, 4}, {Screen::IdWeave, 6}, {Screen::IdBrew, 5}, {Screen::IdBelt, 5}, {Screen::IdPick, 30}, {Screen::IdPickPrev, 1}, {Screen::IdPickNext, 1},
+		{Screen::IdPotion, 2}, {Screen::IdTalent, 16}, {Screen::IdCell, 66}, {Screen::IdButton, 1}};
 	for (const auto& Size : Sizes)
-		for (int Pane = PaneNone; Pane <= PaneBuild; ++Pane)
+		// Each screen, then each station of the workshop, built and with everything to hand.
+		for (int Pane = PaneNone; Pane <= PaneWorkshop + Loot::StationCount; ++Pane)
 		{
 			Player P;
 			Loot::Progress Career;
 			P.Now.Width = Size[0]; P.Now.Height = Size[1];
 			Stocked(P, Career);
 			for (int i = 0; i < 80; ++i) Career.Stash.push_back(Gear(Loot::SlotBelt, Loot::EArmour::Plate, Loot::Common, static_cast<unsigned>(i)));
-			P.Ui.ShowPane(Pane);
+			if (Pane > PaneWorkshop)
+			{
+				const int Station = Pane - PaneWorkshop - 1;
+				for (bool& b : Career.Built) b = true;
+				Career.Level = 60;
+				for (int i = 0; i < 40; ++i) for (const int Item : {static_cast<int>(Loot::Iron), static_cast<int>(Loot::Wax), static_cast<int>(Loot::Dust), static_cast<int>(Loot::Linen)}) Career.Stash.push_back(Loot::Plain(Item));
+				P.Game.NearStation = Station; P.Game.Level = 60;
+				P.Frame(); P.Press("E");
+				if (P.Ui.Pane() == PaneWorkshop) { P.Frame(); if (P.Ui.Find(Screen::IdPick).W > 0) P.Click(Screen::IdPick); }
+				P.Game.NearStation = -1;
+			}
+			else P.Ui.ShowPane(Pane);
 			P.Frame();
 			std::vector<Screen::Box> Boxes;
 			for (const auto& Base : Bases)

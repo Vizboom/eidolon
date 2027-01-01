@@ -208,6 +208,10 @@ namespace Eidolon
 	/** Delay between using an ability and the weapon arriving. */
 	float AbilityContact(EStyle Style, EAbility Id, float Haste = 1.f);
 
+	/** What can be drunk, or put to the blade, for a while. Loot::FirstPotion and on are these, in order. */
+	enum EPotion { PotionFury, PotionStoneskin, PotionQuicksilver, PotionRage, PotionWhetstone, PotionCount };
+	constexpr float PotionEvery = 30.f;
+
 	struct Fighter
 	{
 		int Id = 0;
@@ -236,6 +240,11 @@ namespace Eidolon
 		float RecklessT = 0, LastStandT = 0, BraceT = 0, StormT = 0, StormTick = 0;
 		// Bleed from Mortal Strike.
 		float BleedT = 0, BleedTick = 0;
+		// What is left of each potion's good, and until another can be taken.
+		float FuryT = 0, StoneT = 0, QuickT = 0, WhetT = 0, PotionWait = 0;
+		/** A practice dummy: never moves or strikes, and is held at this share of its health. IdleT is how long since it was hit. */
+		bool bDummy = false;
+		float Hold = 1.f, IdleT = 0;
 		// Enemy casting.
 		const FoeAbility* Cast = nullptr;
 		const FoeAbility* Kit[4] = {nullptr, nullptr, nullptr, nullptr}; // what an enemy can do besides swing
@@ -288,6 +297,25 @@ namespace Eidolon
 		bool Knows(EAbility Id) const;
 	};
 
+	/** The damage done to practice dummies, from the first blow until they have been left alone a while. */
+	struct DamageMeter
+	{
+		/** After the abilities, Count stands for basic attacks and Bleeding for what Mortal Strike leaves. */
+		static constexpr int Bleeding = static_cast<int>(EAbility::Count) + 1, Kinds = Bleeding + 1;
+		static constexpr float Rest = 5.f;
+		bool bRunning = false;
+		/** Seconds from the first blow to the last, and what was done in them. */
+		float Total = 0, Seconds = 0, By[Kinds] = {};
+		/** What the time before came to, a second, or 0 if there was none. */
+		float Before = 0;
+		void Hit(int Kind, float Amount);
+		void Step(float Dt);
+		float PerSecond() const { return Total / (Seconds > 1.f ? Seconds : 1.f); }
+
+	private:
+		float Since = 0;
+	};
+
 	/** The hero, and perhaps a paladin at his side, against any number of enemies. */
 	class Battle
 	{
@@ -317,6 +345,11 @@ namespace Eidolon
 		int AddMob(int Which, float X, float Y, float Dir, int Pack = 0);
 		/** Call once, after the enemies are in. He tanks: follows the hero, then holds the enemy's attention and turns it away. */
 		int AddPaladin(float X, float Y, float Dir);
+		/** Something to practise on, held at Share of its health so that a killing blow can be tried. */
+		int AddDummy(float X, float Y, float Share = 1.f);
+		DamageMeter Meter;
+		/** Drinks an EPotion. Returns nullptr if it worked, otherwise why not. Whether there is one to drink is the caller's business. */
+		const char* Drink(int Potion);
 		void Step(float Dt);
 		/** Uses an ability. Returns nullptr if it worked, otherwise why not. */
 		const char* Use(EAbility Id);

@@ -452,6 +452,43 @@ AEidolonWarden::AEidolonWarden(const FObjectInitializer& ObjectInitializer) : Su
 	BuildWarning();
 }
 
+AEidolonDummy::AEidolonDummy(const FObjectInitializer& ObjectInitializer) : Super(ObjectInitializer)
+{
+	Title = TEXT("Practice Dummy");
+	Skeleton(0.94f, 0.13f, FVector(0.33f, 1.46f, 0.f), FVector(0.f, 1.56f, 0.f), FVector(0.f, -0.64f, 0.05f), 1.f);
+
+	// All of it hangs from Body, whose own place is the floor, so that it rocks about its foot.
+	const uint32 Wooden = 0x5a3a22, Dark = 0x3a2616, Straw = 0xc8a860, Sack = 0xb89868, Rope = 0x6a4a2a;
+	Shape(Body, Tube, FVector(0.f, 0.04f, 0.f), FVector(0.7f, 0.08f, 0.7f), Dark);
+	Shape(Body, Tube, FVector(0.f, 0.55f, 0.f), FVector(0.14f, 1.1f, 0.14f), Wooden);
+	Shape(Body, Ball, FVector(0.f, 1.12f, 0.f), FVector(0.52f, 0.72f, 0.4f), Straw);
+	Shape(Body, Tube, FVector(0.f, 0.94f, 0.f), FVector(0.49f, 0.06f, 0.38f), Rope);
+	Shape(Body, Ball, FVector(0.f, 1.64f, 0.f), FVector(0.34f, 0.36f, 0.34f), Sack);
+	Shape(Body, Tube, FVector(0.f, 1.46f, 0.f), FVector(0.2f, 0.05f, 0.2f), Rope);
+	Shape(Body, Cube, FVector(0.f, 1.34f, 0.f), FVector(1.1f, 0.09f, 0.09f), Wooden);
+	for (const float X : {-0.55f, 0.55f}) Shape(Body, Ball, FVector(X, 1.34f, 0.f), FVector(0.17f, 0.17f, 0.17f), Straw);
+	const FVector Facing(PI / 2.f, 0.f, 0.f);
+	Shape(Body, Tube, FVector(0.f, 1.18f, 0.2f), FVector(0.24f, 0.02f, 0.24f), 0x8a1a14, Facing);
+	Shape(Body, Tube, FVector(0.f, 1.18f, 0.208f), FVector(0.15f, 0.02f, 0.15f), 0xe8e0d0, Facing);
+	Shape(Body, Tube, FVector(0.f, 1.18f, 0.216f), FVector(0.07f, 0.02f, 0.07f), 0x8a1a14, Facing);
+}
+
+void AEidolonDummy::BeginPlay()
+{
+	Super::BeginPlay();
+	// Nothing shoves it about.
+	GetCharacterMovement()->DisableMovement();
+}
+
+void AEidolonDummy::Tick(float DeltaSeconds)
+{
+	// Not AEidolonFighter's, which is for whoever has limbs to move.
+	ACharacter::Tick(DeltaSeconds);
+	// A blow sets it rocking on its post.
+	FlashLeft = FMath::Max(0.f, FlashLeft - DeltaSeconds * 1.6f);
+	Body->SetRelativeRotation(FRotator(FlashLeft * FlashLeft * 9.f * FMath::Sin(FlashLeft * 22.f), 0.f, 0.f));
+}
+
 void AEidolonFighter::SetDormant(bool bDormant)
 {
 	bAsleep = bDormant;

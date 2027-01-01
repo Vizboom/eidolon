@@ -39,6 +39,8 @@ private:
 	UPROPERTY() USceneComponent* ShieldHand = nullptr;
 	UPROPERTY() UStaticMeshComponent* StringUp = nullptr;
 	UPROPERTY() UStaticMeshComponent* StringDown = nullptr;
+	/** The weapon the model came with, hidden while he carries one of his own. */
+	UPROPERTY() UStaticMeshComponent* OwnWeapon = nullptr;
 	/** The pieces of what is worn, and the bone each moves with. */
 	UPROPERTY() TArray<UProceduralMeshComponent*> Gear;
 	TArray<int32> GearBones;

@@ -32,20 +32,19 @@ static void Levels()
 	P.Level = 30; Expect(P.Capacity() == 24, "more at 30");
 	Expect(P.SlotPrice() == 0 && !P.BuySlot(), "nothing to buy before 45");
 	P.Level = 45; P.Bank = 9 * PerGold;
+	P.Bags = 0;
 	Expect(P.Capacity() == 24 && P.SlotPrice() == 10 * PerGold && !P.BuySlot(), "from 45 a slot costs 10 gold");
 	P.Bank = 25 * PerGold;
 	Expect(P.BuySlot() && P.Capacity() == 25 && P.Bank == 15 * PerGold && P.SlotPrice() == 15 * PerGold, "and each costs more than the last");
 	P.Bank = 100000LL * PerGold;
 	while (P.BuySlot()) {}
-	P.Ranks[UpSatchel] = MaxRank;
-	Expect(P.Capacity() == MostSlots && P.SlotPrice() == 0, "up to 36, and six more from the stitching bench");
+	P.Bags = MostBags;
+	Expect(P.Capacity() == MostSlots && P.SlotPrice() == 0, "up to 36, and sixteen more from the loom");
 
 	Progress Q;
 	Expect(Q.GainXp(XpToNext(1) - 1) == 0 && Q.Level == 1, "not quite");
 	Expect(Q.GainXp(1) == 1 && Q.Level == 2 && Q.Xp == 0, "a level");
 	Expect(Q.GainXp(100000000) == MaxLevel - 2 && Q.Level == MaxLevel && Q.Xp == 0, "and no further than 60");
-	Progress Taught; Taught.Ranks[UpTraining] = 3; Taught.GainXp(100);
-	Expect(Taught.Xp + (Taught.Level - 1) * XpToNext(1) >= 130, "the training dummy adds experience");
 	// Roughly how long the road is, in ordinary kills.
 	Progress R;
 	int Kills = 0;
@@ -85,13 +84,20 @@ static void Kept()
 	A.Worn[HeroWarrior][WornHelm] = Gear(SlotHelm);
 	A.Worn[HeroDruid][WornTrinket2] = Gear(SlotTrinket, EArmour::Cloth, Epic, 60, 4294967295u);
 	A.Talents[HeroWarrior][0] = 3; A.Talents[HeroDruid][15] = 1;
-	A.Ranks[UpShelves] = 2;
+	A.Built[StationStash] = A.Built[StationJeweler] = true; A.Bags = 2; A.Belt[0] = FirstPotion + PotionRage;
+	A.Worn[HeroWarrior][WornWeapon] = Gear(SlotWeapon);
+	A.Worn[HeroWarrior][WornWeapon].Plus = 4; A.Worn[HeroWarrior][WornWeapon].Enchant = Mighty; A.Worn[HeroWarrior][WornWeapon].Gem = 2;
+	A.Worn[HeroMage][WornHat] = Gear(SlotHat);
 	Progress B; B.Load(A.Save());
 	Expect(B.Save() == A.Save() && B.Stash.size() == 3 && B.Stash[1].Seed == 4000000000u && B.Worn[HeroDruid][WornTrinket2].Seed == 4294967295u, "what is saved comes back");
 	Expect(A.Save().find('\n') == std::string::npos, "on one line");
-	Progress C; C.Load("level=999;xp=-5;bank=-1;bought=99;hero=40;stash=i99,abc,,g9.9.9.9.9,g0.0,i13;ranks=9,9;worn3=g0.0.0.1.1;talents0=9;rubbish");
+	Expect(B.Built[StationJeweler] && !B.Built[StationForge] && B.Bags == 2 && B.Belt[0] == FirstPotion + PotionRage && B.Belt[1] == -1 && B.Worn[HeroWarrior][WornWeapon].Plus == 4
+		&& B.Worn[HeroWarrior][WornWeapon].Enchant == Mighty && B.Worn[HeroWarrior][WornWeapon].Gem == 2, "stations, bags, belt and what was done to a weapon");
+	Progress Earlier; Earlier.Load("stash=g0.0.1.5.77,;worn0=g0.0.0.1.1,-,-,-,-,-,g6.0.0.1.3,-,;ranks=3,3,3,3,3,3,3,;");
+	Expect(Earlier.Stash.size() == 1 && Earlier.Stash[0].Seed == 77 && Earlier.Stash[0].Plus == 0 && Earlier.Worn[0][WornHelm].IsSet() && Earlier.Worn[0][WornTrinket].IsSet(), "gear from before comes back");
+	Progress C; C.Load("level=999;xp=-5;bank=-1;bought=99;bags=99;hero=40;stash=i99,abc,,g10.9.9.9.9,g0.0,i13;built=9,x;belt=13,;worn3=g0.0.0.1.1;talents0=9;rubbish");
 	Expect(C.Level == MaxLevel && C.Xp == 0 && C.Bank == 0 && C.Bought == ExtraSlots && C.Hero == HeroCount - 1 && C.Stash.size() == 1 && C.Stash[0].Id == 13, "a damaged file does no harm");
-	Expect(C.Ranks[0] == MaxRank && C.Talents[0][0] == 3 && !C.Worn[HeroMage][WornHelm].IsSet(), "and nobody is put in what he cannot wear");
+	Expect(C.Bags == MostBags && !C.Built[0] && C.Belt[0] == -1 && C.Talents[0][0] == 3 && !C.Worn[HeroMage][WornHelm].IsSet(), "and nobody is put in what he cannot wear");
 	Progress Old; Old.Load("level=12;xp=3;bank=450;bought=0;kit=12,13,;");
 	Expect(Old.Level == 12 && Old.Bank == 450 && Old.Stash.empty(), "an older save keeps its level and money");
 }
@@ -113,6 +119,7 @@ static void Drops()
 			{
 				if (Got.IsGear()) { ++Pieces_; continue; }
 				if (Item(Got.Id).Kind == EKind::Material) { ++Materials; Expect(Got.Id == Iron, "a guard has iron about him"); continue; }
+				if (Item(Got.Id).Kind == EKind::Gem) { Expect(T == 3, "stones only from 45"); continue; }
 				Expect(Item(Got.Id).Kind == EKind::Treasure && Got.Id >= T * 3 && Got.Id < T * 3 + 3, "treasure suits the tier too");
 			}
 		}
@@ -120,10 +127,10 @@ static void Drops()
 		const Pile Boss = Roll(Career, {4, true, "Malreth"}, Random);
 		Expect(Boss.Coins >= 3 * Low[T] && Boss.Items.size() >= 3 && Boss.Items[0].Id == FirstTrophy + 4 && Boss.Items[2].IsGear(), "a boss has his trophy and a piece of gear");
 	}
-	Progress Charted; Charted.Ranks[UpCharts] = 3;
-	int Found = 0;
-	for (int i = 0; i < 4000; ++i) for (const Thing& T : Roll(Charted, {-1, false, "Guard"}, Random).Items) Found += T.IsGear();
-	Expect(Found > 400, "the chart table finds more gear");
+	Progress High_; High_.Level = 50;
+	int Gems = 0, Weapons = 0;
+	for (int i = 0; i < 4000; ++i) for (const Thing& T : Roll(High_, {-1, false, "Guard"}, Random).Items) { Gems += !T.IsGear() && Item(T.Id).Kind == EKind::Gem; Weapons += T.IsGear() && T.Slot == SlotWeapon; }
+	Expect(Gems > 60 && Gems < 200 && Weapons > 10, "from 45 there are gems, and weapons turn up");
 	Expect(MaterialOf("Gardener") == Wood && MaterialOf("Curdle") == Jelly && MaterialOf("Nobody") == -1, "each sort has its material");
 }
 
@@ -159,15 +166,51 @@ static void GettingOut()
 	const Haul Out = Extract(Delve, Career);
 	Expect(Out.Coins == 1000 && Out.Items == 3 && Out.Sold == 0 && Career.Bank == 1000 && Career.Stash.size() == 3 && Delve.Bag.empty() && Delve.Purse == 0, "money is banked and the rest stashed");
 
-	Delve.Bag = std::vector<Thing>(30, Gear(SlotBelt)); Delve.Bag.push_back(Plain(Wood));
-	const Haul Full = Extract(Delve, Career);
-	Expect(Full.Sold == 7 && Career.GearStored() == 24 && Career.Count(Wood) == 1 && Career.Bank == 1000 + Full.SoldFor, "gear that will not fit is sold");
+	Progress Kept_ = Career;
+	Kept_.Built[StationStash] = true; Kept_.Stash = std::vector<Thing>(StashRoom - 2, Gear(SlotBelt)); Kept_.Bank = 0;
+	Delve.Bag = std::vector<Thing>(9, Gear(SlotBelt)); Delve.Bag.push_back(Plain(Wood));
+	const Haul Full = Extract(Delve, Kept_);
+	Expect(Full.Sold == 7 && Kept_.GearStored() == StashRoom && Kept_.Count(Wood) == 1 && Kept_.Bank == Full.SoldFor, "gear that will not fit is sold");
 
 	Delve.Bag = {Plain(1), Gear(SlotHelm)}; Delve.Purse = 30;
 	const long long Bank = Career.Bank;
 	const size_t Stashed = Career.Stash.size();
-	const Haul Dead = Lose(Delve);
-	Expect(Dead.Items == 2 && Dead.Coins == 30 && Delve.Bag.empty() && Career.Bank == Bank && Career.Stash.size() == Stashed, "death takes what is carried and nothing else");
+	Career.Built[StationStash] = true;
+	const Haul Dead = Lose(Delve, Career);
+	Expect(Dead.Items == 2 && Dead.Coins == 30 && Delve.Bag.empty() && Career.Bank == Bank && Career.Stash.size() == Stashed, "with a stash, death takes what is carried and nothing else");
+
+	// Without one, what was brought home goes out again, and is lost with him.
+	Progress Poor; Poor.Stash = {Plain(Iron), Gear(SlotHelm)}; Poor.Bank = 50;
+	Run Out_ = SetOut(Poor);
+	Expect(Out_.Bag.size() == 2 && Poor.Stash.size() == 2 && Out_.Carrying(), "the bag goes along, and is still saved");
+	Out_.Bag.push_back(Plain(Wood));
+	Extract(Out_, Poor);
+	Expect(Poor.Stash.size() == 3, "and comes home with what was added");
+	Out_ = SetOut(Poor);
+	Expect(Lose(Out_, Poor).Items == 3 && Poor.Stash.empty() && Poor.Bank == 50, "but dying loses it all");
+
+	// Travelling on leaves behind what was picked up, not what was set out with.
+	Progress Mover; Mover.Stash = {Plain(Iron), Gear(SlotHelm)};
+	Run Moving = SetOut(Mover);
+	Expect(!Moving.Gathered() && Moving.Carrying(), "nothing new yet");
+	Moving.Bag.push_back(Plain(Iron)); Moving.Bag.push_back(Gear(SlotBelt)); Moving.Purse = 40;
+	Expect(Moving.Gathered(), "now there is");
+	const Haul Behind = Abandon(Moving);
+	Expect(Behind.Items == 2 && Behind.Coins == 40 && Moving.Bag.size() == 2 && !Moving.Gathered() && Mover.Stash.size() == 2, "which is all that stays behind");
+
+	// Potions on the belt go out, three of each.
+	Progress Drinker; Drinker.Built[StationStash] = true;
+	Drinker.Stash = std::vector<Thing>(5, Plain(FirstPotion)); Drinker.Stash.push_back(Plain(FirstPotion + 1));
+	Expect(Drinker.ToggleBelt(0) && Drinker.Belt[0] == FirstPotion, "on the belt");
+	Run Drinking = SetOut(Drinker);
+	Expect(Drinking.Bag.size() == 3 && Drinker.Stash.size() == 3 && Carried(Drinking, FirstPotion) == 3, "three are taken");
+	Expect(Use(Drinking, FirstPotion) && Carried(Drinking, FirstPotion) == 2 && !Use(Drinking, FirstPotion + 1), "and drunk");
+	Extract(Drinking, Drinker);
+	Expect(Drinker.Count(FirstPotion) == 4, "what is left comes home");
+	Drinker.ToggleBelt(1); Drinker.ToggleBelt(2);
+	Expect(Drinker.Belt[0] == FirstPotion + 1 && Drinker.Belt[1] == FirstPotion + 2, "the oldest makes room");
+	Drinker.ToggleBelt(1);
+	Expect(Drinker.Belt[0] == FirstPotion + 2 && Drinker.Belt[1] == -1, "and comes off");
 }
 
 static void Dressing()
@@ -183,26 +226,92 @@ static void Dressing()
 	Expect(BuildFor(C, HeroPaladin).Health == 0, "for whoever wears it");
 	const size_t Before = C.Stash.size();
 	Expect(C.TakeOff(HeroWarrior, WornHelm) && C.Stash.size() == Before + 1 && !C.Worn[HeroWarrior][WornHelm].IsSet() && !C.TakeOff(HeroWarrior, WornHelm), "and comes off again");
-	const long long Price = C.Price(C.Stash[0]);
-	C.Ranks[UpScales] = 2;
-	Expect(C.Price(C.Stash[0]) > Price && C.Sell(0) && C.Bank == Price * 12 / 10, "the scales fetch a better price");
+	const long long Price = ValueOf(C.Stash[0]);
+	Expect(C.Sell(0) && C.Bank == Price, "sold for what it is worth");
+	Expect(CanWear(HeroWarrior, Gear(SlotWeapon), WornWeapon) && CanWear(HeroPaladin, Gear(SlotWeapon), WornWeapon) && !CanWear(HeroMage, Gear(SlotWeapon), WornWeapon)
+		&& CanWear(HeroDruid, Gear(SlotWeapon, EArmour::Cloth), WornWeapon) && CanWear(HeroRanger, Gear(SlotWeapon, EArmour::Leather), WornWeapon), "each has his own sort of weapon");
+	Expect(CanWear(HeroMage, Gear(SlotCloak), WornCloak) && CanWear(HeroWarrior, Gear(SlotHat), WornHat) && StatsOf(Gear(SlotCloak)).Health == 0 && StatsOf(Gear(SlotHat)).Power == 0, "cloaks and hats are for looks");
+	Thing Blade = Gear(SlotWeapon, EArmour::Plate, Rare, 30);
+	const float Keen_ = StatsOf(Blade).Power;
+	Blade.Plus = 5;
+	Expect(StatsOf(Blade).Power > Keen_ * 1.3f && NameOf(Blade).find("+5") != std::string::npos, "raising makes it better");
 }
+
+static void Give(Progress& C, int Id, int Count) { for (int i = 0; i < Count; ++i) C.Stash.push_back(Plain(Id)); }
 
 static void Armory()
 {
 	Progress C;
-	Expect(!C.CanBuild(UpWeapons), "nothing to build with");
-	C.Bank = 1000;
-	C.Stash = {Plain(Iron), Plain(Wood), Plain(Iron), Plain(0), Plain(Iron), Plain(Wood)};
-	Expect(C.Build(UpWeapons) && C.Ranks[UpWeapons] == 1 && C.Bank == 800 && C.Stash.size() == 1 && C.Stash[0].Id == 0, "the materials and money are spent");
-	Expect(BuildFor(C, HeroWarrior).PowerShare > 0.029f, "and it helps");
-	Expect(!C.Build(UpWeapons), "the next rank wants more, and a trophy");
-	for (int U = 0; U < UpgradeCount; ++U)
-		for (int R = 0; R < MaxRank; ++R)
-		{
-			Expect(Upgrade(U).Cost[R] > 0 && Upgrade(U).Needs[R][0].Count > 0, "every rank costs something");
-			for (const Need& N : Upgrade(U).Needs[R]) Expect(N.Count == 0 || Item(N.Item).Kind != EKind::Treasure, "in materials and trophies");
-		}
+	Rng Random;
+	for (int i = 0; i < StationCount; ++i)
+	{
+		Expect(Station(i).Name[0] && Station(i).Needs[0].Count > 0 && (i == 0 || Station(i).Level >= Station(i - 1).Level), "each station has its price, in order of level");
+		for (const Need& N : Station(i).Needs) Expect(N.Count == 0 || Item(N.Item).Kind == EKind::Material || Item(N.Item).Kind == EKind::Trophy, "in materials and trophies");
+	}
+	Expect(Station(StationStash).Level == 1 && Station(StationLoom).Level == 5 && Station(StationDummies).Level == 5 && Station(StationForge).Level == 10 && Station(StationCauldron).Level == 15
+		&& Station(StationEnchant).Level == 30 && Station(StationJeweler).Level == 45, "at the levels asked for");
+	// Everything the stash needs can be carried in the first bag.
+	int First = 0;
+	for (const Need& N : Station(StationStash).Needs) First += N.Count;
+	Expect(First <= C.Capacity() && !C.CanUnlock(StationStash), "nothing to build it with");
+	Give(C, Wood, 3); Give(C, Iron, 2); Give(C, 0, 1);
+	Expect(C.Unlock(StationStash) && C.Stashed() && C.Stash.size() == 1 && !C.Unlock(StationStash), "the stash is built");
+	Give(C, Linen, 5); Give(C, Wood, 4);
+	Expect(!C.CanUnlock(StationLoom), "not until level 5");
+	C.Level = 5;
+	Expect(C.Unlock(StationLoom) && C.Count(Linen) == 0, "then it is");
+
+	// The loom.
+	Give(C, Linen, 9); C.Bank = 100000;
+	const int Before = C.Capacity();
+	Expect(C.SewBag() && C.Capacity() == Before + BagAdds && C.Count(Linen) == 3, "a bigger bag");
+	Expect(C.Weave(SlotHat, 2, Random) && C.Stash.back().Slot == SlotHat && ShapeOf(C.Stash.back()) == 2 && NameOf(C.Stash.back()).find("Pointed Hat") != std::string::npos, "and a hat of the shape asked for");
+	Expect(!C.Weave(SlotHelm, 0, Random) && !C.Weave(SlotCloak, 0, Random), "only garments, and only with linen");
+
+	// The forge.
+	Expect(!C.CanMake(SlotWeapon), "no forge yet");
+	C.Level = 10; Give(C, Iron, 10); Give(C, Wood, 6); Give(C, FirstTrophy, 1);
+	Expect(C.Unlock(StationForge), "the forge is built");
+	Give(C, Iron, 20); Give(C, Wood, 5); Give(C, Linen, 5);
+	Expect(C.Make(SlotWeapon, Random), "a weapon");
+	const int Sword = static_cast<int>(C.Stash.size()) - 1;
+	Expect(C.Stash[static_cast<size_t>(Sword)].Slot == SlotWeapon && C.Stash[static_cast<size_t>(Sword)].Rarity == Uncommon && CanWear(HeroWarrior, C.Stash[static_cast<size_t>(Sword)], WornWeapon), "that he can use");
+	Expect(!C.CanMake(SlotNeck) && !C.CanMake(SlotCloak), "jewellery and cloaks are made elsewhere");
+	Expect(C.Wear(static_cast<int>(C.Stash.size()) - 1, HeroWarrior, WornWeapon), "put on");
+	C.Hero = HeroWarrior;
+	const float Power = StatsOf(C.Worn[HeroWarrior][WornWeapon]).Power;
+	Expect(C.Raise(-1 - WornWeapon) && C.Worn[HeroWarrior][WornWeapon].Plus == 1 && StatsOf(C.Worn[HeroWarrior][WornWeapon]).Power > Power, "and raised where it is worn");
+	Give(C, Iron, 100); C.Bank = 100000000;
+	while (C.Raise(-1 - WornWeapon)) {}
+	Expect(C.Worn[HeroWarrior][WornWeapon].Plus == MostPlus, "five times and no more");
+
+	// The cauldron.
+	C.Level = 15; Give(C, Jelly, 12); Give(C, Iron, 6); Give(C, FirstTrophy + 1, 1);
+	Expect(C.Unlock(StationCauldron) && C.Brew(PotionFury) && C.Count(FirstPotion) == Brewed && !C.Brew(PotionStoneskin), "three to a brewing, if there is what it takes");
+
+	// The enchanting table.
+	C.Level = 30; Give(C, Wax, 20); Give(C, Stitching, 6); Give(C, FirstTrophy + 3, 1);
+	Expect(C.Unlock(StationEnchant), "the table is built");
+	Expect(!C.Enchant(-1 - WornWeapon, Mighty), "dust is wanted");
+	C.Stash.push_back(Gear(SlotBelt, EArmour::Plate, Rare));
+	Expect(C.Break(static_cast<int>(C.Stash.size()) - 1) && C.Count(Dust) == 3, "broken out of what is not wanted");
+	Expect(!C.Enchant(-1 - WornWeapon, Warded) && C.Enchant(-1 - WornWeapon, Mighty) && C.Worn[HeroWarrior][WornWeapon].Enchant == Mighty && C.Count(Dust) == 0, "a weapon takes a weapon's enchantment");
+	Expect(Takes(SlotHelm, Warded) && Takes(SlotPants, Stalwart) && !Takes(SlotHelm, Keen) && !Takes(SlotNeck, Warded) && !Takes(SlotHat, Stalwart), "each its own");
+
+	// The jeweler's.
+	C.Level = 45; Give(C, Iron, 10); Give(C, Wax, 8); Give(C, FirstTrophy + 4, 1);
+	Expect(C.Unlock(StationJeweler), "the last is built");
+	Give(C, Wax, 4); Give(C, Iron, 3);
+	Expect(C.Make(SlotNeck, Random) && C.Stash.back().Slot == SlotNeck && C.Stash.back().Rarity >= Rare, "a necklace");
+	Expect(!C.Set(-1 - WornWeapon, FirstGem), "no stone to set");
+	Give(C, FirstGem, 1);
+	const float Unset = StatsOf(C.Worn[HeroWarrior][WornWeapon]).Power;
+	Expect(C.Set(-1 - WornWeapon, FirstGem) && C.Count(FirstGem) == 0 && StatsOf(C.Worn[HeroWarrior][WornWeapon]).Power > Unset, "set, and it tells");
+
+	// With no stash, what is made has to fit in the bag.
+	Progress Small; Small.Level = 10; Small.Built[StationForge] = true; Small.Bank = 100000;
+	Give(Small, Iron, 5); Give(Small, Wood, 2); Give(Small, 0, 5);
+	Expect(static_cast<int>(Small.Stash.size()) == Small.Capacity() && !Small.RoomFor(Plain(0)) && Small.CanMake(SlotWeapon) == false, "a full bag takes nothing more");
 }
 
 static void Training()
@@ -229,6 +338,47 @@ static void Training()
 	const HeroBuild B = BuildFor(C, HeroWarrior);
 	Expect(B.bRecklessness && B.bBladestorm && !B.bLastStand && B.Crit > 0.059f && B.PowerShare > 0.089f && B.CritDamage > 0.29f, "the warlord's training");
 	Expect(CanGoOut(HeroWarrior) && !CanGoOut(HeroMage), "only the warrior goes out");
+}
+
+static void Practising()
+{
+	Battle B;
+	B.Reset(0, 0, 0);
+	const int Whole_ = B.AddDummy(2.f, 0), Low = B.AddDummy(0, 2.f, 0.2f);
+	Expect(B.Use(EAbility::Execute) != nullptr, "no rage yet");
+	B.Units[0].Rage = 100; B.Units[0].Target = Low; B.Units[0].bAuto = true;
+	Expect(B.Use(EAbility::Execute) == nullptr, "the worn dummy can be executed");
+	for (int i = 0; i < 100; ++i) B.Step(0.05f);
+	Expect(B.Meter.bRunning && B.Meter.Total > 0 && B.Meter.PerSecond() > 0 && B.Meter.By[static_cast<int>(EAbility::Execute)] > 0 && B.Meter.By[static_cast<int>(EAbility::Count)] > 0, "the blows are counted");
+	Expect(B.Units[static_cast<size_t>(Low)].bAlive && B.Units[static_cast<size_t>(Low)].Health == B.Units[static_cast<size_t>(Low)].Stats.Health * 0.2f && B.Units[static_cast<size_t>(Whole_)].bAlive, "and they stand");
+	Expect(B.Units[0].Health == B.Units[0].Stats.Health, "and do not hit back");
+	const float Rate = B.Meter.PerSecond(), Total = B.Meter.Total;
+	B.Units[0].bAuto = false; B.Units[0].Target = -1; B.Units[0].BlowT = -1; B.Units[0].Pending = EAbility::Count;
+	for (int i = 0; i < 200; ++i) B.Step(0.05f);
+	Expect(!B.Meter.bRunning && B.Meter.Total == Total && !B.InCombat(), "left alone, the count stops");
+	B.Units[0].Rage = 100; B.Units[0].Target = Whole_;
+	Expect(B.Use(EAbility::Heroic) == nullptr, "again");
+	for (int i = 0; i < 40; ++i) B.Step(0.05f);
+	Expect(B.Meter.bRunning && B.Meter.Before == Rate && B.Meter.Total < Total, "the next is counted afresh, beside the last");
+
+	// Potions.
+	Battle Plain_, Fired;
+	Plain_.Reset(0, 0, 0); Fired.Reset(0, 0, 0);
+	Plain_.AddDummy(2.f, 0); Fired.AddDummy(2.f, 0);
+	Expect(Fired.Drink(PotionFury) == nullptr && Fired.Drink(PotionStoneskin) != nullptr, "one at a time");
+	for (Battle* One : {&Plain_, &Fired}) { One->Units[0].Target = 1; One->Units[0].bAuto = true; for (int i = 0; i < 300; ++i) One->Step(0.05f); }
+	Expect(Fired.Meter.Total > Plain_.Meter.Total * 1.1f, "fury hits harder");
+	Battle Quick;
+	Quick.Reset(0, 0, 0); Quick.AddDummy(2.f, 0);
+	Quick.Units[0].Target = 1; Quick.Units[0].bAuto = true;
+	Expect(Quick.Drink(PotionQuicksilver) == nullptr, "drunk");
+	for (int i = 0; i < 300; ++i) Quick.Step(0.05f);
+	Expect(Quick.Meter.Total > Plain_.Meter.Total * 1.1f, "quicksilver swings more often");
+	Battle Angry;
+	Angry.Reset(0, 0, 0);
+	Expect(Angry.Drink(PotionRage) == nullptr && Angry.Units[0].Rage == 50.f, "rage at once");
+	for (int i = 0; i < 700; ++i) Angry.Step(0.05f);
+	Expect(Angry.Drink(PotionStoneskin) == nullptr && Angry.Units[0].StoneT > 0, "and another in time");
 }
 
 /** What the build and its abilities do in a fight. */
@@ -278,6 +428,6 @@ static void Fighting()
 
 int main()
 {
-	Money_(); Levels(); Pieces(); Kept(); Drops(); Bag(); GettingOut(); Dressing(); Armory(); Training(); Fighting();
+	Money_(); Levels(); Pieces(); Kept(); Drops(); Bag(); GettingOut(); Dressing(); Armory(); Training(); Fighting(); Practising();
 	std::printf("loot ok\n");
 }

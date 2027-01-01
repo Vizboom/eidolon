@@ -6,6 +6,7 @@
 #include "EidolonArmory.generated.h"
 
 class UMaterialInterface;
+class UPointLightComponent;
 class UStaticMesh;
 class UStaticMeshComponent;
 
@@ -17,23 +18,31 @@ class AEidolonArmory : public AActor
 
 public:
 	AEidolonArmory();
-	/** Put out what has been built, by the rank of each of Eidolon::Loot::EUpgrade. */
-	void Show(const int* Ranks);
+	/** Put out the stations that have been built, by Eidolon::Loot::EStation, and sheets where the rest will be. */
+	void Show(const bool* Built);
+	/** Where each station is, and each practice dummy, from the middle of the floor. */
+	static FVector StationAt(int32 Which);
+	static constexpr int32 DummyCount = 3;
+	static FVector DummyAt(int32 Which);
 
 protected:
 	virtual void BeginPlay() override;
 
 private:
-	/** A shape, by its middle and size in centimetres from the middle of the floor. With a Rank, it is only there once upgrade Which has reached it. */
-	void Block(UStaticMesh* Kind, const FVector& Centre, const FVector& Size, uint32 Colour, bool bSolid = false, int32 Which = -1, int32 Rank = 0, const FRotator& Turn = FRotator(0.f, 0.f, 0.f));
-	void Lamp(const FVector& Where, float Intensity, const FLinearColor& Colour, bool bShadows);
+	/** A shape, by its middle and size in centimetres from the middle of the floor. With a station, it is only there once that is built, or, as a cover, only until then. */
+	void Block(UStaticMesh* Kind, const FVector& Centre, const FVector& Size, uint32 Colour, bool bSolid = false, int32 Which = -1, bool bCover = false, const FRotator& Turn = FRotator(0.f, 0.f, 0.f));
+	void Lamp(const FVector& Where, float Intensity, const FLinearColor& Colour, bool bShadows, int32 Which = -1);
 	UPROPERTY() UMaterialInterface* Paint;
 	UPROPERTY() UStaticMesh* Cube;
 	UPROPERTY() UStaticMesh* Tube;
 	UPROPERTY() UStaticMesh* Ball;
 	UPROPERTY() TArray<UStaticMeshComponent*> Blocks;
 	TArray<FLinearColor> Colours;
-	/** For each block, the upgrade it belongs to and the rank that brings it out, or -1 and 0. */
-	TArray<int32> Belongs, Ranked;
+	/** For each block, the station it belongs to, or -1; whether it covers the place until that is built; and whether it can be walked into. */
+	TArray<int32> Belongs;
+	TArray<bool> Covers, Solid;
+	/** The lamps that belong to a station, and which. */
+	UPROPERTY() TArray<UPointLightComponent*> Lights;
+	TArray<int32> LightOf;
 	int32 Lamps = 0;
 };

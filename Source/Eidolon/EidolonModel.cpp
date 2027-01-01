@@ -11,7 +11,8 @@
 
 namespace
 {
-	/** One piece of one shape of gear on one hero: what moves with one bone and is one colour. Vertices are from that bone's joint. */
+	/** One piece of one shape of gear on one hero: what moves with one bone and is one colour. Vertices are from that bone's joint.
+	    A weapon's hero is -1, its side is the sort of weapon (Loot::WeaponsOf), and its vertices are from the hand. */
 	struct WearSection { int hero, slot, variant, side, zone, bone, firstVertex, vertexCount, firstTriangle, triangleCount; };
 #include "Core/GearMeshes.inl"
 
@@ -30,10 +31,10 @@ namespace
 	/** The turn that points a model's own ahead and up along Unreal's X and Z. */
 	FQuat Straighten(const FVector& Ahead, const FVector& Up) { return FRotationMatrix::MakeFromXZ(Ahead, Up).ToQuat().Inverse(); }
 	/** Put something in a hand. */
-	void Hold(AActor* Wearer, USceneComponent* Hand, const FString& Folder, const FString& Name)
+	UStaticMeshComponent* Hold(AActor* Wearer, USceneComponent* Hand, const FString& Folder, const FString& Name)
 	{
 		UStaticMesh* Thing = FindAsset<UStaticMesh>(Folder, Name);
-		if (!Thing) return;
+		if (!Thing) return nullptr;
 		UStaticMeshComponent* Held = NewObject<UStaticMeshComponent>(Wearer);
 		Held->SetStaticMesh(Thing);
 		Held->SetupAttachment(Hand);
@@ -63,6 +64,51 @@ namespace
 			if (UMaterialInterface* Look = FindAsset<UMaterialInterface>(Folder, TEXT("M_") + Kind)) Held->SetMaterial(i, Look);
 		}
 		Held->RegisterComponent();
+		return Held;
+	}
+	/** One section of gear as a mesh. Place turns its corners, in the game's metres, into the component's space. */
+	template <class F> UProceduralMeshComponent* Build(AActor* Wearer, const WearSection& Part, const F& Place)
+	{
+		TArray<FVector> Points;
+		for (int32 v = 0; v < Part.vertexCount; ++v)
+		{
+			const short* At = &GWearVerts[(Part.firstVertex + v) * 3]; // tenths of a millimetre
+			Points.Add(Place(Eidolon::Vec(At[0] * 0.0001f, At[1] * 0.0001f, At[2] * 0.0001f)));
+		}
+		// Every triangle is drawn from both sides, as these are thin shells. Corners are kept apart so that edges stay sharp.
+		TArray<FVector> Faces;
+		for (int32 t = 0; t < Part.triangleCount; ++t)
+		{
+			const unsigned short* Of = &GWearTris[(Part.firstTriangle + t) * 3];
+			Faces.Add(FVector::CrossProduct(Points[Of[2]] - Points[Of[0]], Points[Of[1]] - Points[Of[0]]).GetSafeNormal()); // the way Unreal sees this winding from
+		}
+		TArray<TArray<int32>> Touching;
+		Touching.SetNum(Points.Num());
+		for (int32 t = 0; t < Part.triangleCount; ++t)
+			for (int32 c = 0; c < 3; ++c) Touching[GWearTris[(Part.firstTriangle + t) * 3 + c]].Add(t);
+		TArray<FVector> Vertices, Normals;
+		TArray<int32> Triangles;
+		for (int32 Back = 0; Back < 2; ++Back)
+			for (int32 t = 0; t < Part.triangleCount; ++t)
+			{
+				const unsigned short* Of = &GWearTris[(Part.firstTriangle + t) * 3];
+				const int32 First = Vertices.Num();
+				for (int32 c = 0; c < 3; ++c)
+				{
+					FVector Normal = FVector::ZeroVector;
+					for (const int32 Near : Touching[Of[c]]) if (FVector::DotProduct(Faces[Near], Faces[t]) > 0.57f) Normal += Faces[Near];
+					Vertices.Add(Points[Of[c]]);
+					Normals.Add(Normal.GetSafeNormal() * (Back ? -1.f : 1.f));
+				}
+				Triangles.Add(First);
+				Triangles.Add(First + (Back ? 2 : 1));
+				Triangles.Add(First + (Back ? 1 : 2));
+			}
+		UProceduralMeshComponent* Made = NewObject<UProceduralMeshComponent>(Wearer);
+		Made->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Made->bReceivesDecals = false;
+		Made->CreateMeshSection_LinearColor(0, Vertices, Triangles, Normals, TArray<FVector2D>(), TArray<FLinearColor>(), TArray<FProcMeshTangent>(), false);
+		return Made;
 	}
 }
 
@@ -96,13 +142,16 @@ UEidolonModel* UEidolonModel::Dress(AActor* Wearer, USceneComponent* Body, UScen
 	if (UMaterialInterface* Look = FindAsset<UMaterialInterface>(Folder, TEXT("M_") + Name)) Model->Skin = Model->CreateDynamicMaterialInstance(0, Look);
 	Model->RegisterComponent();
 
-	Hold(Wearer, Hand, Folder, Weapon);
+	UStaticMeshComponent* Held = Hold(Wearer, Hand, Folder, Weapon);
+	Model->OwnWeapon = Held;
 	if (!Shield.IsEmpty())
 	{
 		Model->ShieldHand = NewObject<USceneComponent>(Wearer);
 		Model->ShieldHand->SetupAttachment(Body);
 		Model->ShieldHand->RegisterComponent();
-		Hold(Wearer, Model->ShieldHand, Folder, Shield);
+		UStaticMeshComponent* OnArm = Hold(Wearer, Model->ShieldHand, Folder, Shield);
+		// An archer's weapon is the bow on her arm; what is in her other hand is an arrow.
+		if (Shield == TEXT("Longbow")) Model->OwnWeapon = OnArm;
 		if (UStaticMesh* String = Shield == TEXT("Longbow") ? FindAsset<UStaticMesh>(Folder, TEXT("BowString")) : nullptr)
 		{
 			for (UStaticMeshComponent** Half : {&Model->StringUp, &Model->StringDown})
@@ -124,71 +173,47 @@ void UEidolonModel::Wear(int32 Hero, const Eidolon::Loot::Thing* Worn)
 	using namespace Eidolon::Loot;
 	bool bSame = true;
 	for (int32 i = 0; i < WornCount; ++i)
-		bSame &= Wearing[i].Slot == Worn[i].Slot && Wearing[i].Seed == Worn[i].Seed && Wearing[i].Rarity == Worn[i].Rarity && Wearing[i].Armour == Worn[i].Armour;
+		bSame &= Wearing[i].Slot == Worn[i].Slot && Wearing[i].Seed == Worn[i].Seed && Wearing[i].Rarity == Worn[i].Rarity && Wearing[i].Armour == Worn[i].Armour && Wearing[i].Gem == Worn[i].Gem;
 	if (bSame) return;
 	for (int32 i = 0; i < WornCount; ++i) Wearing[i] = Worn[i];
 	for (int32 i = 0; i < Gear.Num(); ++i) if (Gear[i]) Gear[i]->DestroyComponent();
 	Gear.Reset();
 	GearBones.Reset();
+	if (OwnWeapon) OwnWeapon->SetVisibility(!Worn[WornWeapon].IsGear());
 	if (!GearPaint) GearPaint = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
 
 	for (int32 Place = 0; Place < WornCount; ++Place)
 	{
 		const Thing& Piece = Worn[Place];
-		if (!Piece.IsGear()) continue;
-		const int32 Shape = ShapeOf(Piece), Side = Place == WornTrinket2 ? 1 : 0;
+		if (!Piece.IsGear() || (Place == WornHelm && Worn[WornHat].IsGear())) continue; // a hat goes on instead of a helm, to look at
+		const bool bWeapon = Piece.Slot == SlotWeapon;
+		const int32 Shape = ShapeOf(Piece), Side = bWeapon ? Piece.Armour : Place == WornTrinket2 ? 1 : 0;
 		const Paint Colours = PaintOf(Piece);
+		USceneComponent* Holds = bWeapon && Piece.Armour == 2 ? ShieldHand : WeaponHand;
+		if (bWeapon && !Holds) continue;
 		for (const WearSection& Part : GWearSections)
 		{
-			if (Part.hero != Hero || Part.slot != Piece.Slot || Part.variant != Shape || (Part.slot == SlotTrinket && Part.side != Side)) continue;
-			TArray<FVector> Points;
-			for (int32 v = 0; v < Part.vertexCount; ++v)
+			if (Part.slot != Piece.Slot || Part.variant != Shape || Part.hero != (bWeapon ? -1 : Hero) || ((bWeapon || Part.slot == SlotTrinket) && Part.side != Side)) continue;
+			UProceduralMeshComponent* Made;
+			if (bWeapon)
 			{
-				const short* At = &GWearVerts[(Part.firstVertex + v) * 3]; // tenths of a millimetre
-				Points.Add(ToModel(Eidolon::Vec(At[0] * 0.0001f, At[1] * 0.0001f, At[2] * 0.0001f)));
+				// A hand's space is Unreal's: its point is ahead along X, its edge up along Z, and it is measured in centimetres.
+				Made = Build(GetOwner(), Part, [](const Eidolon::Vec& V) { return FVector(V.Z, -V.X, V.Y) * 100.f; });
+				Made->SetupAttachment(Holds);
 			}
-			// Every triangle is drawn from both sides, as these are thin shells. Corners are kept apart so that edges stay sharp.
-			TArray<FVector> Faces;
-			for (int32 t = 0; t < Part.triangleCount; ++t)
+			else
 			{
-				const unsigned short* Of = &GWearTris[(Part.firstTriangle + t) * 3];
-				Faces.Add(FVector::CrossProduct(Points[Of[2]] - Points[Of[0]], Points[Of[1]] - Points[Of[0]]).GetSafeNormal()); // the way Unreal sees this winding from
+				Made = Build(GetOwner(), Part, [this](const Eidolon::Vec& V) { return ToModel(V); });
+				Made->SetupAttachment(this);
+				Made->SetRelativeLocation(Origin + ToModel(Bones->At[Part.bone])); // Pose moves it from here
 			}
-			TArray<TArray<int32>> Touching;
-			Touching.SetNum(Points.Num());
-			for (int32 t = 0; t < Part.triangleCount; ++t)
-				for (int32 c = 0; c < 3; ++c) Touching[GWearTris[(Part.firstTriangle + t) * 3 + c]].Add(t);
-			TArray<FVector> Vertices, Normals;
-			TArray<int32> Triangles;
-			for (int32 Back = 0; Back < 2; ++Back)
-				for (int32 t = 0; t < Part.triangleCount; ++t)
-				{
-					const unsigned short* Of = &GWearTris[(Part.firstTriangle + t) * 3];
-					const int32 First = Vertices.Num();
-					for (int32 c = 0; c < 3; ++c)
-					{
-						FVector Normal = FVector::ZeroVector;
-						for (const int32 Near : Touching[Of[c]]) if (FVector::DotProduct(Faces[Near], Faces[t]) > 0.57f) Normal += Faces[Near];
-						Vertices.Add(Points[Of[c]]);
-						Normals.Add(Normal.GetSafeNormal() * (Back ? -1.f : 1.f));
-					}
-					Triangles.Add(First);
-					Triangles.Add(First + (Back ? 2 : 1));
-					Triangles.Add(First + (Back ? 1 : 2));
-				}
-
-			UProceduralMeshComponent* Made = NewObject<UProceduralMeshComponent>(GetOwner());
-			Made->SetupAttachment(this);
-			Made->SetRelativeLocation(Origin + ToModel(Bones->At[Part.bone])); // Pose moves it from here
-			Made->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-			Made->bReceivesDecals = false;
-			Made->CreateMeshSection_LinearColor(0, Vertices, Triangles, Normals, TArray<FVector2D>(), TArray<FLinearColor>(), TArray<FProcMeshTangent>(), false);
-			const float* Of = Part.zone == 0 ? Colours.Main : Part.zone == 1 ? Colours.Trim : Colours.Gem;
+			static const float Leather[3] = {0.2f, 0.12f, 0.07f};
+			const float* Of = Part.zone == 0 ? Colours.Main : Part.zone == 1 ? Colours.Trim : Part.zone == 2 ? Colours.Gem : Leather;
 			if (UMaterialInstanceDynamic* Look = Made->CreateDynamicMaterialInstance(0, GearPaint))
 				Look->SetVectorParameterValue(TEXT("Color"), FLinearColor(FColor(FMath::RoundToInt(Of[0] * 255.f), FMath::RoundToInt(Of[1] * 255.f), FMath::RoundToInt(Of[2] * 255.f))));
 			Made->RegisterComponent();
 			Gear.Add(Made);
-			GearBones.Add(Part.bone);
+			GearBones.Add(bWeapon ? -1 : Part.bone);
 		}
 	}
 }
@@ -259,6 +284,7 @@ void UEidolonModel::Pose(const Eidolon::BodyPose& Now)
 	for (int32 i = 0; i < Gear.Num(); ++i)
 	{
 		const int32 Bone = GearBones[i];
+		if (Bone < 0) continue; // a weapon goes with the hand it is in
 		const Eidolon::Quat& Q = Rig.Turn[Bone];
 		const FVector Axis = (Left * Q.X + Up * Q.Y + Ahead * Q.Z) * Mirror;
 		if (Gear[i]) Gear[i]->SetRelativeLocationAndRotation(Origin + ToModel(Rig.At[Bone]), FQuat(Axis.X, Axis.Y, Axis.Z, Q.W).GetNormalized());

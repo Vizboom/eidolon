@@ -17,7 +17,7 @@ namespace Ui
 	struct Quad { float X, Y, W, H, U, V, UW, VH; Colour Tint; bool bPicture; };
 
 	/** What can be given a key. The twelve action buttons start at BindSlot. What came later follows them, so that saved keys keep their places. */
-	enum EBind { BindForward, BindBack, BindLeft, BindRight, BindJump, BindTarget, BindMenu, BindTravel, BindRestart, BindRays, BindSlot, BindBag = BindSlot + 12, BindCount };
+	enum EBind { BindForward, BindBack, BindLeft, BindRight, BindJump, BindTarget, BindMenu, BindTravel, BindRestart, BindRays, BindSlot, BindBag = BindSlot + 12, BindPotion, BindPotion2, BindUse, BindCount };
 	constexpr int SlotCount = 12, BarSlots = 6, AbilityCount = 10;
 	/** A key, by the name Unreal gives it, with what is held along with it. */
 	struct Chord { std::string Key; bool bShift = false, bCtrl = false, bAlt = false; };
@@ -25,13 +25,19 @@ namespace Ui
 	enum EPart { PartBar1, PartBar2, PartSelf, PartFriend, PartTarget, PartCount };
 	enum ETab { TabGraphics, TabControls, TabBars, TabCount };
 	/** The armory's screens. */
-	enum EPane { PaneNone, PaneGear, PaneTalents, PaneStash, PaneBuild };
+	enum EPane { PaneNone, PaneGear, PaneTalents, PaneStash, PaneWorkshop };
+	/** No piece of gear picked at a station. Otherwise it is where the piece is, as Loot::Progress::Piece has it. */
+	constexpr int NoPiece = -1000;
 	/** What the armory's screens remember between frames. */
 	struct ArmoryState
 	{
 		int Pane = PaneNone, Page = 0, Kind = 0;
 		/** Which kind of gear is being looked for, and which thing in the stash, or -1. */
 		int Filter = -1, Picked = -1;
+		/** On the workshop screen: the station looked at, and the piece being worked on. */
+		int Station = 0, Piece = NoPiece;
+		/** The picked piece's own number, to find it again when paying for something has moved it. */
+		unsigned PieceSeed = 0;
 		bool bTurning = false;
 		float LastX = 0;
 	};
@@ -89,6 +95,16 @@ namespace Ui
 	/** Loot lying on the floor, at the point above it. */
 	struct Spoils { float X, Y; bool bThings; };
 
+	/** What the practice dummies have counted. */
+	struct Practice
+	{
+		bool bShown = false, bRunning = false;
+		float PerSecond = 0, Total = 0, Seconds = 0, Before = 0;
+		struct Share { int Kind; float Amount; };
+		/** Most first. Kind is as DamageMeter::By has it. */
+		std::vector<Share> By;
+	};
+
 	/** What the game has to show. */
 	struct View
 	{
@@ -133,6 +149,15 @@ namespace Ui
 		float Leaving = -1;
 		/** What death took, to say under the notice of it. */
 		std::string Lost;
+		/** The potions to hand, by item or -1, how many of each, and what is left of the wait between them, in seconds. */
+		int Potion[Loot::BeltSlots] = {-1, -1}, PotionsLeft[Loot::BeltSlots] = {0, 0};
+		float PotionWait = 0;
+		/** What is left of each potion's good, in seconds, by EPotion. */
+		float Boon[Eidolon::PotionCount] = {};
+		/** In the armory: there are dummies to fight, what they have counted, and the built station he stands by, or -1. */
+		bool bTraining = false;
+		Practice Dummies;
+		int NearStation = -1;
 	};
 
 	/** What the player asked for this frame. */
@@ -143,11 +168,17 @@ namespace Ui
 		/** Put down something in the bag, by its place there, or -1. Buy another slot. */
 		int BagDrop = -1;
 		bool bBuySlot = false;
+		/** Drink the potion in this place on the belt, or -1. */
+		int Drink = -1;
 		/** In the armory: wear a thing from the stash in a place, take a place's thing off, sell a thing (and all of its kind), sell all treasure. */
 		int Wear = -1, WearPlace = -1, TakeOff = -1, Sell = -1;
 		bool bSellStack = false, bSellTreasure = false;
-		/** Learn a talent, forget them all, build an upgrade, look at another hero, go out on a run. */
-		int Learn = -1, Build = -1, PickHero = -1;
+		/** Learn a talent, forget them all, look at another hero, go out on a run. */
+		int Learn = -1, PickHero = -1;
+		/** At the stations: build one; make a piece for a slot; raise, enchant or set the gem in the piece at Piece; break a stored thing down;
+		    sew a bag; weave a cloak or hat; brew a potion, or put it on or off the belt. */
+		int Unlock = -1, Make = -1, Raise = NoPiece, Piece = NoPiece, Enchant = -1, Gem = -1, Break = -1, WeaveSlot = -1, WeaveShape = -1, Brew = -1, Belt = -1;
+		bool bSewBag = false;
 		bool bForget = false, bSetOut = false;
 		/** Radians to turn the hero on show. */
 		float Turn = 0;
@@ -160,7 +191,7 @@ namespace Ui
 	};
 
 	/** Do what the armory's screens asked to what is kept. True if anything changed. */
-	bool Apply(Loot::Progress& Career, const Orders& Do);
+	bool Apply(Loot::Progress& Career, const Orders& Do, Rng& Random);
 
 	class Screen
 	{
@@ -182,7 +213,7 @@ namespace Ui
 		bool IsBag() const { return bBag; }
 		/** Which of the armory's screens is up. */
 		int Pane() const { return Armory.Pane; }
-		void ShowPane(int Which) { Armory = ArmoryState(); Armory.Pane = Which; bBag = false; }
+		void ShowPane(int Which) { const int Station = Armory.Station; Armory = ArmoryState(); Armory.Pane = Which; Armory.Station = Station; bBag = false; }
 		void Close() { bMenu = bArranging = false; Capture = -1; Held = -1; Dragged = -1; Part = -1; }
 		bool IsMenu() const { return bMenu; }
 		bool IsArranging() const { return bArranging; }
@@ -193,7 +224,9 @@ namespace Ui
 		struct Spot { int Id; Box At; };
 		/** Ids of the things that can be clicked, for Find. */
 		enum EId { IdNone, IdTab = 100, IdPreset = 200, IdSlider = 300, IdToggle = 400, IdKey = 500, IdButton = 600, IdSlot = 700, IdBook = 800, IdShape = 900, IdPart = 1000, IdBag = 1100,
-			IdPane = 1200, IdHero = 1210, IdSetOut = 1220, IdWorn = 1230, IdFilter = 1240, IdPrev = 1241, IdNext = 1242, IdForget = 1243, IdSell = 1244, IdSellStack = 1245, IdSellTreasure = 1246, IdKind = 1250, IdBuild = 1260, IdTalent = 1300, IdCell = 1400 };
+			IdPane = 1200, IdHero = 1210, IdSetOut = 1220, IdWorn = 1230, IdFilter = 1248, IdPrev = 1241, IdNext = 1242, IdForget = 1243, IdSell = 1244, IdSellStack = 1245, IdSellTreasure = 1246, IdKind = 1250, IdTalent = 1300, IdCell = 1400,
+			IdStation = 1500, IdUnlock = 1510, IdMake = 1520, IdRaise = 1540, IdBreak = 1541, IdOpenStash = 1542, IdSew = 1543, IdEnchant = 1550, IdGem = 1570, IdWeave = 1590, IdBrew = 1600,
+			IdBelt = 1610, IdPick = 1700, IdPickPrev = 1760, IdPickNext = 1761, IdPotion = 1800 };
 		/** The box of something drawn in the last frame, or nothing of no size. */
 		Box Find(int Id) const;
 
