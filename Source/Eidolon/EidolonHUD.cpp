@@ -100,9 +100,11 @@ void AEidolonHUD::Look(AEidolonGameMode& Game, Eidolon::Ui::View& View)
 	View.FriendHealth = Friend.Health / Friend.Stats.Health;
 	View.bFriendAlive = Friend.bAlive;
 	View.bFriendShield = Friend.ShieldT > 0.f;
+	const Eidolon::HeroBuild Trained = Eidolon::Loot::BuildFor(Game.GetCareer(), Eidolon::Loot::HeroWarrior);
 	for (int32 i = 0; i < Eidolon::Ui::AbilityCount; ++i)
 	{
 		Eidolon::Ui::Ability& A = View.Abilities[i];
+		A.bKnown = Trained.Knows(static_cast<Eidolon::EAbility>(i));
 		A.Left = Me.Cooldown[i];
 		A.bUsable = Game.IsUsable(i);
 		A.bTempting = Game.IsTempting(i);
@@ -119,7 +121,7 @@ void AEidolonHUD::Look(AEidolonGameMode& Game, Eidolon::Ui::View& View)
 	const float Low = Me.bAlive && Health < 0.35f ? (0.35f - Health) / 0.35f * (0.75f + 0.25f * FMath::Sin(GetWorld()->GetTimeSeconds() * 5.f)) + 0.15f : 0.f;
 	View.Hurt = FMath::Min(1.f, FMath::Max(Hurt, Low));
 
-	if (const AEidolonFighter* Body = Friend.bAlive ? Game.BodyOf(Game.FriendIndex()) : nullptr)
+	if (const AEidolonFighter* Body = Friend.bAlive && !Game.IsHome() ? Game.BodyOf(Game.FriendIndex()) : nullptr)
 	{
 		const FVector Name = Project(Body->GetActorLocation() + FVector(0.f, 0.f, 135.f));
 		if (Name.Z > 0.f) View.Friends.push_back({Name.X, Name.Y, "Paladin"});
@@ -127,7 +129,7 @@ void AEidolonHUD::Look(AEidolonGameMode& Game, Eidolon::Ui::View& View)
 	const AEidolonFighter* Myself = Game.BodyOf(0);
 	for (const AEidolonCompanion* One : Game.GetCompanions())
 	{
-		if (!One || !One->HasModel() || !Myself || FVector::Dist2D(One->GetActorLocation(), Myself->GetActorLocation()) > 2500.f) continue;
+		if (Game.IsBrowsing() || !One || !One->HasModel() || One->IsHidden() || !Myself || FVector::Dist2D(One->GetActorLocation(), Myself->GetActorLocation()) > 2500.f) continue;
 		const FVector Name = Project(One->GetActorLocation() + FVector(0.f, 0.f, 135.f));
 		if (Name.Z > 0.f) View.Friends.push_back({Name.X, Name.Y, Plain(One->GetWho())});
 	}
@@ -193,13 +195,14 @@ void AEidolonHUD::LookAtLoot(AEidolonGameMode& Game, Eidolon::Ui::View& View)
 	View.Bag = Delve.Bag;
 	View.Capacity = Career.Capacity();
 	View.SlotPrice = Career.SlotPrice();
-	View.HealWait = Delve.HealWait;
+	View.Career = &Career;
+	View.bArmory = Game.IsHome();
 	View.Leaving = Delve.Leaving > 0.f ? Delve.Leaving / Eidolon::Loot::LeaveTime : -1.f;
 	View.Lost = Plain(Game.GetLost());
 
 	const APlayerController* Player = GetOwningPlayerController();
 	const AEidolonFighter* Myself = Game.BodyOf(0);
-	if (!Player || !Myself) return;
+	if (!Player || !Myself || Game.IsHome()) return; // nothing lies about at home, and there is no way out to show
 	const FVector Here = Myself->GetActorLocation();
 	for (const Eidolon::Loot::Pile& Drop : Delve.Piles)
 	{
@@ -268,10 +271,11 @@ void AEidolonHUD::Obey(AEidolonGameMode& Game, APlayerController& Player, const 
 	if (Do.bNextTarget) Game.SelectNext(Player.GetControlRotation().Yaw);
 	if (Do.bTravel) Game.Travel();
 	if (Do.bRestart) Game.ResetFight();
-	if (Do.BagUse >= 0) Game.UseFromBag(Do.BagUse);
 	if (Do.BagDrop >= 0) Game.DropFromBag(Do.BagDrop);
-	if (Do.bHeal) Game.Heal();
-	if (Do.bBuySlot) Game.BuyBagSlot();
+	Game.Manage(Do);
+	if (Do.Turn != 0.f) Game.TurnFigure(Do.Turn);
+	if (Do.bSetOut) Game.SetOut();
+	Game.Show(Face.Pane());
 	if (Do.bSelect) Game.SelectAt(&Player, Do.SelectX, Do.SelectY, Do.bSelectKeeps);
 	if (Do.bClicked) Game.Click();
 	if (Do.bChanged)
@@ -327,10 +331,12 @@ void AEidolonHUD::DrawHUD()
 		bWasOpen = Face.IsOpen();
 		UGameplayStatics::SetGamePaused(this, bWasOpen);
 	}
+	// The armory's screens also keep the pointer in sight, so that the hero can be dragged round.
+	const bool bWantFree = bWasOpen || Game->IsBrowsing();
 	// Changed only with the buttons up, since changing it lets go of the mouse.
-	if (bPointerFree != bWasOpen && !In.bLeft && !In.bRight)
+	if (bPointerFree != bWantFree && !In.bLeft && !In.bRight)
 	{
-		bPointerFree = bWasOpen;
+		bPointerFree = bWantFree;
 		FInputModeGameAndUI Mode;
 		Mode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
 		Mode.SetHideCursorDuringCapture(!bPointerFree);

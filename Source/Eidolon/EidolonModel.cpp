@@ -7,9 +7,14 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "Misc/PackageName.h"
+#include "ProceduralMeshComponent.h"
 
 namespace
 {
+	/** One piece of one shape of gear on one hero: what moves with one bone and is one colour. Vertices are from that bone's joint. */
+	struct WearSection { int hero, slot, variant, side, zone, bone, firstVertex, vertexCount, firstTriangle, triangleCount; };
+#include "Core/GearMeshes.inl"
+
 	template <class T> T* FindAsset(const FString& Folder, const FString& Name)
 	{
 		const FString Package = Folder / Name;
@@ -114,6 +119,80 @@ UEidolonModel* UEidolonModel::Dress(AActor* Wearer, USceneComponent* Body, UScen
 	return Model;
 }
 
+void UEidolonModel::Wear(int32 Hero, const Eidolon::Loot::Thing* Worn)
+{
+	using namespace Eidolon::Loot;
+	bool bSame = true;
+	for (int32 i = 0; i < WornCount; ++i)
+		bSame &= Wearing[i].Slot == Worn[i].Slot && Wearing[i].Seed == Worn[i].Seed && Wearing[i].Rarity == Worn[i].Rarity && Wearing[i].Armour == Worn[i].Armour;
+	if (bSame) return;
+	for (int32 i = 0; i < WornCount; ++i) Wearing[i] = Worn[i];
+	for (int32 i = 0; i < Gear.Num(); ++i) if (Gear[i]) Gear[i]->DestroyComponent();
+	Gear.Reset();
+	GearBones.Reset();
+	if (!GearPaint) GearPaint = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
+
+	for (int32 Place = 0; Place < WornCount; ++Place)
+	{
+		const Thing& Piece = Worn[Place];
+		if (!Piece.IsGear()) continue;
+		const int32 Shape = ShapeOf(Piece), Side = Place == WornTrinket2 ? 1 : 0;
+		const Paint Colours = PaintOf(Piece);
+		for (const WearSection& Part : GWearSections)
+		{
+			if (Part.hero != Hero || Part.slot != Piece.Slot || Part.variant != Shape || (Part.slot == SlotTrinket && Part.side != Side)) continue;
+			TArray<FVector> Points;
+			for (int32 v = 0; v < Part.vertexCount; ++v)
+			{
+				const short* At = &GWearVerts[(Part.firstVertex + v) * 3]; // tenths of a millimetre
+				Points.Add(ToModel(Eidolon::Vec(At[0] * 0.0001f, At[1] * 0.0001f, At[2] * 0.0001f)));
+			}
+			// Every triangle is drawn from both sides, as these are thin shells. Corners are kept apart so that edges stay sharp.
+			TArray<FVector> Faces;
+			for (int32 t = 0; t < Part.triangleCount; ++t)
+			{
+				const unsigned short* Of = &GWearTris[(Part.firstTriangle + t) * 3];
+				Faces.Add(FVector::CrossProduct(Points[Of[2]] - Points[Of[0]], Points[Of[1]] - Points[Of[0]]).GetSafeNormal()); // the way Unreal sees this winding from
+			}
+			TArray<TArray<int32>> Touching;
+			Touching.SetNum(Points.Num());
+			for (int32 t = 0; t < Part.triangleCount; ++t)
+				for (int32 c = 0; c < 3; ++c) Touching[GWearTris[(Part.firstTriangle + t) * 3 + c]].Add(t);
+			TArray<FVector> Vertices, Normals;
+			TArray<int32> Triangles;
+			for (int32 Back = 0; Back < 2; ++Back)
+				for (int32 t = 0; t < Part.triangleCount; ++t)
+				{
+					const unsigned short* Of = &GWearTris[(Part.firstTriangle + t) * 3];
+					const int32 First = Vertices.Num();
+					for (int32 c = 0; c < 3; ++c)
+					{
+						FVector Normal = FVector::ZeroVector;
+						for (const int32 Near : Touching[Of[c]]) if (FVector::DotProduct(Faces[Near], Faces[t]) > 0.57f) Normal += Faces[Near];
+						Vertices.Add(Points[Of[c]]);
+						Normals.Add(Normal.GetSafeNormal() * (Back ? -1.f : 1.f));
+					}
+					Triangles.Add(First);
+					Triangles.Add(First + (Back ? 2 : 1));
+					Triangles.Add(First + (Back ? 1 : 2));
+				}
+
+			UProceduralMeshComponent* Made = NewObject<UProceduralMeshComponent>(GetOwner());
+			Made->SetupAttachment(this);
+			Made->SetRelativeLocation(Origin + ToModel(Bones->At[Part.bone])); // Pose moves it from here
+			Made->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			Made->bReceivesDecals = false;
+			Made->CreateMeshSection_LinearColor(0, Vertices, Triangles, Normals, TArray<FVector2D>(), TArray<FLinearColor>(), TArray<FProcMeshTangent>(), false);
+			const float* Of = Part.zone == 0 ? Colours.Main : Part.zone == 1 ? Colours.Trim : Colours.Gem;
+			if (UMaterialInstanceDynamic* Look = Made->CreateDynamicMaterialInstance(0, GearPaint))
+				Look->SetVectorParameterValue(TEXT("Color"), FLinearColor(FColor(FMath::RoundToInt(Of[0] * 255.f), FMath::RoundToInt(Of[1] * 255.f), FMath::RoundToInt(Of[2] * 255.f))));
+			Made->RegisterComponent();
+			Gear.Add(Made);
+			GearBones.Add(Part.bone);
+		}
+	}
+}
+
 void UEidolonModel::Glow(const FLinearColor& Colour)
 {
 	if (Skin) Skin->SetVectorParameterValue(TEXT("Flash"), Colour);
@@ -177,6 +256,13 @@ void UEidolonModel::Pose(const Eidolon::BodyPose& Now)
 		SetBoneTransformByName(FName(Eidolon::BoneNames[i]), FTransform((Turn * BindTurn[i]).GetNormalized(), Origin + ToModel(Rig.At[i]), BindScale[i]), EBoneSpaces::ComponentSpace);
 	}
 	RefreshBoneTransforms(nullptr);
+	for (int32 i = 0; i < Gear.Num(); ++i)
+	{
+		const int32 Bone = GearBones[i];
+		const Eidolon::Quat& Q = Rig.Turn[Bone];
+		const FVector Axis = (Left * Q.X + Up * Q.Y + Ahead * Q.Z) * Mirror;
+		if (Gear[i]) Gear[i]->SetRelativeLocationAndRotation(Origin + ToModel(Rig.At[Bone]), FQuat(Axis.X, Axis.Y, Axis.Z, Q.W).GetNormalized());
+	}
 
 	const FTransform& World = GetComponentTransform();
 	const auto Bring = [&](USceneComponent* To, const Eidolon::Vec& At, const Eidolon::Quat& Turn)

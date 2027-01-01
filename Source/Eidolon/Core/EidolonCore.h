@@ -200,8 +200,8 @@ namespace Eidolon
 		bool bPlaced = false, bPlacedArms = false, bPacing = false, bCarry = false;
 	};
 
-	/** The player's bar comes first, then what the paladin uses by himself. Count also stands for a basic attack. */
-	enum class EAbility { Mortal, Heroic, Charge, Pummel, Whirlwind, Execute, BarCount, Hammer = BarCount, Dawn, Reckoning, Count };
+	/** The player's bar comes first, the last four of them learnt as talents, then what the paladin uses by himself. Count also stands for a basic attack. */
+	enum class EAbility { Mortal, Heroic, Charge, Pummel, Whirlwind, Execute, Recklessness, Bladestorm, LastStand, Shockwave, BarCount, Hammer = BarCount, Dawn, Reckoning, Count };
 	struct AbilityDef { const char* Id; const char* Name; float Coef, Range, MinRange, Cooldown, Cost, Gain, Below; bool bOffGlobal, bAround; float Wind, Impact; };
 	/** Wind is the share of a full wind-up it takes; Impact, 0 to 1, is how hard it should look, sound and feel. */
 	const AbilityDef& GetAbility(EAbility Id);
@@ -219,6 +219,8 @@ namespace Eidolon
 		int Target = -1;
 		/** bAlly is anyone on the player's side, the player included. */
 		bool bPlayer = false, bAlly = false, bAlive = true, bEngaged = false, bAuto = false;
+		/** A master of a dungeon, who cannot be knocked down. */
+		bool bBoss = false;
 		/** Below 1 for a weapon that takes longer to swing. */
 		float Haste = 1.f;
 		// A basic attack on its way to landing.
@@ -230,6 +232,8 @@ namespace Eidolon
 		int PendingTarget = -1;
 		/** Left open by Mortal Strike: the next Heroic Strike hits harder. */
 		float ExposedT = 0;
+		/** What is left of Recklessness, Last Stand, the guard Mortal Strike leaves, and Bladestorm with its next blow. */
+		float RecklessT = 0, LastStandT = 0, BraceT = 0, StormT = 0, StormTick = 0;
 		// Bleed from Mortal Strike.
 		float BleedT = 0, BleedTick = 0;
 		// Enemy casting.
@@ -269,11 +273,28 @@ namespace Eidolon
 	enum class EEvent { Swing, Ability, Hit, CastStart, CastDone, CastStop, Interrupt, Dash, Death, Engage, Enrage, Spawn };
 	struct Event { EEvent Type; int Source, Target; float Amount; bool bCrit; EAbility Ability; const FoeAbility* Cast; float X, Y; bool bBleed; };
 
+	/** What gear, talents and the armory add to the hero. Nothing, to begin with. */
+	struct HeroBuild
+	{
+		/** Added to his own health and power, and shares added on top of those. */
+		float Health = 0, Power = 0, HealthShare = 0, PowerShare = 0;
+		/** Added to armour and the chance of a critical blow. Haste makes his swings quicker. */
+		float Armour = 0, Crit = 0, Haste = 0, CritDamage = 0;
+		/** Damage turned aside, and how much more notice enemies take of him. */
+		float Ward = 0, Threat = 0;
+		/** Shares added to what some abilities do, the guard Mortal Strike leaves him. */
+		float Bleed = 0, Whirlwind = 0, Execute = 0, Shockwave = 0, Brace = 0;
+		bool bRecklessness = false, bBladestorm = false, bLastStand = false, bShockwave = false;
+		bool Knows(EAbility Id) const;
+	};
+
 	/** The hero, and perhaps a paladin at his side, against any number of enemies. */
 	class Battle
 	{
 	public:
 		std::vector<Fighter> Units; // Units[0] is the hero
+		/** Set before Reset. */
+		HeroBuild Build;
 		std::function<void(const Event&)> OnEvent;
 		/** Whether one can see the other, for whoever has walls. Nobody notices or shoots anyone through one. Everyone sees everyone if it is not set. */
 		std::function<bool(const Fighter&, const Fighter&)> CanSee;
@@ -285,6 +306,8 @@ namespace Eidolon
 		float Time = 0;
 
 		void Reset(float X, float Y, float Dir);
+		/** Give the hero what Build says, keeping him as whole as he was. */
+		void Arm();
 		int AddWarden(float X, float Y, float Dir);
 		/** A man of the castle guard, with a sword and shield. See Fighter::Pack. */
 		int AddGuard(float X, float Y, float Dir, int Pack = 0);
@@ -326,6 +349,7 @@ namespace Eidolon
 		void AutoAttack(int Index, float Dt);
 		void Think(int Index, float Dt);
 		void StopCast(int Index);
+		void Storm(float Dt);
 	};
 
 	float WrapAngle(float A);

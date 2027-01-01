@@ -2,11 +2,14 @@
 
 #include "CoreMinimal.h"
 #include "Components/PoseableMeshComponent.h"
+#include "Core/EidolonLoot.h"
 #include "Core/EidolonRig.h"
 #include "EidolonModel.generated.h"
 
 class AActor;
 class UMaterialInstanceDynamic;
+class UMaterialInterface;
+class UProceduralMeshComponent;
 class UStaticMeshComponent;
 
 /** One of Eidolon's own characters, posed bone by bone from the combat animator. */
@@ -20,6 +23,8 @@ public:
 	static UEidolonModel* Dress(AActor* Wearer, USceneComponent* Body, USceneComponent* Hand, const FString& Name, const FString& Weapon, const FString& Shield = FString());
 	/** Pose every bone, and move Hand to where the weapon is held. */
 	void Pose(const Eidolon::BodyPose& Now);
+	/** Put on the gear of Eidolon::Loot::Progress::Worn for one hero, which has to be the one this model is of. Only a change costs anything. */
+	void Wear(int32 Hero, const Eidolon::Loot::Thing* Worn);
 	/** Light the whole body by this much, for a hit. */
 	void Glow(const FLinearColor& Colour);
 
@@ -34,6 +39,11 @@ private:
 	UPROPERTY() USceneComponent* ShieldHand = nullptr;
 	UPROPERTY() UStaticMeshComponent* StringUp = nullptr;
 	UPROPERTY() UStaticMeshComponent* StringDown = nullptr;
+	/** The pieces of what is worn, and the bone each moves with. */
+	UPROPERTY() TArray<UProceduralMeshComponent*> Gear;
+	TArray<int32> GearBones;
+	UPROPERTY() UMaterialInterface* GearPaint = nullptr;
+	Eidolon::Loot::Thing Wearing[Eidolon::Loot::WornCount];
 	const Eidolon::RigBind* Bones = &Eidolon::WarriorRig;
 	/** The game's axes and metre as they came out of the import. */
 	FVector Left = FVector::ZeroVector, Up = FVector::ZeroVector, Ahead = FVector::ZeroVector, Origin = FVector::ZeroVector;

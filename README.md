@@ -29,7 +29,7 @@ It finds the copy of the project you played last in your Documents folder, fetch
 
 ## Eidolon's own characters
 
-Every hero, boss and enemy is Eidolon's own model, one folder each in `Art`. The priest, mage, druid and ranger stand just inside the garden gates, where the game begins, and do not fight yet (`AEidolonCompanion`). The ranger practises her draw while she waits. The updater brings the models into Unreal under `Content/Eidolon` the first time, and again whenever the files change. If that fails, the game still runs with plain shapes, and the reason is in `Saved/EidolonImport.txt` and `Documents\eidolon-import-log.txt`. An enemy whose model did not come in is left out.
+Every hero, boss and enemy is Eidolon's own model, one folder each in `Art`. The six heroes stand about the armory (`AEidolonCompanion`). The updater brings the models into Unreal under `Content/Eidolon` the first time, and again whenever the files change. If that fails, the game still runs with plain shapes, and the reason is in `Saved/EidolonImport.txt` and `Documents\eidolon-import-log.txt`. An enemy whose model did not come in is left out.
 
 The paladin carries a war hammer and a wooden shield. He follows you, joins in once a fight starts, and holds the enemy's attention: his blows count five times over, and he taunts anything that goes for someone else. He turns the enemy away from you, steps out of its wide attacks, and bashes with his shield when a heavy blow is coming, which cuts the damage he takes by 40% for five seconds. His health is at the top left. How he decides is in `Battle::Escort` in `Core/EidolonCore.cpp`.
 
@@ -65,7 +65,7 @@ Clips are picked by name. What was found and chosen is written to `Saved/Eidolon
 
 ## Controls
 
-WASD or the arrows move, Tab targets the nearest enemy and then the next one, Space jumps, the wheel zooms, T goes on to the next room of the castle, R starts the fight again at the nearest of those rooms. B or I opens the bag, H uses a bandage or draught. The zoom stays where you leave it, and only the outer walls bring the camera closer.
+WASD or the arrows move, Tab targets the nearest enemy and then the next one, Space jumps, the wheel zooms, T goes on to the next room of the castle, R starts the fight again at the nearest of those rooms, or after a death takes you home. B or I opens the bag, or in the armory your gear. The zoom stays where you leave it, and only the outer walls bring the camera closer.
 
 **Mouse.** Click an enemy, with either button, to target it. Holding the right button and dragging turns the camera and does not change the target. A left click on empty space lets go of the target outside a fight. Click an ability to use it.
 
@@ -88,9 +88,30 @@ Your choices are remembered. The interface pictures are `UI/Atlas.png`, painted 
 
 Damage lands when the weapon does. A key pressed up to 0.4 s early is remembered. A glowing ability is one worth using now. Step out of the red cone before Wide Chop lands.
 
+## The armory
+
+The game begins in the armory, and you come back to it after every run. Walk about, or use the tabs at the top. **Set out** starts a run at the garden gates.
+
+Pick a hero along the top. All six have their own gear and training, and you can dress any of them and plan their talents, but **only the warrior can go out** so far. Level, money, stash and what you have built are shared.
+
+- **Gear.** The hero stands on the dais with eight places round them: helm, neck, wrists, hands, belt, pants and two trinkets. Click a piece in the stash to wear it, right click a worn piece to take it off, click a place to show only what fits it, and drag beside the hero to turn them. Plate fits the warrior and paladin, cloth the priest and mage, leather the ranger and druid, and jewellery anyone. Gear can only be changed at home.
+- **Training.** Each class has two talent trees of eight, taken from the browser game. A hero gets a point for every second level, and rows open as you put points into a tree. "Start over" gives them all back, free. The warrior's Recklessness, Bladestorm, Last Stand and Shockwave are learnt here and go onto your action bars. The paladin who fights beside you wears the paladin's gear, but it and the paladin's talents change nothing yet.
+- **Stash.** Everything you have brought out. Sell what you do not want.
+- **Build.** Seven things to build, three ranks each, paid for in money, materials and boss trophies. They show in the room.
+
+| Upgrade | Each rank gives |
+| --- | --- |
+| Weapon Rack | 3% more damage |
+| Armour Stand | 4% more health |
+| Training Dummy | 10% more experience |
+| Stitching Bench | 2 more bag slots |
+| Stash Shelves | 12 more places for gear (24 to begin with) |
+| Merchant's Scales | 10% better sale prices |
+| Chart Table | gear turns up 25% more often |
+
 ## Loot and getting out
 
-Kills give experience (up to level 60) and drop money and things. Walk over them to pick them up. 100 copper make a silver, and 100 silver a gold. Levels do not yet change how hard anyone hits; they decide what enemies carry and how big your bag is.
+Kills give experience (up to level 60) and drop money, treasure, materials and gear. Walk over them to pick them up. 100 copper make a silver, and 100 silver a gold. Every boss carries a trophy and a piece of gear. Which material an ordinary enemy carries depends on who they are: the gardens give wood, guards iron, the household linen, magisters wax, wardens stitching and slimes jelly. Levels do not yet change how hard enemies hit; they decide what enemies carry and how big your bag is.
 
 | Level | Enemies mostly carry | Bag slots |
 | --- | --- | --- |
@@ -99,9 +120,9 @@ Kills give experience (up to level 60) and drop money and things. Walk over them
 | 30 to 44 | more silver | 24 |
 | 45 and up | gold | 24, and up to 12 more bought with banked gold |
 
-**Nothing you pick up is yours until you get it out.** Stand on a way out, marked by rings of green light, for 6 seconds with no one fighting you. The ways out are the gate, the fountain court, the wine cellar, the broken vault, the settling hall and the warden cells. Your money is banked, treasures are sold, bandages and draughts stay in the bag, and a new run starts at the gate. **If you die, everything you carried is lost**, supplies and all. T and R ask a second time before leaving loot behind. Level and banked money are kept between sessions.
+**Nothing you pick up is yours until you get it out.** Stand on a way out, marked by rings of green light, for 6 seconds with no one fighting you. The ways out are the gate, the fountain court, the wine cellar, the broken vault, the settling hall and the warden cells. Your money is banked, everything else goes into the stash (gear that will not fit is sold), and you are back in the armory. **If you die, everything you carried is lost.** What you were wearing stays yours. T and R ask a second time before leaving loot behind. There are no healing items.
 
-Click a bandage or draught in the bag to use it, and right click anything to put it down. To try the higher levels, open the console (the key above Tab) and type `EidolonLevel 45`.
+Right click something in the bag to put it down. To try the higher levels, open the console (the key above Tab) and type `EidolonLevel 45`.
 
 ## Layout
 
@@ -110,7 +131,10 @@ Click a bandage or draught in the bag to use it, and right click anything to put
 | `Source/Eidolon/Core` | Combat rules and swing motion in plain C++, with no Unreal types |
 | `Source/Eidolon/Core/Generated.inl` | Moves, timings and stats copied from the browser game |
 | `Source/Eidolon/EidolonFighter.*` | The jointed body, and each kind of fighter that wears it |
-| `Source/Eidolon/Core/EidolonLoot.*` | Money, levels, what enemies drop, the bag and getting out |
+| `Source/Eidolon/Core/EidolonLoot.*` | Money, levels, what enemies drop, the bag, gear, the stash, the upgrades and getting out |
+| `Source/Eidolon/Core/EidolonTalents.*` | The talent trees, and what a hero is worth with talents, gear and upgrades added up |
+| `Source/Eidolon/Core/GearMeshes.inl`, `Art/Tools/gear.py` | The armour's shapes, fitted to each hero, and the tool that makes them |
+| `Source/Eidolon/EidolonArmory.*` | The room you come home to |
 | `Source/Eidolon/Core/EidolonRig.*` | Turns the animator's pose into a full body with knees, elbows and gripping hands |
 | `Source/Eidolon/EidolonModel.*` | Wears one of Eidolon's own models |
 | `Art`, `Content/Python` | Model files, and the script that brings them into Unreal |

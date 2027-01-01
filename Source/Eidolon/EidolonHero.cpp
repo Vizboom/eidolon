@@ -104,6 +104,8 @@ void AEidolonHero::LookUpDown(float Value)
 void AEidolonHero::Steer()
 {
 	Ahead = Across = 0.f;
+	const AEidolonGameMode* Game = GetWorld()->GetAuthGameMode<AEidolonGameMode>();
+	if (Game && Game->IsBrowsing()) return; // standing still while a screen of the armory is up
 	const APlayerController* Player = Cast<APlayerController>(GetController());
 	const Eidolon::Ui::Options* Choices = ChoicesOf(Player);
 	if (!Choices) return;
@@ -160,7 +162,11 @@ void AEidolonHero::SetupPlayerInputComponent(UInputComponent* Input)
 	Input->BindAxis("Zoom", this, &AEidolonHero::Zoom);
 }
 
-void AEidolonHero::Zoom(float Value) { if (Value != 0.f) Distance = FMath::Clamp(Distance * (1.f - Value * 0.1f), Nearest, Farthest); }
+void AEidolonHero::Zoom(float Value)
+{
+	const AEidolonGameMode* Game = GetWorld()->GetAuthGameMode<AEidolonGameMode>();
+	if (Value != 0.f && !(Game && Game->IsBrowsing())) Distance = FMath::Clamp(Distance * (1.f - Value * 0.1f), Nearest, Farthest);
+}
 void AEidolonHero::Leap()
 {
 	if (!StartJump()) return;

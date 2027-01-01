@@ -2,6 +2,8 @@
 // so it can be tested and pictured anywhere (see Tests). The Unreal HUD feeds it and draws what it asks for.
 #pragma once
 
+#include "EidolonTalents.h"
+
 #include <string>
 #include <vector>
 
@@ -15,13 +17,24 @@ namespace Ui
 	struct Quad { float X, Y, W, H, U, V, UW, VH; Colour Tint; bool bPicture; };
 
 	/** What can be given a key. The twelve action buttons start at BindSlot. What came later follows them, so that saved keys keep their places. */
-	enum EBind { BindForward, BindBack, BindLeft, BindRight, BindJump, BindTarget, BindMenu, BindTravel, BindRestart, BindRays, BindSlot, BindBag = BindSlot + 12, BindHeal, BindCount };
-	constexpr int SlotCount = 12, BarSlots = 6, AbilityCount = 6;
+	enum EBind { BindForward, BindBack, BindLeft, BindRight, BindJump, BindTarget, BindMenu, BindTravel, BindRestart, BindRays, BindSlot, BindBag = BindSlot + 12, BindCount };
+	constexpr int SlotCount = 12, BarSlots = 6, AbilityCount = 10;
 	/** A key, by the name Unreal gives it, with what is held along with it. */
 	struct Chord { std::string Key; bool bShift = false, bCtrl = false, bAlt = false; };
 	/** The parts of the screen that can be moved. */
 	enum EPart { PartBar1, PartBar2, PartSelf, PartFriend, PartTarget, PartCount };
 	enum ETab { TabGraphics, TabControls, TabBars, TabCount };
+	/** The armory's screens. */
+	enum EPane { PaneNone, PaneGear, PaneTalents, PaneStash, PaneBuild };
+	/** What the armory's screens remember between frames. */
+	struct ArmoryState
+	{
+		int Pane = PaneNone, Page = 0, Kind = 0;
+		/** Which kind of gear is being looked for, and which thing in the stash, or -1. */
+		int Filter = -1, Picked = -1;
+		bool bTurning = false;
+		float LastX = 0;
+	};
 
 	struct Options
 	{
@@ -71,7 +84,7 @@ namespace Ui
 	struct Tag { float X, Y; std::string Text; };
 	/** A number floating up from a fighter. */
 	struct Number { float X, Y, Size, Alpha; Colour Tint; std::string Text; };
-	struct Ability { float Left = 0; bool bUsable = true, bTempting = false, bQueued = false; float PressAge = 10, ReadyAge = 10; };
+	struct Ability { float Left = 0; bool bUsable = true, bTempting = false, bQueued = false; float PressAge = 10, ReadyAge = 10; bool bKnown = true; };
 
 	/** Loot lying on the floor, at the point above it. */
 	struct Spoils { float X, Y; bool bThings; };
@@ -104,8 +117,11 @@ namespace Ui
 		float Xp = 0;
 		/** Money carried and at risk, and money safely banked, in copper. */
 		long long Purse = 0, Bank = 0;
-		/** Loot::Item ids in the bag, the slots it has, and what another costs, or 0 if none can be bought. */
-		std::vector<int> Bag;
+		/** What is kept between runs, and whether the hero is in the armory, looking at it. */
+		const Loot::Progress* Career = nullptr;
+		bool bArmory = false;
+		/** What is in the bag, the slots it has, and what another costs, or 0 if none can be bought. */
+		std::vector<Loot::Thing> Bag;
 		int Capacity = 12;
 		long long SlotPrice = 0;
 		std::vector<Spoils> Loot;
@@ -115,8 +131,6 @@ namespace Ui
 		int ExitSide = 0;
 		/** How far through getting out, 0 to 1, or below 0 when not. */
 		float Leaving = -1;
-		/** Seconds until another bandage or draught can be used. */
-		float HealWait = 0;
 		/** What death took, to say under the notice of it. */
 		std::string Lost;
 	};
@@ -126,9 +140,17 @@ namespace Ui
 	{
 		std::vector<int> Use; // abilities
 		bool bJump = false, bNextTarget = false, bTravel = false, bRestart = false;
-		/** Use or put down something in the bag, by its place there, or -1. Buy another slot. Use whichever supply suits best. */
-		int BagUse = -1, BagDrop = -1;
-		bool bBuySlot = false, bHeal = false;
+		/** Put down something in the bag, by its place there, or -1. Buy another slot. */
+		int BagDrop = -1;
+		bool bBuySlot = false;
+		/** In the armory: wear a thing from the stash in a place, take a place's thing off, sell a thing (and all of its kind), sell all treasure. */
+		int Wear = -1, WearPlace = -1, TakeOff = -1, Sell = -1;
+		bool bSellStack = false, bSellTreasure = false;
+		/** Learn a talent, forget them all, build an upgrade, look at another hero, go out on a run. */
+		int Learn = -1, Build = -1, PickHero = -1;
+		bool bForget = false, bSetOut = false;
+		/** Radians to turn the hero on show. */
+		float Turn = 0;
 		/** A click on the world. A right click keeps the target if there is nothing there. */
 		bool bSelect = false, bSelectKeeps = false;
 		float SelectX = 0, SelectY = 0;
@@ -136,6 +158,9 @@ namespace Ui
 		bool bChanged = false;
 		bool bClicked = false; // a button was pressed, for a sound
 	};
+
+	/** Do what the armory's screens asked to what is kept. True if anything changed. */
+	bool Apply(Loot::Progress& Career, const Orders& Do);
 
 	class Screen
 	{
@@ -155,6 +180,9 @@ namespace Ui
 		void Arrange() { bArranging = true; bMenu = false; Capture = -1; bBag = false; }
 		/** The bag is looked into while the game goes on. */
 		bool IsBag() const { return bBag; }
+		/** Which of the armory's screens is up. */
+		int Pane() const { return Armory.Pane; }
+		void ShowPane(int Which) { Armory = ArmoryState(); Armory.Pane = Which; bBag = false; }
 		void Close() { bMenu = bArranging = false; Capture = -1; Held = -1; Dragged = -1; Part = -1; }
 		bool IsMenu() const { return bMenu; }
 		bool IsArranging() const { return bArranging; }
@@ -164,7 +192,8 @@ namespace Ui
 		struct Box { float X, Y, W, H; bool Has(float Px, float Py) const { return Px >= X && Py >= Y && Px < X + W && Py < Y + H; } };
 		struct Spot { int Id; Box At; };
 		/** Ids of the things that can be clicked, for Find. */
-		enum EId { IdNone, IdTab = 100, IdPreset = 200, IdSlider = 300, IdToggle = 400, IdKey = 500, IdButton = 600, IdSlot = 700, IdBook = 800, IdShape = 900, IdPart = 1000, IdBag = 1100 };
+		enum EId { IdNone, IdTab = 100, IdPreset = 200, IdSlider = 300, IdToggle = 400, IdKey = 500, IdButton = 600, IdSlot = 700, IdBook = 800, IdShape = 900, IdPart = 1000, IdBag = 1100,
+			IdPane = 1200, IdHero = 1210, IdSetOut = 1220, IdWorn = 1230, IdFilter = 1240, IdPrev = 1241, IdNext = 1242, IdForget = 1243, IdSell = 1244, IdSellStack = 1245, IdSellTreasure = 1246, IdKind = 1250, IdBuild = 1260, IdTalent = 1300, IdCell = 1400 };
 		/** The box of something drawn in the last frame, or nothing of no size. */
 		Box Find(int Id) const;
 
@@ -178,6 +207,9 @@ namespace Ui
 		bool bRightDown = false;
 		float RightTime = 0, RightTravel = 0, RightX = 0, RightY = 0;
 		std::vector<Spot> Spots;
+		ArmoryState Armory;
+		/** Which abilities were known last frame, so that one newly learnt can be put on a button. */
+		bool bWasKnown[AbilityCount] = {}, bKnownSeen = false;
 	};
 
 	/** How a key is written: short for the corner of a button, or in full. */

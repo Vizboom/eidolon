@@ -125,6 +125,7 @@ FTransform AEidolonCastle::Fit(const TArray<UStaticMesh*>& Meshes) const
 EEidolonZone AEidolonCastle::ZoneOf(const FVector& At)
 {
 	if (At.Z < -3000.f) return EEidolonZone::Under;
+	if (At.Z > 15000.f) return EEidolonZone::Indoors; // the armory, high above everything
 	return At.X > 3000.f || (At.X > -900.f && At.Z < 1000.f) ? EEidolonZone::Indoors : EEidolonZone::Outdoors;
 }
 

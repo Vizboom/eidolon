@@ -1,6 +1,5 @@
 // Drives the interface with a pretend mouse and keyboard, and checks what it asks the game to do.
 #include "../Source/Eidolon/Core/EidolonCore.h"
-#include "../Source/Eidolon/Core/EidolonLoot.h"
 #include "../Source/Eidolon/Core/EidolonUI.h"
 
 #include <cmath>
@@ -10,6 +9,7 @@
 #include <vector>
 
 using namespace Eidolon::Ui;
+namespace Loot = Eidolon::Loot;
 
 static void Expect(bool bOk, const char* What) { if (!bOk) { std::printf("FAIL: %s\n", What); std::exit(1); } }
 
@@ -197,19 +197,23 @@ static void Mouse()
 	Expect(P.Ui.IsMenu(), "the options button");
 }
 
+static Loot::Thing Gear(int Slot, Loot::EArmour Armour = Loot::EArmour::Plate, int Rarity = Loot::Common, unsigned Seed = 5)
+{
+	Loot::Thing T; T.Slot = Slot; T.Armour = static_cast<int>(Armour); T.Rarity = Rarity; T.Level = 10; T.Seed = Seed;
+	return T;
+}
+
 static void Bag()
 {
-	using Eidolon::Loot::ItemBandage;
 	Player P;
-	P.Game.Bag = {0, ItemBandage};
+	P.Game.Bag = {Loot::Plain(0), Gear(Loot::SlotHelm)};
 	P.Frame();
 	Expect(P.Ui.Find(Screen::IdBag).W == 0, "the bag starts shut");
 	P.Press("B");
 	Expect(P.Ui.IsBag() && !P.Ui.IsOpen(), "B opens it, and the game goes on");
 	Expect(P.Press("One").Use == std::vector<int>{0} && P.Press("SpaceBar").bJump, "keys still work with it open");
-	Orders O = P.Click(Screen::IdBag + 0);
-	Expect(O.BagUse < 0 && O.BagDrop < 0 && O.Use.empty() && !O.bSelect, "treasure is not used, and the click goes no further");
-	Expect(P.Click(Screen::IdBag + 1).BagUse == 1, "a click uses a bandage");
+	Orders O = P.Click(Screen::IdBag + 1);
+	Expect(O.BagDrop < 0 && O.Wear < 0 && O.Use.empty() && !O.bSelect, "nothing is worn out there, and the click goes no further");
 	Expect(P.RightClick(Screen::IdBag + 0).BagDrop == 0, "a right click puts a thing down");
 	O = P.RightClick(Screen::IdBag + 20);
 	Expect(O.BagDrop < 0 && !O.bSelect, "nothing to do with a locked place");
@@ -226,11 +230,138 @@ static void Bag()
 	P.Press("I"); P.Press("O");
 	Expect(P.Ui.IsOpen() && !P.Ui.IsBag(), "the options put it away");
 	P.Press("O");
-	Expect(P.Press("H").bHeal, "H heals");
 
 	// An old file of saved keys keeps its places, and gets the new ones.
-	Options Old; Old.Load("key10.0=Q|0;key21.0=E|0");
+	Options Old; Old.Load("key10.0=Q|0;key21.0=E|0;key23.0=H|0;slot3=9;slot4=12");
 	Expect(Old.Keys[BindSlot][0].Key == "Q" && Old.Keys[BindSlot + 11][0].Key == "E" && Old.Keys[BindBag][0].Key == "B", "saved keys from before still fit");
+	Expect(Old.Slots[3] == 9 && Old.Slots[4] == -1, "and saved buttons hold only abilities there are");
+}
+
+/** In the armory, with a few things to hand. */
+static void Stocked(Player& P, Loot::Progress& Career)
+{
+	Career.Level = 30; Career.Bank = 100000;
+	Career.Stash = {Gear(Loot::SlotHelm), Gear(Loot::SlotHelm, Loot::EArmour::Cloth), Gear(Loot::SlotNeck), Loot::Plain(Loot::Iron), Loot::Plain(Loot::Iron), Loot::Plain(Loot::Iron), Loot::Plain(Loot::Wood), Loot::Plain(Loot::Wood), Loot::Plain(1), Gear(Loot::SlotPants, Loot::EArmour::Plate, Loot::Rare)};
+	P.Game.Career = &Career;
+	P.Game.bArmory = true;
+	P.Game.Level = Career.Level;
+	P.Frame();
+}
+/** Do as the game does: click, apply, and show what that leaves. */
+static Orders Act(Player& P, Loot::Progress& Career, int Id, bool bRight = false)
+{
+	const Orders O = bRight ? P.RightClick(Id) : P.Click(Id);
+	Apply(Career, O);
+	return O;
+}
+
+static void Armoury()
+{
+	Player P;
+	Loot::Progress Career;
+	Stocked(P, Career);
+	Expect(P.Ui.Find(Screen::IdSlot).W == 0 && P.Ui.Find(Screen::IdSetOut).W > 0, "no action bars at home, but a way out");
+	Expect(P.Press("One").Use.empty() && P.Press("T").bTravel == false && P.Press("SpaceBar").bJump, "nothing to fight, but room to jump");
+	P.Press("B");
+	Expect(P.Ui.Pane() == PaneGear && !P.Ui.IsOpen() && !P.Ui.IsBag(), "B shows the gear, and the game goes on");
+	Expect(!P.Press("SpaceBar").bJump, "but he holds still");
+	P.Press("Escape");
+	Expect(P.Ui.Pane() == PaneNone && !P.Ui.IsMenu(), "escape puts it away");
+
+	Act(P, Career, Screen::IdPane + 0);
+	Expect(P.Ui.Pane() == PaneGear, "or a tab does");
+	// The stash shows the warrior's helm, neck and legs, not the cloth circlet.
+	P.Frame();
+	Expect(P.Ui.Find(Screen::IdCell + 2).W > 0 && P.Ui.Find(Screen::IdCell + 3).W == 0, "only what he can wear");
+	Act(P, Career, Screen::IdCell + 0);
+	Expect(Career.Worn[0][Loot::WornHelm].IsSet() && Career.Stash.size() == 9, "a click puts a helm on him");
+	Act(P, Career, Screen::IdWorn + Loot::WornHelm, true);
+	Expect(!Career.Worn[0][Loot::WornHelm].IsSet() && Career.Stash.size() == 10, "a right click takes it off");
+	Act(P, Career, Screen::IdWorn + Loot::WornPants);
+	P.Frame();
+	Expect(P.Ui.Find(Screen::IdCell + 0).W > 0 && P.Ui.Find(Screen::IdCell + 1).W == 0, "picking a place shows what goes there");
+	Act(P, Career, Screen::IdFilter);
+	// Dragging beside the hero turns them.
+	P.Now.X = P.Now.Width * 0.5f; P.Now.Y = P.Now.Height * 0.5f; P.Now.bLeft = true;
+	P.Press("LeftMouseButton");
+	P.Now.X += 200;
+	Expect(P.Frame().Turn > 0.2f, "a drag turns the hero");
+	P.Now.bLeft = false; P.Frame();
+
+	const Orders Picked = Act(P, Career, Screen::IdHero + Loot::HeroMage);
+	Expect(Picked.PickHero == Loot::HeroMage && Career.Hero == Loot::HeroMage, "another hero can be looked at");
+	P.Frame();
+	Expect(P.Ui.Find(Screen::IdCell + 0).W > 0 && P.Ui.Find(Screen::IdCell + 2).W == 0, "and wears cloth");
+	Expect(!Act(P, Career, Screen::IdSetOut).bSetOut, "only the warrior sets out");
+	Act(P, Career, Screen::IdHero + Loot::HeroWarrior);
+	Expect(Act(P, Career, Screen::IdSetOut).bSetOut, "who does");
+
+	Act(P, Career, Screen::IdPane + 1);
+	Act(P, Career, Screen::IdTalent + 8);
+	Expect(Career.Talents[0][8] == 1, "a talent is learnt");
+	Act(P, Career, Screen::IdTalent + 15);
+	Expect(Career.Talents[0][15] == 0, "not one far down the tree");
+	Act(P, Career, Screen::IdForget);
+	Expect(Loot::TalentSpent(Career, 0) == 0, "and it can all be started over");
+
+	Act(P, Career, Screen::IdPane + 2);
+	Act(P, Career, Screen::IdKind + 2);
+	P.Frame();
+	Expect(P.Ui.Find(Screen::IdCell + 1).W > 0 && P.Ui.Find(Screen::IdCell + 2).W == 0, "materials are heaped by kind");
+	const long long Before = Career.Bank;
+	Act(P, Career, Screen::IdCell + 0);
+	Act(P, Career, Screen::IdSell);
+	Expect(Career.Count(Loot::Iron) == 2 && Career.Bank == Before + 30, "one is sold");
+	Act(P, Career, Screen::IdSellTreasure);
+	Expect(Career.Count(1) == 0 && Career.Bank == Before + 110, "and all the treasure at once");
+
+	Career.Stash.push_back(Loot::Plain(Loot::Iron));
+	Act(P, Career, Screen::IdPane + 3);
+	Act(P, Career, Screen::IdBuild + Loot::UpWeapons);
+	Expect(Career.Ranks[Loot::UpWeapons] == 1 && Career.Count(Loot::Iron) == 0, "an upgrade is built from them");
+	Act(P, Career, Screen::IdBuild + Loot::UpCharts);
+	Expect(Career.Ranks[Loot::UpCharts] == 0, "but not one there is nothing for");
+	P.Game.bArmory = false; P.Frame();
+	Expect(P.Ui.Pane() == PaneNone && P.Ui.Find(Screen::IdSlot).W > 0, "out on a run the bars are back");
+
+	// A newly learnt ability takes a free button.
+	Player Q;
+	Q.Game.Abilities[9].bKnown = false;
+	Q.Frame();
+	Q.Game.Abilities[9].bKnown = true;
+	Expect(Q.Frame().bChanged && Q.Ui.Chosen.Slots[BarSlots] == 9 && Q.Ui.Chosen.bSecondBar, "on the second bar, which appears");
+}
+
+/** The armory's screens stay on the screen and clear of one another at any size. */
+static void ArmouryFits()
+{
+	const float Sizes[][2] = {{1920, 1080}, {1280, 650}, {1024, 576}, {2560, 1440}, {3840, 2160}, {2560, 1080}, {1280, 1024}, {1440, 900}};
+	// Each kind of control, and how many of it there can be.
+	const int Bases[][2] = {{Screen::IdPane, 4}, {Screen::IdHero, 6}, {Screen::IdSetOut, 1}, {Screen::IdWorn, 8}, {Screen::IdFilter, 1}, {Screen::IdPrev, 1}, {Screen::IdNext, 1}, {Screen::IdForget, 1},
+		{Screen::IdSell, 1}, {Screen::IdSellStack, 1}, {Screen::IdSellTreasure, 1}, {Screen::IdKind, 4}, {Screen::IdBuild, 7}, {Screen::IdTalent, 16}, {Screen::IdCell, 66}, {Screen::IdButton, 1}};
+	for (const auto& Size : Sizes)
+		for (int Pane = PaneNone; Pane <= PaneBuild; ++Pane)
+		{
+			Player P;
+			Loot::Progress Career;
+			P.Now.Width = Size[0]; P.Now.Height = Size[1];
+			Stocked(P, Career);
+			for (int i = 0; i < 80; ++i) Career.Stash.push_back(Gear(Loot::SlotBelt, Loot::EArmour::Plate, Loot::Common, static_cast<unsigned>(i)));
+			P.Ui.ShowPane(Pane);
+			P.Frame();
+			std::vector<Screen::Box> Boxes;
+			for (const auto& Base : Bases)
+				for (int i = 0; i < Base[1]; ++i)
+				{
+					const Screen::Box B = P.Ui.Find(Base[0] + i);
+					if (B.W <= 0) continue;
+					Expect(B.X >= -0.5f && B.Y >= -0.5f && B.X + B.W <= Size[0] + 0.5f && B.Y + B.H <= Size[1] + 0.5f, "everything in the armory is on the screen");
+					for (const Screen::Box& Other : Boxes)
+						Expect(B.X + B.W <= Other.X + 0.5f || Other.X + Other.W <= B.X + 0.5f || B.Y + B.H <= Other.Y + 0.5f || Other.Y + Other.H <= B.Y + 0.5f, "and nothing covers anything else");
+					Boxes.push_back(B);
+				}
+			Expect(Boxes.size() >= 12, "with its controls");
+		}
 }
 
 /** Everything that can be clicked is on the screen, and nothing covers anything else. */
@@ -267,7 +398,7 @@ static void Fits()
 		P.Frame();
 		const Screen::Box Shut = P.Ui.Find(Screen::IdButton + 9), Buy = P.Ui.Find(Screen::IdButton + 8), Sack = P.Ui.Find(Screen::IdButton + 7);
 		for (const Screen::Box& B : {Shut, Buy, Sack}) Expect(B.W > 0 && B.X >= 0 && B.Y >= 0 && B.X + B.W <= Size[0] && B.Y + B.H <= Size[1], "the bag is on the screen");
-		for (int i = 0; i < 36; ++i)
+		for (int i = 0; i < Loot::MostSlots; ++i)
 		{
 			const Screen::Box B = P.Ui.Find(Screen::IdBag + i);
 			Expect(B.W > 0 && B.X >= 0 && B.Y >= 0 && B.X + B.W <= Size[0] && B.Y + B.H <= Size[1], "all of its places are too");
@@ -304,6 +435,8 @@ int main()
 	Mouse();
 	Bag();
 	Fits();
+	Armoury();
+	ArmouryFits();
 	std::printf("ui ok\n");
 	return 0;
 }

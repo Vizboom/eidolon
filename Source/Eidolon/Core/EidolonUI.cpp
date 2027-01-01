@@ -1,6 +1,5 @@
 #include "EidolonUI.h"
 #include "EidolonCore.h"
-#include "EidolonLoot.h"
 
 #include <algorithm>
 #include <cmath>
@@ -17,9 +16,11 @@ namespace
 	struct FGlyph { short X, Y, W, H, OffX, OffY; float Advance; };
 	struct FFace { int Kind; float Size, Cap; FGlyph Glyphs[95]; };
 #include "Atlas.inl"
-	static_assert(SprIconExecute - SprIconMortal == AbilityCount - 1, "a picture for each ability, in order");
+	static_assert(SprIconShockwave - SprIconMortal == AbilityCount - 1, "a picture for each ability, in order");
+	static_assert(SprWearTrinket - SprWearHelm == Loot::SlotKinds - 1, "a picture for each kind of gear, in order");
+	static_assert(SprGlyphTrap - SprGlyphHeart == Loot::GlyphCount - 1, "a picture for each talent emblem, in order");
 	static_assert(static_cast<int>(EAbility::BarCount) == AbilityCount, "the abilities a player has");
-	static_assert(SprItemDraught - SprItemSpoon == Loot::PicCount - 1, "a picture for each kind of thing, in order");
+	static_assert(SprItemTrophy - SprItemSpoon == Loot::PicCount - 1, "a picture for each kind of thing, in order");
 
 	enum EFont { Title, Body, Bold };
 	enum EAlign { AlignLeft, AlignCentre, AlignRight };
@@ -35,13 +36,16 @@ namespace
 		"Rush an enemy some way off and stun it. Breaks off any spell it is casting.",
 		"A fist that interrupts a spell. It glows when there is one to stop.",
 		"Strikes every enemy around you at once. Spends rage.",
-		"A killing blow for an enemy below a quarter of its health."};
+		"A killing blow for an enemy below a quarter of its health.",
+		"For 12 seconds you strike harder and far more often critically. Gives rage.",
+		"You become a storm of steel for 4 seconds, striking everything near again and again.",
+		"Heals a third of your health at once and turns aside damage for 10 seconds.",
+		"A blow to the ground that strikes all around and stuns all but bosses."};
 
 	const char* const BindName[BindSlot] = {"Move forward", "Move back", "Step left", "Step right", "Jump", "Next enemy", "Open options", "Next room", "Start the fight again", "Ray tracing on or off"};
 	std::string NameOfBind(int Bind)
 	{
-		if (Bind == BindBag) return "Open the bag";
-		if (Bind == BindHeal) return "Bandage or draught";
+		if (Bind == BindBag) return "Open the bag or gear";
 		return Bind < BindSlot ? std::string(BindName[Bind]) : "Action button " + std::to_string(Bind - BindSlot + 1);
 	}
 
@@ -218,6 +222,8 @@ namespace
 	struct Rect4 { float X, Y, W, H; };
 	bool In(const Rect4& R, float X, float Y) { return X >= R.X && Y >= R.Y && X < R.X + R.W && Y < R.Y + R.H; }
 
+	#include "ArmoryUI.inl"
+
 	// ------------------------------------------------------------ the parts of the screen, in units of a 1080 high screen
 
 	int ColumnsOf(const Options& O, int Bar) { const int C = O.Columns[Bar]; return C == 1 || C == 2 || C == 3 ? C : BarSlots; }
@@ -275,7 +281,7 @@ void Options::ResetControls()
 {
 	MouseSpeed = Shake = 100; bInvert = false;
 	for (auto& Two : Keys) for (Chord& C : Two) C = Chord();
-	Keys[BindBag][0].Key = "B"; Keys[BindBag][1].Key = "I"; Keys[BindHeal][0].Key = "H";
+	Keys[BindBag][0].Key = "B"; Keys[BindBag][1].Key = "I";
 	const char* const First[BindSlot] = {"W", "S", "A", "D", "SpaceBar", "Tab", "O", "T", "R", "G"};
 	for (int i = 0; i < BindSlot; ++i) Keys[i][0].Key = First[i];
 	const char* const Arrows[4] = {"Up", "Down", "Left", "Right"};
@@ -286,7 +292,7 @@ void Options::ResetControls()
 void Options::ResetLayout()
 {
 	UiScale = ButtonSize = 100; Columns[0] = Columns[1] = BarSlots; bSecondBar = false; bNumbers = bTooltips = true;
-	for (int i = 0; i < SlotCount; ++i) Slots[i] = i < AbilityCount ? i : -1;
+	for (int i = 0; i < SlotCount; ++i) Slots[i] = i < BarSlots ? i : -1;
 	for (int i = 0; i < PartCount; ++i) PartX[i] = PartY[i] = -1;
 }
 
@@ -410,6 +416,36 @@ Screen::Box Screen::Find(int Id) const
 	return Box{0, 0, 0, 0};
 }
 
+bool Apply(Loot::Progress& Career, const Orders& Do)
+{
+	bool bDone = false;
+	if (Do.PickHero >= 0 && Do.PickHero < Loot::HeroCount && Do.PickHero != Career.Hero) { Career.Hero = Do.PickHero; bDone = true; }
+	if (Do.Wear >= 0) bDone = Career.Wear(Do.Wear, Career.Hero, Do.WearPlace) || bDone;
+	if (Do.TakeOff >= 0) bDone = Career.TakeOff(Career.Hero, Do.TakeOff) || bDone;
+	if (Do.Sell >= 0 && Do.Sell < static_cast<int>(Career.Stash.size()))
+	{
+		const Loot::Thing Sold = Career.Stash[static_cast<size_t>(Do.Sell)];
+		if (Do.bSellStack && !Sold.IsGear())
+		{
+			for (int i = static_cast<int>(Career.Stash.size()) - 1; i >= 0; --i)
+				if (!Career.Stash[static_cast<size_t>(i)].IsGear() && Career.Stash[static_cast<size_t>(i)].Id == Sold.Id) Career.Sell(i);
+		}
+		else Career.Sell(Do.Sell);
+		bDone = true;
+	}
+	if (Do.bSellTreasure)
+		for (int i = static_cast<int>(Career.Stash.size()) - 1; i >= 0; --i)
+		{
+			const Loot::Thing& T = Career.Stash[static_cast<size_t>(i)];
+			if (!T.IsGear() && Loot::Item(T.Id).Kind == Loot::EKind::Treasure) bDone = Career.Sell(i) || bDone;
+		}
+	if (Do.Learn >= 0) bDone = Loot::Learn(Career, Career.Hero, Do.Learn) || bDone;
+	if (Do.bForget) { Loot::ForgetTalents(Career, Career.Hero); bDone = true; }
+	if (Do.Build >= 0) bDone = Career.Build(Do.Build) || bDone;
+	if (Do.bBuySlot) bDone = Career.BuySlot() || bDone;
+	return bDone;
+}
+
 // ---------------------------------------------------------------- a frame
 
 void Screen::Frame(const Input& Now, const View& Game, std::vector<Quad>& Out, Orders& Do)
@@ -466,13 +502,15 @@ void Screen::Frame(const Input& Now, const View& Game, std::vector<Quad>& Out, O
 		for (const std::string& Key : Now.Pressed)
 		{
 			if (Key == "LeftMouseButton" || Key == "RightMouseButton") continue;
-			if (Key == "Escape") { if (IsOpen()) Close(); else bBag = false; continue; }
+			if (Key == "Escape") { if (IsOpen()) Close(); else if (Armory.Pane != PaneNone && Game.bArmory) Armory.Pane = PaneNone; else bBag = false; continue; }
 			const int Bind = Meaning(O, Key, Now);
 			if (Bind == BindMenu) { if (IsOpen()) Close(); else Open(Tab); continue; }
 			if (IsOpen() || Bind < 0) continue;
+			if (Game.bArmory && Bind == BindBag) { ShowPane(Armory.Pane == PaneGear ? PaneNone : PaneGear); continue; }
+			if (Game.bArmory && Bind != BindJump && Bind != BindRays) continue; // nothing to fight here
+			if (Game.bArmory && Armory.Pane != PaneNone && Bind == BindJump) continue;
 			if (Bind == BindJump) Do.bJump = true;
 			else if (Bind == BindBag) bBag = !bBag;
-			else if (Bind == BindHeal) Do.bHeal = true;
 			else if (Bind == BindTarget) Do.bNextTarget = true;
 			else if (Bind == BindTravel) Do.bTravel = true;
 			else if (Bind == BindRestart) Do.bRestart = true;
@@ -490,7 +528,21 @@ void Screen::Frame(const Input& Now, const View& Game, std::vector<Quad>& Out, O
 	// -------------------------------- the screen under any menu
 
 	const bool bPlay = !IsOpen();
-	const bool bBars[2] = {true, O.bSecondBar};
+	// A newly learnt ability is put on a free button, opening the second bar if it has to.
+	for (int i = 0; i < AbilityCount; ++i)
+	{
+		const bool bKnown = Game.Abilities[i].bKnown;
+		if (bKnownSeen && bKnown && !bWasKnown[i] && std::find(O.Slots, O.Slots + SlotCount, i) == O.Slots + SlotCount)
+		{
+			int* Free_ = std::find(O.Slots, O.Slots + SlotCount, -1);
+			if (Free_ != O.Slots + SlotCount) { *Free_ = i; O.bSecondBar = O.bSecondBar || Free_ - O.Slots >= BarSlots; Changed(); }
+		}
+		bWasKnown[i] = bKnown;
+	}
+	bKnownSeen = true;
+	const bool bHome = Game.bArmory && Game.Career && !bArranging;
+	if (!Game.bArmory) Armory = ArmoryState();
+	const bool bBars[2] = {!bHome, O.bSecondBar && !bHome};
 	Rect4 Parts[PartCount];
 	for (int i = 0; i < PartCount; ++i) Parts[i] = PartRect(O, i, S, W, H);
 
@@ -564,9 +616,8 @@ void Screen::Frame(const Input& Now, const View& Game, std::vector<Quad>& Out, O
 		P.Bar(R.X + 12 * K, R.Y + 29 * K, 496 * K, 20 * K, Health, Rgb(0xb3231a), S, Whole(std::ceil(Health * 100)) + "%", 13 * S);
 		if (Cast >= 0) P.Bar(R.X + 80 * K, R.Y + 60 * K, 360 * K, 22 * K, Cast, Rgb(0xe09a2c), S, Spell, 14 * S);
 	};
-	DrawSelf(Parts[PartSelf]);
-	DrawFriend(Parts[PartFriend]);
-	if (!Game.TargetName.empty()) DrawTarget(Parts[PartTarget], Game.TargetName, Game.TargetHealth, Game.CastName, Game.Cast);
+	if (!bHome) { DrawSelf(Parts[PartSelf]); DrawFriend(Parts[PartFriend]); }
+	if (!bHome && !Game.TargetName.empty()) DrawTarget(Parts[PartTarget], Game.TargetName, Game.TargetHealth, Game.CastName, Game.Cast);
 	else if (bArranging) DrawTarget(Parts[PartTarget], "Enemy", 0.7f, "Spell", 0.5f);
 
 	// An action button. Bright when it can be used, and dark under a turning hand while it comes back.
@@ -579,6 +630,14 @@ void Screen::Frame(const Input& Now, const View& Game, std::vector<Quad>& Out, O
 			return;
 		}
 		const Ability& A = Game.Abilities[Which];
+		if (!A.bKnown)
+		{
+			P.Picture(SprIconMortal + Which, R.X + R.W * 0.05f, R.Y + R.W * 0.05f, R.W * 0.9f, R.W * 0.9f, Rgb(0x48444c));
+			P.Picture(SprSlot, R.X, R.Y, R.W, R.H, Rgb(0x8a847e));
+			P.Picture(SprLock, R.X + R.W * 0.28f, R.Y + R.H * 0.3f, R.W * 0.44f, R.H * 0.44f, Fade(White, 0.8f));
+			P.Text(Bold, std::max(11.f, R.W * 0.22f), R.X + R.W * 0.11f, R.Y + R.W * 0.19f, Key, Dim);
+			return;
+		}
 		const float Pop = bLive ? std::max(0.f, 1 - A.PressAge / 0.14f) : 0, Flash = bLive ? std::max(0.f, 1 - A.ReadyAge / 0.45f) : 0, Shrink = Pop * R.W * 0.05f;
 		const float X = R.X + Shrink, Y = R.Y + Shrink, B = R.W - 2 * Shrink, Big = B * 128 / 68;
 		if (bLive && A.bTempting) P.Picture(SprGlow, X + B / 2 - Big / 2, Y + B / 2 - Big / 2, Big, Big, Rgb(0xffa020, 0.75f + 0.25f * std::sin(Now.Time * 9)));
@@ -616,7 +675,7 @@ void Screen::Frame(const Input& Now, const View& Game, std::vector<Quad>& Out, O
 	const Rect4 Gear{W - 168 * S, H - Cog - 16 * S, 152 * S, Cog};
 	Mark(IdButton, Gear.X, Gear.Y, Gear.W, Gear.H);
 
-	if (!Game.Notice.empty() && bPlay) P.Text(Title, 34 * S, W / 2, H * 0.3f, Game.Notice, Game.bGoodNews ? Rgb(0xffdc92) : Bad, AlignCentre);
+	if (!Game.Notice.empty() && bPlay && (!bHome || Armory.Pane == PaneNone)) P.Text(Title, 34 * S, W / 2, H * 0.3f, Game.Notice, Game.bGoodNews ? Rgb(0xffdc92) : Bad, AlignCentre);
 	if (Game.bExit && bPlay)
 	{
 		const float Big = 46 * S, Edge = 16 * S;
@@ -635,7 +694,7 @@ void Screen::Frame(const Input& Now, const View& Game, std::vector<Quad>& Out, O
 	if (!Game.bAlive && bPlay)
 	{
 		P.Text(Title, 64 * S, W / 2, H * 0.38f, "You have died", Rgb(0xff8a64), AlignCentre);
-		P.Text(Body, 24 * S, W / 2, H * 0.38f + 52 * S, "Press " + KeyLabel(O.Keys[BindRestart][O.Keys[BindRestart][0].Key.empty() ? 1 : 0], false) + " to try again", Ink, AlignCentre);
+		P.Text(Body, 24 * S, W / 2, H * 0.38f + 52 * S, "Press " + KeyLabel(O.Keys[BindRestart][O.Keys[BindRestart][0].Key.empty() ? 1 : 0], false) + " to return to the armory", Ink, AlignCentre);
 	}
 
 	if (bPlay)
@@ -650,6 +709,16 @@ void Screen::Frame(const Input& Now, const View& Game, std::vector<Quad>& Out, O
 		for (int i = 0; i < PartCount; ++i)
 			if ((i != PartTarget || !Game.TargetName.empty()) && (i != PartBar2 || O.bSecondBar) && In(Parts[i], Mx, My)) bOver = true;
 		bOver = bOver || bGear;
+
+		if (bHome)
+		{
+			if (bLeftClick && bGear) { Open(Tab); Do.bClicked = true; return; }
+			const float M = std::min(W / 1920.f, H / 1080.f);
+			Hall Here{P, Armory, Now, Game, Do, Spots, bLeftClick, bRightClick, bOver, M, (W - 1920 * M) / 2, (H - 1080 * M) / 2};
+			ArmoryFrame(Here);
+			bRightDown = false;
+			return;
+		}
 
 		// Above the options button: the bag, and the money in it.
 		const Rect4 Sack{Gear.X, Gear.Y - Cog - 8 * S, Gear.W, Cog};
@@ -690,7 +759,7 @@ void Screen::Frame(const Input& Now, const View& Game, std::vector<Quad>& Out, O
 
 			for (int i = 0; i < Loot::MostSlots; ++i)
 			{
-				const Rect4 R = At(21 + (i % 6) * 64.f, 140 + (i / 6) * 64.f, 58, 58);
+				const Rect4 R = At(21 + (i % 7) * 54.6f, 140 + (i / 7) * 60.f, 50, 50);
 				const bool bHas = i < static_cast<int>(Game.Bag.size()), bOpen = bHas || i < Game.Capacity;
 				Mark(IdBag + i, R.X, R.Y, R.W, R.H);
 				if (In(R, Mx, My)) Cell = i;
@@ -702,10 +771,7 @@ void Screen::Frame(const Input& Now, const View& Game, std::vector<Quad>& Out, O
 				}
 				P.Picture(SprSlotEmpty, R.X, R.Y, R.W, R.H);
 				if (!bHas) continue;
-				const Loot::ItemDef& Thing = Loot::Item(Game.Bag[static_cast<size_t>(i)]);
-				P.Picture(SprItemSpoon + Thing.Picture, R.X + 3 * K, R.Y + 3 * K, R.W - 6 * K, R.H - 6 * K);
-				if (Thing.Kind != Loot::EKind::Treasure && Game.HealWait > 0) P.Sweep(R.X + 3 * K, R.Y + 3 * K, R.W - 6 * K, Game.HealWait / Loot::HealRest, Fade(Black, 0.64f));
-				P.Picture(SprSlot, R.X, R.Y, R.W, R.H, Cell == i ? Rgb(0xffe2a6) : White);
+				DrawThing(P, R, Game.Bag[static_cast<size_t>(i)], K, Cell == i);
 			}
 
 			if (Game.SlotPrice > 0)
@@ -718,11 +784,10 @@ void Screen::Frame(const Input& Now, const View& Game, std::vector<Quad>& Out, O
 				P.Money(Buy.X + Buy.W - 20 * K, Buy.Y + Buy.H / 2, Game.SlotPrice, 16 * K, true, bCan ? Ink : Bad);
 				if (bAt && bLeftClick) { bLeftClick = false; if (bCan) { Do.bBuySlot = true; Do.bClicked = true; } }
 			}
-			else P.Text(Body, 15 * K, BagX + PW * K / 2, BagY + 552 * K, "Click a bandage or draught to use it. Right click puts a thing down.", Dim, AlignCentre);
+			else P.Text(Body, 15 * K, BagX + PW * K / 2, BagY + 552 * K, "Get out alive to keep it all. Right click puts a thing down.", Dim, AlignCentre);
 
 			if (bLeftClick && In(Shut, Mx, My)) { bBag = false; bLeftClick = false; Do.bClicked = true; }
 			const bool bThere = Cell >= 0 && Cell < static_cast<int>(Game.Bag.size());
-			if (bThere && bLeftClick && Loot::Item(Game.Bag[static_cast<size_t>(Cell)]).Kind != Loot::EKind::Treasure) Do.BagUse = Cell;
 			if (bThere && bRightClick) Do.BagDrop = Cell;
 			if (In(Window, Mx, My)) bLeftClick = bRightClick = false;
 		}
@@ -736,28 +801,20 @@ void Screen::Frame(const Input& Now, const View& Game, std::vector<Quad>& Out, O
 		{
 			// What the thing under the pointer is, or what the place needs before it can be used.
 			const bool bThere = Cell < static_cast<int>(Game.Bag.size());
-			std::string Head, First_, Second;
 			if (bThere)
 			{
-				const Loot::ItemDef& Thing = Loot::Item(Game.Bag[static_cast<size_t>(Cell)]);
-				Head = Thing.Name;
-				const bool bTreasure = Thing.Kind == Loot::EKind::Treasure;
-				First_ = bTreasure ? "Sold for " + Loot::Money(Thing.Value) + " when you get out" : "Gives back " + Whole(Thing.Heal * 100) + "% of your health";
-				Second = bTreasure ? "Right click to put it down" : "Click to use, right click to put down";
+				const Loot::Thing& T = Game.Bag[static_cast<size_t>(Cell)];
+				const Loot::Thing* Worn = nullptr;
+				if (T.IsGear() && Game.Career && Loot::CanWear(Loot::HeroWarrior, T, T.Slot) && Game.Career->Worn[Loot::HeroWarrior][T.Slot].IsSet()) Worn = &Game.Career->Worn[Loot::HeroWarrior][T.Slot];
+				Tip(P, BagX - 330 * K, BagY + 140 * K + (Cell / 7) * 60 * K, W, H, T, Worn, Game.Career, K, "Right click to put it down");
 			}
 			else if (Cell >= Game.Capacity)
 			{
-				Head = "Locked";
-				First_ = Cell < Loot::BaseSlots[1] ? "Opens at level 15" : Cell < Loot::BaseSlots[2] ? "Opens at level 30" : "Bought with gold from level 45";
-			}
-			if (!Head.empty())
-			{
-				const float Wide = 320 * K, High = (Second.empty() ? 70 : 92) * K;
-				const float X = std::max(0.f, BagX - Wide - 6 * K), Y = Limit(BagY + 140 * K + (Cell / 6) * 64 * K, 0, H - High);
+				const float Wide = 300 * K, High = 70 * K;
+				const float X = std::max(0.f, BagX - Wide - 6 * K), Y = Limit(BagY + 140 * K + (Cell / 7) * 60 * K, 0, H - High);
 				P.Frame(SprPlate, X, Y, Wide, High, 16, K * 0.8f);
-				P.Text(Title, 23 * K, X + 14 * K, Y + 23 * K, Head, Gold);
-				P.Text(Body, 16 * K, X + 14 * K, Y + 50 * K, First_, Ink);
-				if (!Second.empty()) P.Text(Bold, 14 * K, X + 14 * K, Y + 73 * K, Second, Dim);
+				P.Text(Title, 23 * K, X + 14 * K, Y + 23 * K, "Locked", Gold);
+				P.Text(Body, 16 * K, X + 14 * K, Y + 50 * K, Cell < Loot::BaseSlots[1] ? "Opens at level 15" : Cell < Loot::BaseSlots[2] ? "Opens at level 30" : "Gold from level 45, or the stitching bench", Ink);
 			}
 		}
 
@@ -979,20 +1036,24 @@ void Screen::Frame(const Input& Now, const View& Game, std::vector<Quad>& Out, O
 	}
 	else
 	{
-		// The abilities, to drag from, with what each does.
+		// The abilities, to drag from. The one under the pointer is explained below them.
+		int Looking = -1;
 		for (int i = 0; i < AbilityCount; ++i)
 		{
-			const float X = 48 + (i % 2) * 508.f, Y = 162 + (i / 2) * 102.f;
+			const float X = 48 + (i % 5) * 202.f, Y = 156 + (i / 5) * 148.f;
 			const AbilityDef& D = GetAbility(static_cast<EAbility>(i));
-			P.Frame(SprPlate, PX + X * M, PY + Y * M, 496 * M, 94 * M, 16, M * 0.7f);
-			Mark(IdBook + i, PX + (X + 12) * M, PY + (Y + 11) * M, 72 * M, 72 * M);
-			P.Picture(SprIconMortal + i, PX + (X + 16) * M, PY + (Y + 15) * M, 64 * M, 64 * M);
-			P.Picture(SprSlot, PX + (X + 12) * M, PY + (Y + 11) * M, 72 * M, 72 * M);
-			Label(X + 98, Y + 22, D.Name, Gold, 24, Title);
-			Label(X + 484, Y + 22, (D.Cost > 0 ? Whole(D.Cost) + " rage, " : D.Gain > 0 ? "+" + Whole(D.Gain) + " rage, " : std::string()) + Whole(D.Cooldown) + " sec", Dim, 14, Bold, AlignRight);
-			P.Wrapped(Body, 15 * M, PX + (X + 98) * M, PY + (Y + 50) * M, 384 * M, Blurb[i], Ink);
-			if (bLeftClick && Over(X + 12, Y + 11, 72, 72)) { Held = i; HeldFrom = -1; bLeftClick = false; }
+			const bool bKnown = Game.Abilities[i].bKnown;
+			P.Frame(SprPlate, PX + X * M, PY + Y * M, 196 * M, 142 * M, 16, M * 0.7f);
+			Mark(IdBook + i, PX + (X + 62) * M, PY + (Y + 10) * M, 72 * M, 72 * M);
+			P.Picture(SprIconMortal + i, PX + (X + 66) * M, PY + (Y + 14) * M, 64 * M, 64 * M, bKnown ? White : Rgb(0x58545c));
+			P.Picture(SprSlot, PX + (X + 62) * M, PY + (Y + 10) * M, 72 * M, 72 * M);
+			if (!bKnown) P.Picture(SprLock, PX + (X + 83) * M, PY + (Y + 32) * M, 30 * M, 30 * M);
+			Label(X + 98, Y + 100, D.Name, bKnown ? Gold : Dim, 19, Title, AlignCentre);
+			Label(X + 98, Y + 124, !bKnown ? std::string("Learnt in training") : (D.Cost > 0 ? Whole(D.Cost) + " rage, " : D.Gain > 0 ? "+" + Whole(D.Gain) + " rage, " : std::string()) + Whole(D.Cooldown) + " sec", Dim, 13, Bold, AlignCentre);
+			if (Over(X, Y, 196, 142)) Looking = i;
+			if (bKnown && bLeftClick && Over(X + 62, Y + 10, 72, 72)) { Held = i; HeldFrom = -1; bLeftClick = false; }
 		}
+		if (Looking >= 0) Label(PW / 2, 464, Blurb[Looking], Ink, 15, Body, AlignCentre);
 		int OverSlot = -1;
 		for (int b = 0; b < 2; ++b)
 		{

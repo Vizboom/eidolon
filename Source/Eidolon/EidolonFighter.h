@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Character.h"
 #include "Core/EidolonCore.h"
+#include "Core/EidolonLoot.h"
 #include "EidolonFighter.generated.h"
 
 class UEidolonArt;
@@ -38,6 +39,8 @@ public:
 	/** From the hand to the end of the weapon, for its trail, in centimetres before Size is applied. */
 	float WeaponReach = 142.f;
 	bool HasModel() const { return Model != nullptr; }
+	/** Show the gear one hero wears, if he has a model to put it on. */
+	void Wear(int32 Who, const Eidolon::Loot::Thing* Worn);
 	bool IsWearingArt() const { return Art != nullptr; }
 	/** Show where a wide attack will land: a wedge ahead of him, or a circle about Centre. Progress runs from 0 to 1. Does nothing for those without BuildWarning. */
 	void ShowWarning(Eidolon::EShape Shape, const FVector& Centre, float Yaw, float Range, float Progress);
@@ -140,7 +143,7 @@ public:
 	AEidolonPaladin(const FObjectInitializer& ObjectInitializer);
 };
 
-/** The priest, mage, druid or ranger. For now they stand about at the garden gates to be looked at, and take no part in fights. */
+/** One of the six heroes as they stand about the armory. */
 UCLASS()
 class AEidolonCompanion : public AEidolonFighter
 {
@@ -152,6 +155,8 @@ public:
 	void Become(const FString& Who, const FString& Right, const FString& Left);
 	const FString& GetWho() const { return ModelName; }
 	virtual void Tick(float DeltaSeconds) override;
+	/** On show, and so standing easy rather than practising. */
+	bool bStill = false;
 
 protected:
 	virtual void BeginPlay() override;

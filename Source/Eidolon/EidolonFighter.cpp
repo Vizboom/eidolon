@@ -128,6 +128,11 @@ void AEidolonFighter::BeginPlay()
 	if (Model || Art) for (UStaticMeshComponent* C : Shapes) if (C) C->SetVisibility(false);
 }
 
+void AEidolonFighter::Wear(int32 Who, const Eidolon::Loot::Thing* Worn)
+{
+	if (Model) Model->Wear(Who, Worn);
+}
+
 void AEidolonFighter::DashTo(const FVector& Where)
 {
 	DashGoal = FVector(Where.X, Where.Y, GetActorLocation().Z);
@@ -382,7 +387,8 @@ void AEidolonCompanion::Become(const FString& Who, const FString& Right, const F
 
 void AEidolonCompanion::Tick(float DeltaSeconds)
 {
-	if (Anim.bArcher && (Practice -= DeltaSeconds) <= 0.f)
+	if (bStill) { bAlert = false; Practice = 4.f; }
+	else if (Anim.bArcher && (Practice -= DeltaSeconds) <= 0.f)
 	{
 		bAlert = !bAlert;
 		Practice = bAlert ? 5.f : 7.f;

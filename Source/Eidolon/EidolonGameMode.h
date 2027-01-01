@@ -4,8 +4,11 @@
 #include "GameFramework/GameModeBase.h"
 #include "Core/EidolonCore.h"
 #include "Core/EidolonLoot.h"
+#include "Core/EidolonUI.h"
 #include "EidolonGameMode.generated.h"
 
+class ACameraActor;
+class AEidolonArmory;
 class AEidolonAtmosphere;
 class AEidolonBoss;
 class AEidolonCompanion;
@@ -60,11 +63,18 @@ public:
 	const Eidolon::Loot::Progress& GetCareer() const { return Career; }
 	const Eidolon::Loot::Run& GetDelve() const { return Delve; }
 	/** By its place in the bag. */
-	void UseFromBag(int32 Index);
 	void DropFromBag(int32 Index);
-	/** A bandage or draught, whichever suits. */
-	void Heal();
-	void BuyBagSlot();
+	/** Whether the hero is in the armory, between runs, and whether one of its screens is up. */
+	bool IsHome() const { return bHome; }
+	bool IsBrowsing() const { return bHome && Pane != 0; }
+	/** Which of the armory's screens is up (Eidolon::Ui::EPane). With one up, the chosen hero stands on the dais and the camera looks at them. */
+	void Show(int32 Which);
+	/** Do what the armory's screens asked, and keep it. */
+	void Manage(const Eidolon::Ui::Orders& Do);
+	/** Turn the hero on show, in radians. */
+	void TurnFigure(float Radians);
+	/** From the armory, out on a run. */
+	void SetOut();
 	/** The way out nearest the hero. */
 	bool NearestExit(FVector& Where) const;
 	/** What death last took. */
@@ -73,6 +83,7 @@ public:
 	UFUNCTION(Exec) void EidolonLevel(int32 Level);
 
 	Eidolon::Battle Battle;
+	/** The heroes standing in the armory, by Eidolon::Loot::EHero. */
 	const TArray<AEidolonCompanion*>& GetCompanions() const { return Companions; }
 	TArray<FEidolonFloater> Floaters;
 	FString Notice;
@@ -108,6 +119,25 @@ private:
 	int32 Abandoning = 0;
 	float AbandonLeft = 0.f, BeaconIn = 0.f;
 	bool bFullSaid = false;
+	/** Bring the hero home to the armory, after a run or a death. */
+	void GoHome();
+	/** Make the armory and the heroes who stand in it. */
+	void Furnish();
+	/** A frame of the time in the armory. */
+	void Linger(float Dt);
+	/** Stand each hero in their place, or the chosen one on the dais. */
+	void Arrange();
+	/** Put on every hero what they are to wear. */
+	void Dress();
+	/** Widen or narrow the portrait camera so that the hero fits between the tabs and the button, whatever the shape of the screen. */
+	void Frame();
+	bool bHome = false;
+	int32 Pane = 0;
+	float PaneFor = 0.f;
+	UPROPERTY() AEidolonArmory* Armory = nullptr;
+	UPROPERTY() ACameraActor* Portrait = nullptr;
+	/** Where each hero stands in the armory. */
+	TArray<FTransform> Stands;
 	/** The enemy an ability would go for: the one picked, or the nearest. */
 	const Eidolon::Fighter* Goal() const;
 	void StartAt(int32 Index);
