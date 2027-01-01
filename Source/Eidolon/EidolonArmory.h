@@ -38,6 +38,8 @@ private:
 	UPROPERTY() UStaticMesh* Ball;
 	UPROPERTY() TArray<UStaticMeshComponent*> Blocks;
 	TArray<FLinearColor> Colours;
+	/** What each is made of, as Art's materials name it. */
+	TArray<const TCHAR*> Stuffs;
 	/** For each block, the station it belongs to, or -1; whether it covers the place until that is built; and whether it can be walked into. */
 	TArray<int32> Belongs;
 	TArray<bool> Covers, Solid;

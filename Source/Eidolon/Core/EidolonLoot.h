@@ -94,6 +94,8 @@ namespace Loot
 	/** What a piece is painted: sRGB for its body, its edging and its stones. The body matches the word in its name. */
 	struct Paint { float Main[3], Trim[3], Gem[3]; };
 	Paint PaintOf(const Thing& Piece);
+	/** Whether its body is metal, rather than hide, wood or cloth. */
+	bool IsMetal(const Thing& Piece);
 	std::string NameOf(const Thing& Piece);
 	long long ValueOf(const Thing& Piece);
 	/** Jewellery, cloaks and hats fit anyone. Armour has to be of the sort the hero wears, and a weapon of the sort he uses. */

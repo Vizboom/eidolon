@@ -70,10 +70,12 @@ namespace
 	template <class F> UProceduralMeshComponent* Build(AActor* Wearer, const WearSection& Part, const F& Place)
 	{
 		TArray<FVector> Points;
+		TArray<Eidolon::Vec> Metres;
 		for (int32 v = 0; v < Part.vertexCount; ++v)
 		{
 			const short* At = &GWearVerts[(Part.firstVertex + v) * 3]; // tenths of a millimetre
-			Points.Add(Place(Eidolon::Vec(At[0] * 0.0001f, At[1] * 0.0001f, At[2] * 0.0001f)));
+			Metres.Add(Eidolon::Vec(At[0] * 0.0001f, At[1] * 0.0001f, At[2] * 0.0001f));
+			Points.Add(Place(Metres.Last()));
 		}
 		// Every triangle is drawn from both sides, as these are thin shells. Corners are kept apart so that edges stay sharp.
 		TArray<FVector> Faces;
@@ -87,18 +89,28 @@ namespace
 		for (int32 t = 0; t < Part.triangleCount; ++t)
 			for (int32 c = 0; c < 3; ++c) Touching[GWearTris[(Part.firstTriangle + t) * 3 + c]].Add(t);
 		TArray<FVector> Vertices, Normals;
+		TArray<FVector2D> Uvs;
+		TArray<FProcMeshTangent> Tangents;
 		TArray<int32> Triangles;
 		for (int32 Back = 0; Back < 2; ++Back)
 			for (int32 t = 0; t < Part.triangleCount; ++t)
 			{
 				const unsigned short* Of = &GWearTris[(Part.firstTriangle + t) * 3];
 				const int32 First = Vertices.Num();
+				// Whatever it is made of is laid on from the side it mostly faces.
+				const Eidolon::Vec A = Metres[Of[1]] - Metres[Of[0]], B = Metres[Of[2]] - Metres[Of[0]];
+				const float X = FMath::Abs(A.Y * B.Z - A.Z * B.Y), Y = FMath::Abs(A.Z * B.X - A.X * B.Z), Z = FMath::Abs(A.X * B.Y - A.Y * B.X);
+				const int32 Side = X >= Y && X >= Z ? 0 : Y >= Z ? 1 : 2;
+				const FVector Along = (Place(Side == 0 ? Eidolon::Vec(0.f, 0.f, 1.f) : Eidolon::Vec(1.f, 0.f, 0.f)) - Place(Eidolon::Vec(0.f, 0.f, 0.f))).GetSafeNormal();
 				for (int32 c = 0; c < 3; ++c)
 				{
 					FVector Normal = FVector::ZeroVector;
 					for (const int32 Near : Touching[Of[c]]) if (FVector::DotProduct(Faces[Near], Faces[t]) > 0.57f) Normal += Faces[Near];
 					Vertices.Add(Points[Of[c]]);
 					Normals.Add(Normal.GetSafeNormal() * (Back ? -1.f : 1.f));
+					const Eidolon::Vec& At = Metres[Of[c]];
+					Uvs.Add(FVector2D(Side == 0 ? At.Z : At.X, Side == 1 ? At.Z : At.Y));
+					Tangents.Add(FProcMeshTangent(Along, false));
 				}
 				Triangles.Add(First);
 				Triangles.Add(First + (Back ? 2 : 1));
@@ -107,7 +119,7 @@ namespace
 		UProceduralMeshComponent* Made = NewObject<UProceduralMeshComponent>(Wearer);
 		Made->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		Made->bReceivesDecals = false;
-		Made->CreateMeshSection_LinearColor(0, Vertices, Triangles, Normals, TArray<FVector2D>(), TArray<FLinearColor>(), TArray<FProcMeshTangent>(), false);
+		Made->CreateMeshSection_LinearColor(0, Vertices, Triangles, Normals, Uvs, TArray<FLinearColor>(), Tangents, false);
 		return Made;
 	}
 }
@@ -180,7 +192,12 @@ void UEidolonModel::Wear(int32 Hero, const Eidolon::Loot::Thing* Worn)
 	Gear.Reset();
 	GearBones.Reset();
 	if (OwnWeapon) OwnWeapon->SetVisibility(!Worn[WornWeapon].IsGear());
-	if (!GearPaint) GearPaint = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
+	if (GearPaints.Num() == 0)
+		for (const TCHAR* Kind : {TEXT("M_GearMetal"), TEXT("M_GearCloth"), TEXT("M_GearGlow"), TEXT("M_GearWood")})
+		{
+			UMaterialInterface* Look = FindAsset<UMaterialInterface>(TEXT("/Game/Eidolon/Castle"), Kind);
+			GearPaints.Add(Look ? Look : LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial")));
+		}
 
 	for (int32 Place = 0; Place < WornCount; ++Place)
 	{
@@ -209,7 +226,8 @@ void UEidolonModel::Wear(int32 Hero, const Eidolon::Loot::Thing* Worn)
 			}
 			static const float Leather[3] = {0.2f, 0.12f, 0.07f};
 			const float* Of = Part.zone == 0 ? Colours.Main : Part.zone == 1 ? Colours.Trim : Part.zone == 2 ? Colours.Gem : Leather;
-			if (UMaterialInstanceDynamic* Look = Made->CreateDynamicMaterialInstance(0, GearPaint))
+			const int32 Kind = Part.zone == 2 ? 2 : Part.zone == 3 ? 1 : Part.zone == 1 || IsMetal(Piece) ? 0 : bWeapon ? 3 : 1;
+			if (UMaterialInstanceDynamic* Look = Made->CreateDynamicMaterialInstance(0, GearPaints[Kind]))
 				Look->SetVectorParameterValue(TEXT("Color"), FLinearColor(FColor(FMath::RoundToInt(Of[0] * 255.f), FMath::RoundToInt(Of[1] * 255.f), FMath::RoundToInt(Of[2] * 255.f))));
 			Made->RegisterComponent();
 			Gear.Add(Made);

@@ -4,12 +4,32 @@
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "Misc/PackageName.h"
 #include "UObject/ConstructorHelpers.h"
+
+namespace
+{
+	/** What something of this colour is made of. */
+	const TCHAR* StuffOf(uint32 Colour)
+	{
+		switch (Colour)
+		{
+		case 0x8c8078: case 0x4a4442: return TEXT("Stone");
+		case 0x6a6058: case 0x58504a: return TEXT("Flag");
+		case 0x6a4428: case 0x3a2616: case 0x5a3a20: case 0x7a5030: case 0x4a3018: return TEXT("Wood");
+		case 0x8a8e96: case 0xb08a40: case 0x2a2a2e: return TEXT("Metal");
+		case 0x3060c0: case 0x40a050: case 0xc03030: case 0x2050d0: case 0x20b060: case 0xc02030: case 0xe0a020: return TEXT("Metal"); // glass and cut stones, which shine as much
+		case 0xffa030: case 0xff7a20: case 0x9ac8ff: case 0xc0a0ff: case 0x9af07a: return TEXT("Glow");
+		default: return TEXT("Cloth");
+		}
+	}
+}
 
 AEidolonArmory::AEidolonArmory()
 {
 	using namespace Eidolon::Loot;
 	RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
+	RootComponent->SetMobility(EComponentMobility::Static);
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> CubeAt(TEXT("/Engine/BasicShapes/Cube.Cube"));
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> TubeAt(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> BallAt(TEXT("/Engine/BasicShapes/Sphere.Sphere"));
@@ -213,6 +233,7 @@ FVector AEidolonArmory::DummyAt(int32 Which)
 void AEidolonArmory::Block(UStaticMesh* Kind, const FVector& Centre, const FVector& Size, uint32 Colour, bool bSolid, int32 Which, bool bCover, const FRotator& Turn)
 {
 	UStaticMeshComponent* C = CreateDefaultSubobject<UStaticMeshComponent>(*FString::Printf(TEXT("Block%d"), Blocks.Num()));
+	C->SetMobility(EComponentMobility::Static);
 	C->SetupAttachment(RootComponent);
 	C->SetStaticMesh(Kind);
 	C->SetRelativeLocation(Centre);
@@ -224,6 +245,7 @@ void AEidolonArmory::Block(UStaticMesh* Kind, const FVector& Centre, const FVect
 	if (bSolid && FMath::Max(Size.X, Size.Y) < 1000.f) C->SetCollisionResponseToChannel(ECC_Camera, ECR_Ignore);
 	Blocks.Add(C);
 	Colours.Add(FLinearColor(FColor((Colour >> 16) & 255, (Colour >> 8) & 255, Colour & 255)));
+	Stuffs.Add(StuffOf(Colour));
 	Belongs.Add(Which);
 	Covers.Add(bCover);
 }
@@ -246,7 +268,11 @@ void AEidolonArmory::BeginPlay()
 {
 	Super::BeginPlay();
 	for (int32 i = 0; i < Blocks.Num() && i < Colours.Num(); ++i)
-		if (UMaterialInstanceDynamic* Skin = Blocks[i] ? Blocks[i]->CreateDynamicMaterialInstance(0, Paint) : nullptr) Skin->SetVectorParameterValue(TEXT("Color"), Colours[i]);
+	{
+		const FString Name = FString(TEXT("M_Paint")) + Stuffs[i], Package = FString(TEXT("/Game/Eidolon/Castle/")) + Name;
+		UMaterialInterface* Look = FPackageName::DoesPackageExist(Package) ? LoadObject<UMaterialInterface>(nullptr, *(Package + TEXT(".") + Name)) : nullptr;
+		if (UMaterialInstanceDynamic* Skin = Blocks[i] ? Blocks[i]->CreateDynamicMaterialInstance(0, Look ? Look : Paint) : nullptr) Skin->SetVectorParameterValue(TEXT("Color"), Colours[i]);
+	}
 }
 
 void AEidolonArmory::Show(const bool* Built)

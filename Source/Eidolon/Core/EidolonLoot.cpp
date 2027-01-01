@@ -275,6 +275,14 @@ Paint PaintOf(const Thing& Piece)
 	return P;
 }
 
+bool IsMetal(const Thing& Piece)
+{
+	Rng R;
+	int List = 1;
+	if (Piece.IsGear()) WordOf(Piece, R, List);
+	return List == 0;
+}
+
 std::string NameOf(const Thing& Piece)
 {
 	if (!Piece.IsGear()) return Item(Piece.Id).Name;

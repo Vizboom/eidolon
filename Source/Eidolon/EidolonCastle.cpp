@@ -57,16 +57,20 @@ AEidolonCastle::AEidolonCastle()
 {
 	PrimaryActorTick.bCanEverTick = true;
 	RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
+	RootComponent->SetMobility(EComponentMobility::Static); // so that what hangs from it can be
 
 	// A low sun through thin cloud at the end of the day.
-	UDirectionalLightComponent* Sun = CreateDefaultSubobject<UDirectionalLightComponent>(TEXT("Sun"));
+	Sun = CreateDefaultSubobject<UDirectionalLightComponent>(TEXT("Sun"));
 	Sun->SetupAttachment(RootComponent);
 	Sun->SetMobility(EComponentMobility::Movable);
 	Sun->SetRelativeRotation(FVector(34.f, 52.f, -50.f).Rotation());
 	Sun->SetIntensity(2.2f); // dimmed and greyed by cloud
 	Sun->SetLightColor(FLinearColor(0.95f, 0.87f, 0.82f));
 	Sun->bUsedAsAtmosphereSunLight = true;
-	Sun->DynamicShadowDistanceMovableLight = 15000.f;
+	Sun->DynamicShadowDistanceMovableLight = 12000.f;
+	Sun->DynamicShadowCascades = 4;
+	Sun->CascadeDistributionExponent = 2.6f; // sharpest close to
+	Sun->ContactShadowLength = 0.03f; // under boots, buckles and leaves
 	USkyAtmosphereComponent* Sky = CreateDefaultSubobject<USkyAtmosphereComponent>(TEXT("Sky"));
 	Sky->SetupAttachment(RootComponent);
 	Haze = CreateDefaultSubobject<UExponentialHeightFogComponent>(TEXT("Haze"));
@@ -185,14 +189,16 @@ void AEidolonCastle::BeginPlay()
 		// People walk on the stones themselves rather than on a simpler shape round them.
 		if (UBodySetup* Solid = Meshes[i]->GetBodySetup()) Solid->CollisionTraceFlag = CTF_UseComplexAsSimple;
 		UStaticMeshComponent* Piece = NewObject<UStaticMeshComponent>(this);
+		Piece->SetMobility(EComponentMobility::Static); // torches keep the shadows of what never moves from one frame to the next
 		Piece->SetStaticMesh(Meshes[i]);
 		Piece->SetupAttachment(RootComponent);
 		Piece->SetRelativeTransform(Place);
 		Piece->SetCollisionProfileName(TEXT("BlockAll"));
-		if (Name.EndsWith(TEXT("Props"))) Piece->SetCollisionResponseToChannel(ECC_Camera, ECR_Ignore); // only walls stop the camera
+		if (Name.Contains(TEXT("Props"))) Piece->SetCollisionResponseToChannel(ECC_Camera, ECR_Ignore); // only walls stop the camera
 		Piece->bCastShadowAsTwoSided = true; // the rooms have only insides, and would let the sun through
 		Dress(Piece);
 		Piece->RegisterComponent();
+		(Name.StartsWith(TEXT("Under")) ? Below : Above).Add(Piece);
 	}
 	for (const auto& P : CastlePlants)
 	{
@@ -259,6 +265,11 @@ void AEidolonCastle::Tick(float DeltaSeconds)
 	const FVector At = Viewer->GetActorLocation();
 	const EEidolonZone Zone = ZoneOf(At);
 	const float Daylight = Zone == EEidolonZone::Under ? 0.16f : Zone == EEidolonZone::Indoors ? 0.2f : 0.75f;
+	// What cannot be seen from here is not worth a shadow, a ray or a second look. No daylight reaches the undercroft.
+	const bool bUnder = Zone == EEidolonZone::Under, bHome = At.Z > 15000.f;
+	Sun->SetVisibility(!bUnder);
+	for (UStaticMeshComponent* Piece : Above) Piece->SetVisibility(!bUnder && !bHome);
+	for (UStaticMeshComponent* Piece : Below) Piece->SetVisibility(bUnder);
 	Dimness += (Daylight - Dimness) * 0.08f;
 	Ambient->SetIntensity(Dimness);
 	// The sky's picture also lights and shines off things indoors, so warm it there to stop stone and steel looking blue.

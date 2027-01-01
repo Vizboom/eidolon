@@ -44,7 +44,8 @@ private:
 	/** The pieces of what is worn, and the bone each moves with. */
 	UPROPERTY() TArray<UProceduralMeshComponent*> Gear;
 	TArray<int32> GearBones;
-	UPROPERTY() UMaterialInterface* GearPaint = nullptr;
+	/** Metal, cloth and leather, glowing stones and wood, each able to be any colour. */
+	UPROPERTY() TArray<UMaterialInterface*> GearPaints;
 	Eidolon::Loot::Thing Wearing[Eidolon::Loot::WornCount];
 	const Eidolon::RigBind* Bones = &Eidolon::WarriorRig;
 	/** The game's axes and metre as they came out of the import. */

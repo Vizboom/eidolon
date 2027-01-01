@@ -539,6 +539,8 @@ void AEidolonGameMode::SetRayTracing(bool bOn, bool bSay)
 	IConsoleVariable* Force = IConsoleManager::Get().FindConsoleVariable(TEXT("r.RayTracing.ForceAllRayTracingEffects"));
 	const bool bCan = GRHISupportsRayTracing && Force;
 	if (bCan) Force->Set(bOn ? -1 : 0, ECVF_SetByConsole); // -1 leaves each effect as the config has it
+	// Without rays, light still bounces off whatever is on the screen.
+	if (IConsoleVariable* Bounce = IConsoleManager::Get().FindConsoleVariable(TEXT("r.SSGI.Enable"))) Bounce->Set(bCan && bOn ? 0 : 1, ECVF_SetByConsole);
 	if (!bSay) return;
 	bTravelled = false;
 	NoticeLeft = 2.5f;

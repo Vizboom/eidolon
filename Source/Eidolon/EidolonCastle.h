@@ -4,6 +4,7 @@
 #include "GameFramework/Actor.h"
 #include "EidolonCastle.generated.h"
 
+class UDirectionalLightComponent;
 class UExponentialHeightFogComponent;
 class UPointLightComponent;
 class USkyLightComponent;
@@ -42,6 +43,10 @@ private:
 	void ShadowNearest(const FVector& At);
 	UPROPERTY() UExponentialHeightFogComponent* Haze;
 	UPROPERTY() TArray<UPointLightComponent*> Lights;
+	UPROPERTY() UDirectionalLightComponent* Sun;
+	/** The pieces of the castle, and of the undercroft far below it. Only one is ever in sight. */
+	UPROPERTY() TArray<UStaticMeshComponent*> Above;
+	UPROPERTY() TArray<UStaticMeshComponent*> Below;
 	UPROPERTY() USkyLightComponent* Ambient;
 	TArray<float> Power;
 	float Dimness = 0.7f;

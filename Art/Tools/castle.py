@@ -144,7 +144,17 @@ def muck(n=1024):
     col = rgb(40, 44, 14) * (.5 + a)[..., None] * (1 - foam[..., None]) + rgb(128, 134, 62) * foam[..., None]; surface('Muck', col, a * .5 + foam * .25 + b * .08, .12 + foam * .5, depth=5)
 
 
+def weather(name, n=1024):
+    """What years do to all of it, laid over the stones at a far larger scale so that they never look repeated: patches, runs of damp, and specks."""
+    from PIL import Image
+    r = np.random.default_rng(95); f = np.fft.fftfreq(n) * n; x, y = np.meshgrid(f, f)
+    runs = np.fft.ifft2(np.fft.fft2(r.standard_normal((n, n))) * np.exp(-(y / 5) ** 2) * np.maximum(1, np.abs(x)) ** -.55 * (np.abs(x) > 3)).real; runs = soft(.9, 2.6, runs / runs.std())
+    patches = cloud(n, 1.7, 96, 2) * .75 + cloud(n, 1.1, 97, 8) * .25
+    Image.fromarray((np.clip(np.stack([(patches - .5) * 1.35 + .5, runs, cloud(n, .7, 98, 30)], 2), 0, 1) * 255 + .5).astype('uint8')).save(os.path.join(OUT, name + '.jpg'), quality=88, subsampling=0)
+
+
 TEXTURES = [
+    (weather, ('Weather',), {}),
     (masonry, ('Wall', (150, 141, 126), 10, 4, 1), {}), (masonry, ('Slab', (158, 148, 132), 5, 5, 2), dict(gap=.0016, ragged=.003, spread=.2, depth=5., uneven=.06, round_=.006, polish=.32)),
     (masonry, ('Cobble', (136, 126, 110), 14, 12, 3), dict(ragged=.02, gap=.003, round_=.026, depth=11., uneven=.35)), (masonry, ('Dark', (92, 88, 82), 10, 4, 4), dict(damp=.45)),
     (masonry, ('Grime', (112, 107, 92), 9, 4, 5), dict(damp=.95, depth=10.)), (masonry, ('Filth', (98, 90, 74), 9, 8, 6), dict(damp=.9, depth=9., ragged=.018, uneven=.3)),
@@ -197,6 +207,37 @@ def load(name):
     return {k: [np.concatenate([a[i] for a in v]) for i in range(4)] for k, v in tris.items()}, plants, d
 
 
+def things(P):
+    """Which thing each triangle belongs to: what is joined corner to corner goes together."""
+    flat = np.unique(np.round(P.reshape(-1, 3), 3), axis=0, return_inverse=True)[1].reshape(-1, 3)
+    who = np.arange(flat.max() + 1)
+    while True:  # every corner takes the lowest number it can reach
+        least = who[flat].min(1); new = who.copy()
+        for c in range(3): np.minimum.at(new, who[flat[:, c]], least)
+        while (new[new] != new).any(): new = new[new]
+        if (new == who).all(): return who[flat[:, 0]]
+        who = new
+
+
+def pieces(slots, most, wide):
+    """Cut a part of the castle into compact pieces, so that Unreal need only draw the ones in sight and in reach of a light. Nothing is cut in two unless it is itself wider than a piece."""
+    P = np.concatenate([slots[s][0] for s in slots]); centre = P.mean(1)
+    thing = np.concatenate([things(slots[s][0]) + i * 10 ** 7 for i, s in enumerate(slots)]); _, thing = np.unique(thing, return_inverse=True)
+    low = np.full((thing.max() + 1, 3), 1e9); high = -low; np.minimum.at(low, thing, P.min(1)); np.maximum.at(high, thing, P.max(1))
+    small = (high - low).max(1) < wide * .6; centre = np.where(small[thing][:, None], ((low + high) / 2)[thing], centre)
+    def cut(who):
+        size = np.ptp(centre[who], 0); size[1] *= .7  # sooner across than up
+        if (len(who) <= most and size.max() <= wide) or len(who) < 1500 or size.max() < wide / 5: return [who]
+        axis = int(size.argmax()); at = centre[who, axis]; middle = np.median(at) if len(who) > most else (at.min() + at.max()) / 2
+        left = at < middle
+        if min(left.sum(), (~left).sum()) < (1200 if size.max() < wide * 2 else 1): return [who]  # crumbs are not worth a piece of their own
+        return cut(who[left]) + cut(who[~left])
+    ends = np.cumsum([0] + [len(slots[s][0]) for s in slots])
+    shares = cut(np.arange(len(P))); assert sum(map(len, shares)) == len(P)
+    for who in shares:
+        yield {s: [a[who[(who >= ends[i]) & (who < ends[i + 1])] - ends[i]] for a in slots[s]] for i, s in enumerate(slots) if ((who >= ends[i]) & (who < ends[i + 1])).any()}
+
+
 def quads(*pts):
     P = np.array([[a[0], a[1], a[2]] for a in pts] + [[a[0], a[2], a[3]] for a in pts], 'f4'); n = np.cross(P[:, 1] - P[:, 0], P[:, 2] - P[:, 0]); n /= np.linalg.norm(n, axis=1)[:, None]
     return [P, np.repeat(n[:, None], 3, 1).astype('f4'), P[..., [0, 1]] / 5, np.ones_like(P)]
@@ -229,6 +270,9 @@ def build():
         bpy.ops.export_scene.fbx(filepath=os.path.join(OUT, name + '.fbx'), use_selection=True, object_types={'MESH'}, bake_anim=False, mesh_smooth_type='OFF', path_mode='STRIP', use_tspace=False, colors_type='LINEAR')
         used = near[np.unique(F)]; b = to_unreal(used); bounds.append((name, b.min(0), b.max(0))); print(name, n, list(slots), round(os.path.getsize(os.path.join(OUT, name + '.fbx')) / 1e6, 1), 'MB')
 
+    def parts(name, slots):
+        for i, one in enumerate(pieces(slots, 45000, 30 if name.endswith('Props') else 45)): mesh('%s%d' % (name, i), one)
+
     keep, plants, d = load('hollowmoor'); under, _, e = load('undercroft')
     # canal water
     canal = quads([(-38, 1.15, 49), (78, 1.15, 49), (78, 1.15, 25), (-38, 1.15, 25)]); canal[3] = canal[3] * np.array((.012, .045, .05), 'f4'); keep[('Walls', 'Water')] = canal
@@ -240,7 +284,7 @@ def build():
                 if kind != part: continue
                 m = where(a[0][:, :, 2].mean(1))
                 if m.any(): slots[s] = [x[m] for x in a]
-            if slots: mesh(name + part, slots)
+            if slots: parts(name + part, slots)
         slots = {}
         for (kind, s), a in under.items():
             if kind != part or s == 'Ground': continue
@@ -248,7 +292,7 @@ def build():
             if m.any(): slots[s] = [x[m] for x in a]; slots[s][0] = slots[s][0] + BELOW.astype('f4')
         if part == 'Walls':  # nothing beyond the drains down here
             x = BELOW; cap = [[(a + x[0], y0 + x[1], 36.9), (b + x[0], y0 + x[1], 36.9), (b + x[0], y1 + x[1], 36.9), (a + x[0], y1 + x[1], 36.9)][::-1] for a, b, y0, y1 in ((-4.5, 4.5, -7, 0.5), (-50.5, -43.5, -10, -2.5))]; q = quads(*cap); slots['Grime'] = [np.concatenate([a, b]) for a, b in zip(slots['Grime'], q)]
-        mesh('Under' + part, slots)
+        parts('Under' + part, slots)
     grown = []
     for i, (key, (slots, inst)) in enumerate(sorted(plants.items())):
         mesh('Plant%d' % i, slots); grown.append((key[0], np.concatenate(inst)))

@@ -135,9 +135,11 @@ def skin(colour, normal, surface, tinted=False):
             node.set_editor_property('sampler_type', sampler)
             return node
         picture = sample(colour, -300, kind.SAMPLERTYPE_COLOR)
+        shade = picture, 'RGB'
         if tinted:  # white leaves it as painted: the slimes are the Curdle in other colours
             tint = node(made, 'VectorParameter', parameter_name='Tint', default_value=unreal.LinearColor(1.0, 1.0, 1.0, 1.0))
-            output(join(made, 'Multiply', (picture, 'RGB'), (tint, '')), prop.MP_BASE_COLOR)
+            shade = join(made, 'Multiply', shade, tint), ''
+            output(shade[0], prop.MP_BASE_COLOR)
         else:
             lib.connect_material_property(picture, 'RGB', prop.MP_BASE_COLOR)
         lib.connect_material_property(sample(normal, 300, kind.SAMPLERTYPE_NORMAL), 'RGB', prop.MP_NORMAL)
@@ -146,7 +148,9 @@ def skin(colour, normal, surface, tinted=False):
         lib.connect_material_property(packed, 'B', prop.MP_METALLIC)
         # Black until the game lights it for an instant on a hit.
         flash = node(made, 'VectorParameter', parameter_name='Flash', default_value=unreal.LinearColor(0.0, 0.0, 0.0, 0.0))
-        output(flash, prop.MP_EMISSIVE_COLOR)
+        # A little light round the edges lifts them off a dark room.
+        rim = join(made, 'Multiply', node(made, 'Fresnel', exponent=4.0, base_reflect_fraction=0.0), value(made, .3))
+        output(join(made, 'Add', flash, join(made, 'Multiply', shade, rim)), prop.MP_EMISSIVE_COLOR)
     return build
 
 
@@ -198,9 +202,9 @@ def dress(name, carried):
     unreal.EditorAssetLibrary.save_loaded_asset(skeleton, False)
     for thing in carried:
         bring(thing + '.fbx', fbx(False))
-    material('M_' + name, skin(*looks), 2)
+    material('M_' + name, skin(*looks), 3)
     for thing in painted:
-        material('M_' + thing, skin(*pictures(thing)), 2)
+        material('M_' + thing, skin(*pictures(thing)), 3)
     material('M_Iron', plain((.23, .235, .245), 1.0, .48))
     material('M_Leather', plain((.055, .033, .021), 0.0, .8))
     material('M_Wood', plain((.16, .085, .042), 0.0, .7))
@@ -219,7 +223,7 @@ def heap(name):
     hero(name)
     looks = pictures(name)
     bring(name + '.fbx', fbx(False))
-    material('M_' + name, skin(*looks, tinted=True), 3)
+    material('M_' + name, skin(*looks, tinted=True), 4)
     folder = os.path.join(os.path.dirname(ART), 'Content', 'Eidolon', name)
     lost = [one for one in (name, name + 'Colour', name + 'Normal', name + 'Surface', 'M_' + name) if not os.path.exists(os.path.join(folder, one + '.uasset'))]
     if lost:
@@ -240,6 +244,37 @@ def puddles(made):
     up = wire(node(made, 'VertexNormalWS'), node(made, 'ComponentMask', r=False, g=False, b=True, a=False))
     level = wire(join(made, 'Multiply', join(made, 'Subtract', up, value(made, .8)), value(made, 6.0)), node(made, 'Clamp'))
     return join(made, 'Multiply', patches, level)
+
+
+def weathered(made, base, rough, mossy):
+    """Patches, runs of damp and, out of doors, moss, all far larger than the stones they lie on, so that no wall looks like the next."""
+    where, mask = node(made, 'WorldPosition'), lambda source, **which: wire(source, node(made, 'ComponentMask', **dict(dict(r=False, g=False, b=False, a=False), **which)))
+    x, y, z = mask(where, r=True), mask(where, g=True), mask(where, b=True)
+    times = lambda a, b: join(made, 'Multiply', a, value(made, b) if isinstance(b, float) else b)
+    plus = lambda a, b: join(made, 'Add', a, value(made, b) if isinstance(b, float) else b)
+    clamp = lambda a: wire(a[0] if isinstance(a, tuple) else a, node(made, 'Clamp'))
+
+    def laid(u, v):
+        one = node(made, 'TextureSample', texture=unreal.load_asset(INTO + '/Weather'), sampler_type=unreal.MaterialSamplerType.SAMPLERTYPE_MASKS)
+        pair = node(made, 'AppendVector')
+        wire(u, pair, 'A')
+        wire(v, pair, 'B')
+        return wire(pair, one, 'UVs')
+    patch = laid(times(plus(x, times(z, .37)), 1 / 1300.0), times(plus(y, times(z, .61)), 1 / 1300.0))
+    runs = laid(times(plus(x, y), 1 / 900.0), times(z, 1 / 1500.0))
+    up = mask(node(made, 'VertexNormalWS'), b=True)
+    upright = clamp(plus(times(wire(up, node(made, 'Abs')), -2.0), 1.3))
+    damp = times((runs, 'G'), upright)
+    base = times(base, mix(made, rgb(made, .5, .47, .43), rgb(made, 1.38, 1.4, 1.44), (patch, 'R')))
+    base = times(base, plus(times(damp, -.62), 1.0))
+    rough = times(rough, plus(times(damp, -.4), 1.0))
+    if mossy:
+        outside = times(clamp(times(plus(x, 1000.0), -.003)), clamp(times(plus(z, 3000.0), .01)))
+        grows = clamp(times(plus(plus((patch, 'R'), times((patch, 'B'), .35)), -.7), 6.0))
+        moss = times(times(grows, clamp(plus(times(up, .7), .5))), outside)
+        base = mix(made, base, mix(made, rgb(made, .022, .034, .01), rgb(made, .07, .095, .026), (patch, 'B')), times(moss, .85))
+        rough = mix(made, rough, value(made, .95), moss)
+    return (base, ''), (rough, '')
 
 
 def window_height(made):
@@ -383,6 +418,8 @@ def castle_look(slot, colour=None, normal=None, surface=None, wind=False):
         rough = packed, 'G'
         if slot == 'Slab':  # worn smooth, so torches shine off it
             rough = join(made, 'Multiply', rough, value(made, .6)), ''
+        if slot in WEATHERED:
+            base, rough = weathered(made, base, rough, slot in ('Wall', 'Rock', 'Cobble', 'Roof'))
         if slot == 'Filth':  # standing water on the undercroft's floors
             wet = puddles(made)
             base = mix(made, base, join(made, 'Multiply', base, value(made, .45)), wet), ''
@@ -398,7 +435,64 @@ def castle_look(slot, colour=None, normal=None, surface=None, wind=False):
     return build
 
 
+WEATHERED = ('Wall', 'Dark', 'Slab', 'Cobble', 'Grime', 'Filth', 'Roof', 'Rock')
 PAINTED = ('Stuff', 'Gold', 'Iron', 'Timber', 'Leaf', 'Rock', 'Marble', 'Cloth', 'Ground')
+
+
+# What the armory and the gear people wear are made of: whose pictures, how bright those are on the whole, how wide one picture is in centimetres, how rough, how metallic.
+STUFFS = {'Stone': ('Wall', .22, 380.0, 1.0, 0.0), 'Flag': ('Slab', .14, 420.0, .7, 0.0), 'Wood': ('Timber', .44, 130.0, .9, 0.0), 'Metal': ('Iron', .48, 90.0, .8, .95), 'Cloth': ('Cloth', .48, 60.0, 1.0, 0.0)}
+
+
+def coloured(stuff, worn):
+    """Any colour of one of those. Things that stay put take the picture from where they stand, and things that are worn from their own corners."""
+    def build(made):
+        prop, kind = unreal.MaterialProperty, unreal.MaterialSamplerType
+        paint = node(made, 'VectorParameter', parameter_name='Color', default_value=unreal.LinearColor(.5, .5, .5, 1.0))
+        if stuff == 'Glow':
+            made.set_editor_property('shading_model', unreal.MaterialShadingModel.MSM_UNLIT)
+            output(join(made, 'Multiply', paint, value(made, 1.6 if worn else 6.0)), prop.MP_EMISSIVE_COLOR)
+            return
+        name, bright, wide, rough, metal = STUFFS[stuff]
+        if worn:
+            where = wire(node(made, 'TextureCoordinate'), node(made, 'Multiply', const_b=100.0 / wide), 'A')  # they come in metres
+        else:
+            point, facing = node(made, 'WorldPosition'), wire(node(made, 'VertexNormalWS'), node(made, 'Abs'))
+            part = lambda source, r, g, b: wire(source, node(made, 'ComponentMask', r=r, g=g, b=b, a=False))
+            flat = join(made, 'Multiply', part(point, True, True, False), part(facing, False, False, True))
+            side = join(made, 'Multiply', part(point, False, True, True), part(facing, True, False, False))
+            front = join(made, 'Multiply', part(point, True, False, True), part(facing, False, True, False))
+            where = join(made, 'Multiply', join(made, 'Add', flat, join(made, 'Add', side, front)), node(made, 'Constant2Vector', r=1.0 / wide, g=-1.0 / wide))
+
+        def sample(end, sampler):
+            one = node(made, 'TextureSample', texture=unreal.load_asset('/Game/Eidolon/Castle/' + name + end), sampler_type=sampler)
+            return wire(where, one, 'UVs')
+        grey = node(made, 'Desaturation')
+        wire(sample('Colour', kind.SAMPLERTYPE_COLOR), grey, '', 'RGB')
+        output(join(made, 'Multiply', join(made, 'Multiply', grey, paint), value(made, 1.0 / bright)), prop.MP_BASE_COLOR)
+        output(sample('Normal', kind.SAMPLERTYPE_NORMAL), prop.MP_NORMAL, 'RGB')
+        packed = sample('Surface', kind.SAMPLERTYPE_MASKS)
+        output(join(made, 'Multiply', (packed, 'G'), value(made, rough)), prop.MP_ROUGHNESS)
+        output(packed, prop.MP_AMBIENT_OCCLUSION, 'R')
+        output(value(made, metal), prop.MP_METALLIC)
+    return build
+
+
+def thin(mesh):
+    """Plainer copies of a plant or a cluster of furniture, shown as it gets further off. Walls have little to spare and would come apart."""
+    plant = mesh.get_name().startswith('Plant')
+    if not plant and 'Props' not in mesh.get_name():
+        return
+    try:
+        if unreal.EditorStaticMeshLibrary.get_number_verts(mesh, 0) < 1800:  # flowers have nothing to lose
+            return
+        steps = ((1.0, 1.0), (.5, .22), (.22, .09)) if plant else ((1.0, 1.0), (.5, .55), (.25, .25))
+        options = unreal.EditorScriptingMeshReductionOptions()
+        options.set_editor_property('auto_compute_lod_screen_size', False)
+        options.set_editor_property('reduction_settings', [unreal.EditorScriptingMeshReductionSettings(percent_triangles=share, screen_size=size) for share, size in steps])
+        unreal.EditorStaticMeshLibrary.set_lods(mesh, options)
+        unreal.EditorAssetLibrary.save_loaded_asset(mesh)
+    except Exception as problem:  # it only costs speed
+        unreal.log_warning('No plainer copies of %s: %s' % (mesh.get_name(), problem))
 
 
 def castle():
@@ -407,6 +501,11 @@ def castle():
     packing = unreal.TextureCompressionSettings
     files = sorted(os.listdir(os.path.join(ART, 'Castle')))
     wanted = []
+    weather = bring('Weather.jpg')
+    weather.set_editor_property('srgb', False)
+    weather.set_editor_property('compression_settings', packing.TC_MASKS)
+    unreal.EditorAssetLibrary.save_loaded_asset(weather)
+    wanted.append('Weather')
     looks = {}  # all the pictures first, since some materials borrow another's
     for slot in [one[:-len('Colour.jpg')] for one in files if one.endswith('Colour.jpg')]:
         colour, normal, surface = bring(slot + 'Colour.jpg'), bring(slot + 'Normal.jpg'), bring(slot + 'Surface.jpg')
@@ -416,16 +515,20 @@ def castle():
             unreal.EditorAssetLibrary.save_loaded_asset(texture)
         looks[slot] = colour, normal, surface
     for slot, (colour, normal, surface) in looks.items():
-        material('M_' + slot, castle_look(slot, colour, normal, surface), 2 if slot in ('Slab', 'Filth', 'Muck', 'Rock') else 1)
+        material('M_' + slot, castle_look(slot, colour, normal, surface), 3 if slot in WEATHERED else 2 if slot == 'Muck' else 1)
         if slot in ('Leaf', 'Stuff'):  # the same again for plants, which move
             material('M_' + slot + 'Wind', castle_look(slot, colour, normal, surface, True))
             wanted.append('M_' + slot + 'Wind')
         wanted += [slot + 'Colour', slot + 'Normal', slot + 'Surface', 'M_' + slot]
+    for stuff in list(STUFFS) + ['Glow']:
+        for what, worn in (('M_Paint', False), ('M_Gear', True)):
+            material(what + stuff, coloured(stuff, worn))
+            wanted.append(what + stuff)
     for slot in ('Glow', 'Water'):
         material('M_' + slot, castle_look(slot), 3)
         wanted.append('M_' + slot)
     for piece in [one for one in files if one.endswith('.fbx')]:
-        bring(piece, fbx(False, True))
+        thin(bring(piece, fbx(False, True)))
         wanted.append(piece[:-4])
     folder = os.path.join(os.path.dirname(ART), 'Content', 'Eidolon', 'Castle')
     lost = [one for one in wanted if not os.path.exists(os.path.join(folder, one + '.uasset'))]
