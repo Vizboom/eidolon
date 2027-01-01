@@ -258,10 +258,10 @@ bool UEidolonModel::Measure()
 	return FMath::Abs(Mirror) > 0.5f && Unit > 0.001f;
 }
 
-void UEidolonModel::Pose(const Eidolon::BodyPose& Now)
+void UEidolonModel::Pose(const Eidolon::BodyPose& Now, float Dt)
 {
 	Eidolon::RigPose Rig;
-	Eidolon::SolveRig(*Bones, Now, Rig);
+	Eidolon::SolveRig(*Bones, Now, Rig, &Memory, Dt);
 	// Unreal stops dead if it is asked to draw a bone turned by something that is not a rotation. Keep the last pose instead.
 	for (int32 i = 0; i < Eidolon::BoneCount; ++i)
 	{

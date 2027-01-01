@@ -61,6 +61,24 @@ namespace Eidolon
 		Vec ShieldAt;
 		Quat ShieldTurn;
 	};
-	/** Needs a pose from an Animator with bFootwork on. */
-	void SolveRig(const RigBind& Bind, const BodyPose& Pose, RigPose& Out);
+	/** How the arms lay a moment ago. An arm can often lie two ways round, and this keeps it from changing its mind between one frame and the next. */
+	struct RigMemory
+	{
+		bool bSet = false;
+		/** In the chest's axes: from shoulder to hand, which way the elbow points, and how each hand is turned. */
+		Vec Line[2], Way[2];
+		Quat Hand[2];
+		/** Which way the handle ran, and how each fist lay round it. */
+		Vec Haft;
+		Quat Grasp[2];
+		/** Which way each forearm lay, where the leading hand was from the chest, and how the weapon was turned. */
+		Vec Fore[2], Held;
+		Quat Weapon;
+		/** How far each forearm has been turned to bring the hand round. */
+		float Twist[2] = {0, 0};
+		/** The shares of that which the upper arm and the forearm have taken. */
+		float Wound[2][2] = {{0.f, 0.f}, {0.f, 0.f}};
+	};
+	/** Needs a pose from an Animator with bFootwork on. Memory is kept from frame to frame, Dt seconds apart, or left out for a pose on its own. */
+	void SolveRig(const RigBind& Bind, const BodyPose& Pose, RigPose& Out, RigMemory* Memory = nullptr, float Dt = 0.f);
 }

@@ -102,7 +102,8 @@ namespace Eidolon
 		Vec Bend(const Vec& A, Vec& End, float Upper, float Lower, const Vec& Way, float Most = 0.998f)
 		{
 			const Vec To = End - A;
-			const float Far = Upper + Lower, D = Bound(Length(To), std::fabs(Upper - Lower) + 0.02f, Far * Most);
+			// Muscle stops a limb from folding quite shut: 143 degrees is as far as an elbow or a knee will go.
+			const float Far = Upper + Lower, D = Bound(Length(To), std::sqrt(Upper * Upper + Lower * Lower - 1.597f * Upper * Lower), Far * Most);
 			const Vec Dir = Unit(To, Vec(0, -1, 0));
 			End = A + Dir * D;
 			const float Along = (Upper * Upper - Lower * Lower + D * D) / (2.f * D), Out = std::sqrt(std::max(0.f, Upper * Upper - Along * Along));
@@ -110,8 +111,20 @@ namespace Eidolon
 		}
 	}
 
-	void SolveRig(const RigBind& Bind, const BodyPose& P, RigPose& Out)
+	/** From ankle to ball of the foot, flat on the floor. Under a long robe the modeller could not see the feet and sometimes pointed the toes inwards or sideways: then go by the other foot, or by most people's. */
+	static Vec ToeOf(const RigBind& Bind, int Foot)
 	{
+		const auto Sound = [&](int i) { const Vec T = Bind.At[i ? BToeR : BToeL] - Bind.At[i ? BFootR : BFootL]; const float Out = std::atan2(i ? -T.X : T.X, T.Z); return Out > -0.05f && Out < 0.7f && std::hypot(T.X, T.Z) > 0.05f; };
+		const Vec Own = Bind.At[Foot ? BToeR : BToeL] - Bind.At[Foot ? BFootR : BFootL];
+		if (Sound(Foot)) return Own;
+		const Vec Other = Bind.At[Foot ? BToeL : BToeR] - Bind.At[Foot ? BFootL : BFootR];
+		return Sound(1 - Foot) ? Vec(-Other.X, Other.Y, Other.Z) : Vec(Foot ? -0.022f : 0.022f, Own.Y, 0.1f);
+	}
+
+	void SolveRig(const RigBind& Bind, const BodyPose& P, RigPose& Out, RigMemory* Memory, float Dt)
+	{
+		const bool bRecall = Memory && Memory->bSet && Dt > 0.f && Dt < 0.2f;
+		RigMemory Now;
 		const Vec* B = Bind.At;
 		const float* V = P.Row.V;
 		// Between blows a two-handed fighter squares up behind his weapon.
@@ -142,21 +155,35 @@ namespace Eidolon
 		{
 			const int Thigh = i ? BThighR : BThighL, Shin = Thigh + 1, Foot = Thigh + 2, Toe = Thigh + 3;
 			const FootPose& F = P.Foot[i];
-			const Vec Ahead(0, 0, 1), Splay = Vec(B[Toe].X - B[Foot].X, 0, B[Toe].Z - B[Foot].Z);
+			const Vec Ahead(0, 0, 1), Sole = ToeOf(Bind, i), Splay(Sole.X, 0, Sole.Z);
 			const Quat Face = Ry(F.Yaw), Flat = Face * Ry(-std::atan2(Splay.X, Splay.Z)); // the model's feet point outwards a little
-			const Quat Tilt = Face * Rx(F.Pitch) * Face.Inverse();
-			const Vec Ball(F.X * Legs, B[Toe].Y + (F.Y + std::max(0.f, -std::sin(F.Pitch)) * 0.17f) * Legs, F.Z * Legs);
-			Vec At = Ball + Tilt * (Flat * (B[Foot] - B[Toe]));
 			Place(Thigh, BHips, Quat());
 			const float Upper = Length(B[Shin] - B[Thigh]), Lower = Length(B[Foot] - B[Shin]);
 			const Vec Front = Unit(Out.Turn[BHips] * Vec(i ? -0.12f : 0.12f, 0, 1) + Face * Ahead, Ahead);
-			const Vec Knee = Bend(Out.At[Thigh], At, Upper, Lower, Front, 0.975f);
-			Out.Turn[Thigh] = Align(Unit(B[Shin] - B[Thigh], Ahead), Ahead, Unit(Knee - Out.At[Thigh], Ahead), Front);
+			// A knee bends about the line across the hips: to the front under him, and upwards once the leg is raised in front.
+			const Vec Lateral = Unit(Cross(Vec(0, 1, 0), Front), Vec(1, 0, 0));
+			float Pitch = F.Pitch;
+			Quat Tilt; Vec At, Knee, Bow;
+			for (int Pass = 0; Pass < 4; ++Pass)
+			{
+				Tilt = Face * Rx(Pitch) * Face.Inverse();
+				const Vec Ball(F.X * Legs, B[Foot].Y + Sole.Y + (F.Y + std::max(0.f, -std::sin(Pitch)) * 0.17f) * Legs, F.Z * Legs);
+				At = Ball - Tilt * (Flat * Sole);
+				Bow = Cross(Unit(At - Out.At[Thigh], Vec(0, -1, 0)), Lateral);
+				Knee = Bend(Out.At[Thigh], At, Upper, Lower, Bow, 0.975f);
+				// An ankle points the toes 52 degrees down from square, or lifts them 30, and then the heel has to come down or up to suit.
+				const float Point = 1.5708f - std::acos(Bound(Dot(Unit(At - Knee, Ahead), Tilt * (Face * Ahead)), -1.f, 1.f)), Over = Point - Bound(Point, -0.52f, 0.91f);
+				if (std::fabs(Over) < 0.01f) break;
+				Pitch -= Over * 0.8f;
+			}
+			// Both halves of the leg turn about one hinge. Going by which way is forward instead would spin the shin round as the heel comes up level behind him.
+			const Vec Leg = Unit(At - Out.At[Thigh], Vec(0, -1, 0)), Hinge = Unit(Cross(Square(Bow, Leg, Ahead), Leg), Vec(1, 0, 0)), Pin(1, 0, 0);
+			Out.Turn[Thigh] = Align(Unit(B[Shin] - B[Thigh], Ahead), Pin, Unit(Knee - Out.At[Thigh], Ahead), Hinge);
 			Out.At[Shin] = Knee;
-			Out.Turn[Shin] = Align(Unit(B[Foot] - B[Shin], Ahead), Ahead, Unit(At - Knee, Ahead), Front);
+			Out.Turn[Shin] = Align(Unit(B[Foot] - B[Shin], Ahead), Pin, Unit(At - Knee, Ahead), Hinge);
 			Out.At[Foot] = At;
 			Out.Turn[Foot] = Tilt * Flat;
-			const float Curl = F.Pitch > 0.f ? F.Pitch * std::min(0.9f, F.Y * 7.f) : F.Pitch; // toes stay flat on the floor as the heel leaves it
+			const float Curl = Pitch > 0.f ? Pitch * std::min(0.9f, F.Y * 7.f) : Pitch; // toes stay flat on the floor as the heel leaves it
 			Place(Toe, Foot, Face * Rx(Curl) * Face.Inverse() * Flat);
 		}
 
@@ -268,13 +295,21 @@ namespace Eidolon
 				const Vec Back = Unit(Vec(-0.1f, 0.6f, -0.78f), Vec());
 				Out.WeaponTurn = Mix(Out.WeaponTurn, Chest * Align(Vec(0, 0, 1), Vec(0, 1, 0), Back, Square(Vec(0, 1, 0), Back, Vec())) * Rz(0.9f), P.Carry);
 			}
+			if (bRecall)
+			{
+				// Steel has weight: it only whips round once a blow is let go.
+				const Quat Before = Chest * Memory->Weapon, Off = Before.Inverse() * Out.WeaponTurn;
+				const float Angle = 2.f * std::acos(Bound(std::fabs(Off.W), 0.f, 1.f)), Most = (P.bLoosed ? 75.f : 34.f) * Dt;
+				if (Angle > Most) Out.WeaponTurn = Mix(Before, Out.WeaponTurn, Most / Angle);
+			}
+			Now.Weapon = Chest.Inverse() * Out.WeaponTurn;
 			Haft = Out.WeaponTurn * Vec(0, 0, 1);
 			Palm = Side * -1.f + (Out.WeaponTurn * Vec(0, -1, 0) + Side) * Ward; // the way the fists face round the handle
 		};
 		const auto Within = [&](const Vec& Spot, int i) // how far Spot has to move to be in reach of hand i
 		{
 			const Vec To = Spot - Out.At[i ? BArmR : BArmL];
-			const float D = Length(To), Most = Reach(i) * 0.96f, Least = 0.24f;
+			const float D = Length(To), Most = Reach(i) * 0.96f, Least = 0.24f + 0.14f * Big;
 			return To * (D > Most ? Most / D - 1.f : D < Least ? Least / std::max(D, 0.01f) - 1.f : 0.f);
 		};
 		const auto Clear = [&](const Vec& Spot) // how far Spot has to move for a fist there to miss the body
@@ -314,6 +349,13 @@ namespace Eidolon
 				Held = Held + Within(Held, 1);
 				Held = Held + Within(Held + Haft * SecondHand, 0) * P.Two;
 			}
+			if (bRecall)
+			{
+				const Vec Last = Out.At[BChest] + Chest * Memory->Held, Off = Held - Last;
+				const float Far = Length(Off), Most = (P.bLoosed ? 45.f : 10.f) * Dt;
+				if (Far > Most) Held = Last + Off * (Most / Far);
+			}
+			Now.Held = Chest.Inverse() * (Held - Out.At[BChest]);
 			Goal[1] = Held;
 			{
 				// The free left arm: thrown out for balance, or pumping with the stride.
@@ -343,6 +385,7 @@ namespace Eidolon
 			}
 		};
 
+		Quat Spare; // how far the right wrist was kept from bending, which the weapon has to go along with
 		const auto Arms = [&]
 		{
 			for (int i = 0; i < 2; ++i)
@@ -363,20 +406,61 @@ namespace Eidolon
 				// The wrist depends on how the hand turns and the hand on the forearm, so settle them together.
 				Vec Fly = Unit(Goal[i] - Shoulder, Down), Elbow, Wrist;
 				Quat Turn;
+				// The elbow swings round the line from shoulder to hand no faster than an arm can turn, starting from where that line carried it.
+				Vec Was;
+				if (bRecall) Was = Square(Between(Chest * Memory->Line[i], Line) * (Chest * Memory->Way[i]), Line, Way);
+				const auto Steady = [&]
+				{
+					Way = Square(Way, Line, Natural);
+					if (!bRecall) return;
+					const float Off = std::atan2(Dot(Cross(Was, Way), Line), Dot(Was, Way)), Most = (P.bLoosed ? 24.f : 13.f) * Dt;
+					if (std::fabs(Off) > Most) Way = About(Line, Bound(Off, -Most, Most)) * Was;
+				};
+				Steady();
 				for (int Pass = 0; Pass < 7; ++Pass)
 				{
-					if (Hold < 1.f) Turn = Align(Bind.Along[i], Bind.Haft[i], Fly, P.One > 0.f ? Chest * Vec(0, 1, 0) : Chest * Vec(-Side * 0.25f * P.Carry, 0.3f + 0.6f * P.Carry, 1));
+					if (Hold < 1.f)
+					{
+						// An empty hand hangs with its thumb to the front, or up once the arm is raised. In line with the arm neither means anything, and the thumb lies opposite the elbow.
+						const Vec Thumb = P.One > 0.f ? Chest * Vec(0, 1, 0) : Chest * Vec(-Side * 0.25f * P.Carry, 0.3f + 0.6f * P.Carry, 1), Part = Thumb - Fly * Dot(Thumb, Fly);
+						const float K = P.One > 0.f ? 1.f : Bound((Length(Part) - 0.25f) / 0.45f, 0.f, 1.f);
+						Turn = Align(Bind.Along[i], Bind.Haft[i], Fly, Unit(Unit(Part, Thumb) * K - Square(Way, Fly, Thumb) * (1.f - K), Thumb));
+					}
 					if (Hold > 0.f)
 					{
 						const Vec Across = Fly - Haft * Dot(Fly, Haft);
 						// With the handle in line with the forearm the hand could lie any way round it, so the pull of the palm fades out rather than fight the arm over it.
 						const float Lined = i ? 0.f : Bound(1.f - Length(Across) / 0.3f, 0.f, 1.f);
 						Quat Grasp = Align(Bind.Haft[i], Bind.Along[i], Haft, Across + Palm * (0.15f * (1.f - Lined) * (1.f - P.Carry)));
+						if (bRecall)
+						{
+							// A fist slides round the handle only so fast.
+							const Quat Before = Between(Chest * Memory->Haft, Haft) * (Chest * Memory->Grasp[i]);
+							const Vec From = Square(Before * Bind.Along[i], Haft, Fly), To = Square(Grasp * Bind.Along[i], Haft, Fly);
+							const float Off = std::atan2(Dot(Cross(From, To), Haft), Dot(From, To)), Most = (P.bLoosed ? 30.f : 20.f) * Dt;
+							if (std::fabs(Off) > Most) Grasp = About(Haft, Bound(Off, -Most, Most) - Off) * Grasp;
+						}
+						Now.Grasp[i] = Chest.Inverse() * Grasp;
 						// The handle lies slantwise across the palm, which keeps the wrist nearly straight.
 						const Vec Points = Grasp * Bind.Along[i];
 						const float Off = std::acos(Bound(Dot(Points, Fly), -1.f, 1.f));
 						Grasp = Mix(Quat(), Between(Points, Fly), std::min(0.6f, 0.6f / std::max(0.01f, Off)) * Bound((2.7f - Off) / 0.9f, 0.f, 1.f)) * Grasp;
 						Turn = Hold < 1.f ? Mix(Turn, Grasp, Hold) : Grasp;
+					}
+					if (bRecall && Hold < 1.f)
+					{
+						// A loose hand turns over no quicker than a wrist can.
+						const Quat Before = Between(Chest * Memory->Fore[i], Fly) * (Chest * Memory->Hand[i]), Off = Before.Inverse() * Turn;
+						const float Angle = 2.f * std::acos(Bound(std::fabs(Off.W), 0.f, 1.f)), Most = (16.f + 60.f * Hold) * Dt;
+						if (Angle > Most) Turn = Mix(Before, Turn, Most / Angle);
+					}
+					{
+						// A wrist will not bend much past 50 degrees. Short of that the handle shifts in the fist.
+						const Vec Points = Turn * Bind.Along[i];
+						const float Off = std::acos(Bound(Dot(Points, Fly), -1.f, 1.f)), Most = 0.7f, Give = 0.25f;
+						const Quat Back = Off > Most ? Mix(Quat(), Between(Points, Fly), (Off - Most - Give * std::tanh((Off - Most) / Give)) / Off) : Quat();
+						Turn = Back * Turn;
+						if (i) Spare = Back;
 					}
 					Wrist = Goal[i] - Turn * Bind.Grip[i];
 					Elbow = Bend(Shoulder, Wrist, UL, FL, Way);
@@ -389,20 +473,39 @@ namespace Eidolon
 						if (K < 1.f && L.Y < 0.1f) Push = Push + Chest * (Vec(L.X + Side * 0.08f, 0.03f, L.Z + 0.06f) * ((1.f - K) * 14.f));
 					}
 					Way = Unit(Way + Push, Way);
+					Steady();
 					Fly = Unit(Fly + Unit(Wrist - Elbow, Down), Down);
 				}
 				// The models stand with their thumbs forward and their elbows pointing straight back.
 				const Vec BindWay = Square(Vec(0, 0, -1), Unit(B[Hand] - B[Upper], Down), Down), Down1 = Unit(Elbow - Shoulder, Down), Down2 = Unit(Wrist - Elbow, Down);
-				const Vec Bulge = Square(Way, Unit(Wrist - Shoulder, Down), Way); // the way the bent arm bulges: unlike Way itself, never in line with either half of it
+				// Both halves turn about the one hinge. Going by the way the bent arm bulges would turn the forearm over when a long upper arm is folded tight.
+				const Vec Span = Unit(Wrist - Shoulder, Down), Elbows = Cross(Span, Square(Way, Span, Way));
 				Out.At[Fore] = Elbow;
-				const Quat Plain = Align(Unit(B[Hand] - B[Fore], Down), BindWay, Down2, Bulge), Full = Align(Unit(B[Hand] - B[Fore], Down), Bind.Haft[i], Down2, Turn * Bind.Haft[i]);
+				const Quat Plain = Align(Unit(B[Hand] - B[Fore], Down), BindWay, Down2, Cross(Elbows, Down2));
 				// The whole arm turns to bring the hand round, so that nothing twists at the wrist. An arm turns further one way than the other.
-				const Vec From = Square(Plain * Vec(0, 0, 1), Down2, Way), To = Square(Full * Vec(0, 0, 1), Down2, Way);
-				const float Middle = (i ? 1.2f : -1.5f) * Hold, Raw = std::atan2(Dot(Cross(From, To), Down2), Dot(From, To)), Twisted = Middle + std::remainder(Raw - Middle, 6.2831853f);
-				Out.Turn[Upper] = About(Down1, Twisted * 0.25f * Hold) * Align(Unit(B[Fore] - B[Upper], Down), BindWay, Down1, Bulge);
-				Out.Turn[Fore] = About(Down2, Twisted * (0.5f + 0.38f * Hold)) * Plain;
+				const Quat Over = Plain.Inverse() * Turn;
+				const Vec Bone = Unit(B[Hand] - B[Fore], Down);
+				const float Middle = (i ? 1.2f : -1.5f) * Hold, Raw = std::remainder(2.f * std::atan2(Dot(Vec(Over.X, Over.Y, Over.Z), Bone), Over.W), 6.2831853f); // however the wrist is bent, this much of it is a turn about the forearm
+				float Twisted = Middle + std::remainder(Raw - Middle, 6.2831853f);
+				if (bRecall)
+				{
+					// Stay with the way round it was going, a little past where it would otherwise change over.
+					const float Last = Memory->Twist[i], On = Last + std::remainder(Raw - Last, 6.2831853f);
+					if (std::fabs(On - Middle) < 3.7f) Twisted = On;
+				}
+				// The share of the turn that the upper arm takes, and the forearm. When the way round changes each goes the short way to its new place, rather than the whole arm unwinding.
+				float Wound[2] = {Twisted * 0.25f * Hold, Twisted * (0.5f + 0.38f * Hold)};
+				for (int Part = 0; Part < 2; ++Part)
+				{
+					const float Most = (P.bLoosed ? 44.f : 22.f) * Dt;
+					if (bRecall) Wound[Part] = Memory->Wound[i][Part] + Bound(std::remainder(Wound[Part] - Memory->Wound[i][Part], 6.2831853f), -Most, Most);
+					Now.Wound[i][Part] = Wound[Part];
+				}
+				Now.Line[i] = Chest.Inverse() * Line; Now.Way[i] = Chest.Inverse() * Square(Way, Line, Natural); Now.Hand[i] = Chest.Inverse() * Turn; Now.Twist[i] = Twisted; Now.Fore[i] = Chest.Inverse() * Down2;
+				Out.Turn[Upper] = About(Down1, Wound[0]) * Align(Unit(B[Fore] - B[Upper], Down), BindWay, Down1, Cross(Elbows, Down1));
+				Out.Turn[Fore] = About(Down2, Wound[1]) * Plain;
 				Out.At[i ? BRollR : BRollL] = Elbow;
-				Out.Turn[i ? BRollR : BRollL] = About(Down2, Twisted * 0.25f * Hold) * Plain; // as far round as the upper arm, so the elbow only bends
+				Out.Turn[i ? BRollR : BRollL] = About(Down2, Wound[0]) * Plain; // as far round as the upper arm, so the elbow only bends
 				Out.At[Hand] = Wrist;
 				Out.Turn[Hand] = Turn;
 			}
@@ -425,6 +528,8 @@ namespace Eidolon
 			if (Length(Short) < 0.004f) break;
 			for (Vec& G : Goal) G = G - Short;
 		}
+		if (Memory) { *Memory = Now; Memory->Haft = Chest.Inverse() * Haft; Memory->bSet = true; }
+		if (!P.bArcher) Out.WeaponTurn = Mix(Spare, Quat(), P.Two) * Out.WeaponTurn;
 		Out.WeaponAt = Out.At[BHandR] + Out.Turn[BHandR] * Bind.Grip[1];
 		Out.ShieldAt = Out.At[BHandL] + Out.Turn[BHandL] * Bind.Grip[0];
 		const Vec Top = Out.Turn[BHandL] * Bind.Haft[0];

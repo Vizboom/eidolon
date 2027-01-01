@@ -269,7 +269,7 @@ void AEidolonFighter::Tick(float DeltaSeconds)
 	HeadTurn = FMath::FInterpTo(HeadTurn, Turned, Dt, 6.f);
 	Pose.HeadY += HeadTurn;
 	// Posing is the costly part, and there are very many enemies. It is skipped for whoever stands idle where nobody can see.
-	if (Model && (Posed < 3 || bFighting || bAlert || bFallen || WasRecentlyRendered(0.3f))) { Model->Pose(Pose); ++Posed; }
+	if (Model && (Posed < 3 || bFighting || bAlert || bFallen || WasRecentlyRendered(0.3f))) { Model->Pose(Pose, Dt); ++Posed; }
 	else if (!Model) ApplyPose(Pose);
 	if (Model && FlashLeft > 0.f)
 	{

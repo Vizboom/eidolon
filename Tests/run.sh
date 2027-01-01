@@ -1,12 +1,20 @@
 #!/bin/sh
-# Compiles the engine-free core with strict warnings and runs its checks. Needs clang++ or g++, not Unreal.
-set -e
-cd "$(dirname "$0")"
+# Compiles the engine-free core with strict warnings and runs its checks, all at once. Needs clang++ or g++, not Unreal.
+cd "$(dirname "$0")" || exit 1
 OUT="$(mktemp -d)"
 trap 'rm -rf "$OUT"' EXIT
-"${CXX:-clang++}" -std=c++14 -O1 -Wall -Wextra -Wshadow -Werror CoreTest.cpp ../Source/Eidolon/Core/EidolonCore.cpp ../Source/Eidolon/Core/EidolonRig.cpp ../Source/Eidolon/Core/EidolonSound.cpp -o "$OUT/coretest"
-"$OUT/coretest"
-"${CXX:-clang++}" -std=c++14 -O1 -Wall -Wextra -Wshadow -Werror UiTest.cpp ../Source/Eidolon/Core/EidolonCore.cpp ../Source/Eidolon/Core/EidolonLoot.cpp ../Source/Eidolon/Core/EidolonTalents.cpp ../Source/Eidolon/Core/EidolonUI.cpp -o "$OUT/uitest"
-"$OUT/uitest"
-"${CXX:-clang++}" -std=c++14 -O1 -Wall -Wextra -Wshadow -Werror LootTest.cpp ../Source/Eidolon/Core/EidolonCore.cpp ../Source/Eidolon/Core/EidolonLoot.cpp ../Source/Eidolon/Core/EidolonTalents.cpp -o "$OUT/loottest"
-"$OUT/loottest"
+CORE=../Source/Eidolon/Core
+check() # name, then the core files it needs
+{
+	NAME="$1"; shift
+	"${CXX:-clang++}" -std=c++14 -O1 -Wall -Wextra -Wshadow -Werror "$NAME.cpp" "$@" -o "$OUT/$NAME" && "$OUT/$NAME"
+}
+check CoreTest $CORE/EidolonCore.cpp $CORE/EidolonRig.cpp $CORE/EidolonSound.cpp > "$OUT/core.txt" 2>&1 & CORE_JOB=$!
+check UiTest $CORE/EidolonCore.cpp $CORE/EidolonLoot.cpp $CORE/EidolonTalents.cpp $CORE/EidolonUI.cpp > "$OUT/ui.txt" 2>&1 & UI_JOB=$!
+check LootTest $CORE/EidolonCore.cpp $CORE/EidolonLoot.cpp $CORE/EidolonTalents.cpp > "$OUT/loot.txt" 2>&1 & LOOT_JOB=$!
+BAD=0
+wait $CORE_JOB || BAD=1
+wait $UI_JOB || BAD=1
+wait $LOOT_JOB || BAD=1
+cat "$OUT/core.txt" "$OUT/ui.txt" "$OUT/loot.txt"
+exit $BAD

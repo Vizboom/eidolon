@@ -115,6 +115,8 @@ namespace Eidolon
 		float Lag, Cock;
 		/** How far the leading hand is carried ahead round the body as a sideways cut lands, so that the lower hand follows it through. Positive to his left. */
 		float Lead;
+		/** From the moment a blow is let go until its follow-through is over. */
+		bool bLoosed;
 		/** How far round the blade is gripped, so that its edge leads. */
 		float Roll;
 		/** The wind-up: 1 with the blade drawn back over his left shoulder, -1 over his right. */

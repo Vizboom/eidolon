@@ -228,6 +228,7 @@ namespace Eidolon
 		Out.Row = Row;
 		const bool bBlow = Move && !(bFootwork && (Last == "kick" || (bShield && (Last == "bash" || Last == "roar")))) && !(bFootwork && bBrute && !bHold && ActT > Dur[0] + Dur[1] + Dur[2]); // done from behind his guard; and a brute goes straight back to his from the end of a blow
 		Out.Ready = Lerp(Out.Ready, bBlow ? 0.f : 1.f, std::min(1.f, Dt * (bBlow ? 13.f : 6.f)));
+		Out.bLoosed = Move && CurPhase > 0;
 		Out.Reach = Lerp(Out.Reach, Move && CurPhase > 0 ? 1.f : 0.f, std::min(1.f, Dt * (CurPhase == 1 ? 26.f : 7.f)));
 		Out.LegRX = R; Out.LegRZ = -W * SH - Low; Out.LegLX = L; Out.LegLZ = W * SH + Low;
 		Out.RigY = std::fabs(std::cos(Walk)) * (bBrute ? 0.1f : 0.03f + 0.06f * Run) * A - Sink * (1.f - Mv.Air) - std::max(-0.04f, V[11]) * 0.6f;
@@ -441,6 +442,12 @@ namespace Eidolon
 			if (bLanded && F.Y < (bPacing ? 0.02f : 0.09f)) F.Y = 0; // down with the rest of him
 			if (i && V[12] != 0.f) { Chase(-0.11f, std::max(0.05f, 0.9f - 0.85f * std::cos(V[12])), Hips - 0.85f * std::sin(V[12]), V[12] < 0.f ? -0.7f : 0.6f, 0, 45); continue; }
 			if (Spin != 0.f && !bPacing) { Chase(HomeX[i], 0.03f, HomeZ[i], 0.35f, HomeYaw[i], 28); continue; }
+			if (Spin != 0.f)
+			{
+				// Spinning on the run, his feet go round with him.
+				const FootPose At = Path(i, P); const float C = std::cos(Spin), N = std::sin(Spin);
+				Chase(At.X * C + At.Z * N, std::max(0.03f, At.Y * 0.6f), At.Z * C - At.X * N, At.Pitch * 0.6f, At.Yaw + Spin, 40); continue;
+			}
 
 			if (F.bStep && F.bStride != bPacing) // set off, or stopped, with this foot in the air
 			{

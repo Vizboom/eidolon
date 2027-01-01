@@ -22,7 +22,7 @@ public:
 	/** Put the model called Name, from /Game/Eidolon/Name, on Body with Weapon in Hand, and Shield, if it has one, on the left arm. Returns null, changing nothing, if it has not been imported. */
 	static UEidolonModel* Dress(AActor* Wearer, USceneComponent* Body, USceneComponent* Hand, const FString& Name, const FString& Weapon, const FString& Shield = FString());
 	/** Pose every bone, and move Hand to where the weapon is held. */
-	void Pose(const Eidolon::BodyPose& Now);
+	void Pose(const Eidolon::BodyPose& Now, float Dt = 0.f);
 	/** Put on the gear of Eidolon::Loot::Progress::Worn for one hero, which has to be the one this model is of. Only a change costs anything. */
 	void Wear(int32 Hero, const Eidolon::Loot::Thing* Worn);
 	/** Light the whole body by this much, for a hit. */
@@ -51,6 +51,7 @@ private:
 	FVector Left = FVector::ZeroVector, Up = FVector::ZeroVector, Ahead = FVector::ZeroVector, Origin = FVector::ZeroVector;
 	float Unit = 100.f, Mirror = 1.f;
 	bool bSaidBroken = false;
+	Eidolon::RigMemory Memory;
 	TArray<FQuat> BindTurn;
 	TArray<FVector> BindScale;
 };

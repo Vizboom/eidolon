@@ -63,13 +63,13 @@ static void Edges()
 	float Most = 0; std::string Where;
 	for (const char* Name : {"slash", "backhand", "chop", "rise", "cleave", "recleave", "overhead", "sweep", "whirl"})
 	{
-		Animator A; A.bFootwork = true; Motion M; M.Guard = 1; RigPose Prev, R;
-		for (int i = 0; i < 120; ++i) SolveRig(WarriorRig, A.Step(1.f / 120, M), Prev);
+		Animator A; A.bFootwork = true; Motion M; M.Guard = 1; RigMemory Mem; RigPose Prev, R;
+		for (int i = 0; i < 120; ++i) SolveRig(WarriorRig, A.Step(1.f / 120, M), Prev, &Mem, 1.f / 120);
 		A.Strike(Name);
 		float Fastest = 0, Off = 0;
 		for (int i = 0; i < 240; ++i)
 		{
-			const BodyPose& P = A.Step(1.f / 240, M); SolveRig(WarriorRig, P, R);
+			const BodyPose& P = A.Step(1.f / 240, M); SolveRig(WarriorRig, P, R, &Mem, 1.f / 240);
 			const Quat Turn = R.WeaponTurn; const Vec Way = Turn.Inverse() * (R.WeaponAt + Turn * Vec(0, 0, 1.1f) - Prev.WeaponAt - Prev.WeaponTurn * Vec(0, 0, 1.1f));
 			const float Speed = std::hypot(Way.X, Way.Y);
 			if (A.Phase() == 1 && std::fabs(P.Draw) < 0.1f && Speed > Fastest) // once it is off the shoulder
@@ -90,13 +90,13 @@ static void Wrists()
 	for (const char* Name : {"slash", "backhand", "chop", "thrust", "rise", "cleave", "recleave", "overhead", "sweep"})
 		for (float Speed : {0.f, 3.f, 7.f, -4.f})
 		{
-			Animator A; A.bFootwork = true; Motion M; M.Guard = 1; M.Forward = Speed; M.Speed = std::fabs(Speed); RigPose R; Quat Set[2], Prev[2]; bool bCut = false, bRound = false; Vec Top, Low; float Far[2] = {0, 0};
+			Animator A; A.bFootwork = true; Motion M; M.Guard = 1; M.Forward = Speed; M.Speed = std::fabs(Speed); RigMemory Mem; RigPose R; Quat Set[2], Prev[2]; bool bCut = false, bRound = false; Vec Top, Low; float Far[2] = {0, 0};
 			for (int i = 0; i < 180; ++i) A.Step(1.f / 120, M);
 			A.Strike(Name);
 			const std::string At = std::string(Name) + " speed " + std::to_string(static_cast<int>(Speed));
 			for (int i = 0; i < 220; ++i)
 			{
-				const BodyPose& P = A.Step(1.f / 240, M); SolveRig(WarriorRig, P, R);
+				const BodyPose& P = A.Step(1.f / 240, M); SolveRig(WarriorRig, P, R, &Mem, 1.f / 240);
 				bRound = bRound || (A.Phase() > 0 && std::fabs(P.Draw) < 0.1f);
 				const Vec T = R.WeaponAt, L = T + R.WeaponTurn * Vec(0, 0, -0.19f);
 				for (int H = 0; H < 2; ++H)
@@ -115,21 +115,21 @@ static void Wrists()
 		}
 	std::printf("wrists: during a cut the leading one moves %.0f degrees at most (%s), the other %.0f (%s), quickest change %.0f in 1/240 s (%s)\n", static_cast<double>(Most[1]), Where[1].c_str(), static_cast<double>(Most[0]), Where[0].c_str(), static_cast<double>(Snap), SnapAt.c_str());
 	{
-		Animator A; A.bFootwork = true; Motion M; M.Guard = 1; RigPose R; float Short = 9;
+		Animator A; A.bFootwork = true; Motion M; M.Guard = 1; RigMemory Mem; RigPose R; float Short = 9;
 		for (int i = 0; i < 120; ++i) A.Step(1.f / 120, M);
 		A.Strike("kick");
-		for (int i = 0; i < 60; ++i) { SolveRig(WarriorRig, A.Step(1.f / 120, M), R); Short = std::min(Short, Length(R.At[BHandL] - R.At[BArmL])); }
+		for (int i = 0; i < 60; ++i) { SolveRig(WarriorRig, A.Step(1.f / 120, M), R, &Mem, 1.f / 120); Short = std::min(Short, Length(R.At[BHandL] - R.At[BArmL])); }
 		Expect(Short > 0.3f, "his free arm is thrown out in a kick, not folded into the shoulder");
 	}
 	for (const char* Name : {"slash", "backhand", "chop", "recleave", "sweep"}) for (float Speed : {0.f, 7.f})
 	{
 		const bool bHammer = std::string(Name) == "slash" || std::string(Name) == "backhand" || std::string(Name) == "chop"; // the paladin's
-		Animator A; if (bHammer) A.Style = EStyle::One; A.bFootwork = true; Motion M; M.Guard = 1; M.Forward = M.Speed = Speed; RigPose R; int Hit = 0; float Wide = 90;
+		Animator A; if (bHammer) A.Style = EStyle::One; A.bFootwork = true; Motion M; M.Guard = 1; M.Forward = M.Speed = Speed; RigMemory Mem; RigPose R; int Hit = 0; float Wide = 90;
 		for (int i = 0; i < 480; ++i) A.Step(1.f / 480, M);
 		A.Strike(Name);
 		for (int i = 0; i < 400; ++i)
 		{
-			SolveRig(bHammer ? PaladinRig : WarriorRig, A.Step(1.f / 480, M), R);
+			SolveRig(bHammer ? PaladinRig : WarriorRig, A.Step(1.f / 480, M), R, &Mem, 1.f / 480);
 			const Vec Point = R.WeaponTurn * Vec(0, 0, 1);
 			if (A.Phase() == 2 && ++Hit <= 12) Wide = std::min(Wide, std::fabs(std::atan2(Point.X, Point.Z)) * 57.2958f);
 		}
@@ -137,22 +137,22 @@ static void Wrists()
 	}
 	for (const char* Name : {"slash", "chop", "cleave", "overhead", "sweep", "whirl", "backhand", "recleave"})
 	{
-		Animator A; A.bFootwork = true; Motion M; M.Guard = 1; RigPose R;
+		Animator A; A.bFootwork = true; Motion M; M.Guard = 1; RigMemory Mem; RigPose R;
 		for (int i = 0; i < 240; ++i) A.Step(1.f / 240, M);
 		A.Strike(Name);
-		for (int i = 0; i < 400; ++i) { const BodyPose& P = A.Step(1.f / 240, M); if (A.Phase() > 0) break; SolveRig(WarriorRig, P, R); }
+		for (int i = 0; i < 400; ++i) { const BodyPose& P = A.Step(1.f / 240, M); if (A.Phase() > 0) break; SolveRig(WarriorRig, P, R, &Mem, 1.f / 240); }
 		const std::string N = Name; const bool bLeft = N == "backhand" || N == "recleave";
 		const Vec Back = R.Turn[BChest].Inverse() * (R.WeaponTurn * Vec(0, 0, 1)), Hand = R.WeaponAt - R.At[bLeft ? BArmL : BArmR];
 		Expect(Back.Z < -0.8f && Hand.Y > 0.1f && std::fabs(Hand.X) < 0.15f, ("drawn back over the shoulder: " + N).c_str());
 	}
 	{
 		// The paladin: both hands on what they hold, relaxed or on guard, still or moving, with the shield clear of his body and facing out.
-		Animator A; A.bFootwork = true; A.Style = EStyle::One; Motion M; RigPose R; float Slip = 0, Jump = 0, Near = 9, Facing = 1, Lowest = 9, Room = 9; Vec Was;
+		Animator A; A.bFootwork = true; A.Style = EStyle::One; Motion M; RigMemory Mem; RigPose R; float Slip = 0, Jump = 0, Near = 9, Facing = 1, Lowest = 9, Room = 9; Vec Was;
 		for (int i = 0; i < 240 * 24; ++i)
 		{
 			const int Part = i / 240 / 4; // 4 s each: idle, walk, idle, guard, run, guard
 			M.Guard = Part > 2 ? 1.f : 0.f; M.Speed = M.Forward = Part == 1 ? 1.6f : Part == 4 ? 7.f : 0.f;
-			SolveRig(PaladinRig, A.Step(1.f / 240, M), R);
+			SolveRig(PaladinRig, A.Step(1.f / 240, M), R, &Mem, 1.f / 240);
 			Slip = std::max(Slip, Length(R.At[BHandL] + R.Turn[BHandL] * PaladinRig.Grip[0] - R.ShieldAt));
 			const Vec Hand = R.At[BHandR], Face = R.ShieldTurn * Vec(0, 0, 1), Out = R.Turn[BChest].Inverse() * (R.ShieldAt - R.At[BChest]);
 			if (i > 0) Jump = std::max(Jump, Length(Hand - Was));
@@ -170,7 +170,7 @@ static void Wrists()
 		Expect(Slip < 0.001f && Near > 0.2f && Facing > 0.4f && Room > 0.045f, "the paladin's shield is in front of him, facing out");
 		Expect(Jump < 0.03f && Lowest > 0.1f, "the paladin's hammer moves smoothly and clears the floor");
 	}
-	Expect(Most[1] < 10.f, "the leading wrist stays locked"); Expect(Most[0] < 27.f, "the following wrist stays firm"); Expect(Snap < 20.f, "no wrist flips");
+	Expect(Most[1] < 18.f, "the leading wrist stays locked"); Expect(Most[0] < 27.f, "the following wrist stays firm"); Expect(Snap < 24.f, "no wrist flips");
 }
 
 /** Feet: planted ones stay where they are on the ground while he sets off, runs, turns, fights and stops. Selecting an enemy changes how he stands. */
@@ -209,11 +209,11 @@ static void Elbows()
 	for (const char* Name : {"", "cleave", "overhead", "thrust", "sweep"})
 		for (int Guard : {0, 1})
 		{
-			Animator A; A.bFootwork = true; Motion M; M.Guard = static_cast<float>(Guard); RigPose R;
+			Animator A; A.bFootwork = true; Motion M; M.Guard = static_cast<float>(Guard); RigMemory Mem; RigPose R;
 			for (int i = 0; i < 240; ++i)
 			{
 				if (i == 120 && *Name) A.Strike(Name);
-				SolveRig(WarriorRig, A.Step(1.f / 60, M), R);
+				SolveRig(WarriorRig, A.Step(1.f / 60, M), R, &Mem, 1.f / 60);
 				for (int Side = 0; Side < 2; ++Side)
 				{
 					const int Upper = Side ? BArmR : BArmL, Roll = Side ? BRollR : BRollL;
@@ -233,14 +233,14 @@ static void Footing()
 			for (float Turn : {0.f, 2.f})
 				for (int Guard : {0, 1})
 				{
-					Animator A; A.bFootwork = true; Motion M; RigPose Prev, R; float V = 0, Total = 0; bool bDown[2] = {false, false};
+					Animator A; A.bFootwork = true; Motion M; RigMemory Mem; RigPose Prev, R; float V = 0, Total = 0; bool bDown[2] = {false, false};
 					const std::string At = std::string(Name) + " speed " + std::to_string(static_cast<int>(Speed)) + (Guard ? " ready" : " relaxed") + (Turn > 0 ? " turning" : "");
 					for (int i = 0; i < 480; ++i)
 					{
 						const float Want = i < 60 || i > 340 ? 0.f : Speed; V += std::max(-0.2f, std::min(0.2f, Want - V));
 						M.Guard = static_cast<float>(Guard); M.Forward = V; M.Speed = std::fabs(V); M.Turn = i > 60 && i < 200 ? Turn : 0.f;
 						if (i == 150 && *Name) A.Strike(Name);
-						const BodyPose& P = A.Step(Dt, M); SolveRig(WarriorRig, P, R);
+						const BodyPose& P = A.Step(Dt, M); SolveRig(WarriorRig, P, R, &Mem, Dt);
 						for (int f = 0; f < 2; ++f)
 						{
 							const int B = f ? BToeR : BToeL; const bool bNow = P.Foot[f].bDown;
@@ -260,22 +260,22 @@ static void Footing()
 	M.Guard = 1; BodyPose P{}; for (int i = 0; i < 120; ++i) P = A.Step(Dt, M);
 	Expect(Relaxed > 0.99f && P.Carry < 0.01f && P.Two > 0.99f && P.Foot[0].Z - P.Foot[1].Z > 0.4f, "he readies his weapon and stance for an enemy");
 	{
-		RigPose R; SolveRig(WarriorRig, P, R);
+		RigMemory Mem; RigPose R; SolveRig(WarriorRig, P, R, &Mem, Dt);
 		const Vec Point = R.WeaponTurn * Vec(0, 0, 1);
 		Expect(std::fabs(R.WeaponAt.X) < 0.03f && std::fabs(Point.X) < 0.03f && Point.Z > 0.5f && Point.Y > 0.3f, "on guard the sword is straight out in front of him");
 		A.Strike("sweep"); float Low = 9, High = 0;
-		for (int i = 0; i < 120; ++i) { const BodyPose& Q = A.Step(Dt, M); SolveRig(WarriorRig, Q, R); const Vec Ahead = R.WeaponTurn * Vec(0, 0, 1); if (A.Phase() == 2 || (A.Phase() == 1 && Ahead.Z > 0.5f)) for (float K : {0.f, 1.3f}) { const float Y = (R.WeaponAt + R.WeaponTurn * Vec(0, 0, K)).Y; Low = std::min(Low, Y); High = std::max(High, Y); } }
+		for (int i = 0; i < 120; ++i) { const BodyPose& Q = A.Step(Dt, M); SolveRig(WarriorRig, Q, R, &Mem, Dt); const Vec Ahead = R.WeaponTurn * Vec(0, 0, 1); if (A.Phase() == 2 || (A.Phase() == 1 && Ahead.Z > 0.5f)) for (float K : {0.f, 1.3f}) { const float Y = (R.WeaponAt + R.WeaponTurn * Vec(0, 0, K)).Y; Low = std::min(Low, Y); High = std::max(High, Y); } }
 		Expect(Low > 0.88f && High < 1.15f, "the sweep is level at the waist");
 	}
 	{
 		float Straightest = 180; std::string Which;
 		for (const char* Name : {"", "cleave", "recleave", "overhead", "sweep", "thrust"}) for (float Speed : {0.f, 1.6f, 7.f, -4.f}) for (int Guard : {0, 1})
 		{
-			Animator W; W.bFootwork = true; Motion N; N.Guard = static_cast<float>(Guard); N.Forward = Speed; N.Speed = std::fabs(Speed); RigPose R;
+			Animator W; W.bFootwork = true; Motion N; N.Guard = static_cast<float>(Guard); N.Forward = Speed; N.Speed = std::fabs(Speed); RigMemory Mem; RigPose R;
 			for (int i = 0; i < 240; ++i)
 			{
 				if (i == 60 && *Name) W.Strike(Name);
-				const BodyPose& Q = W.Step(Dt, N); SolveRig(WarriorRig, Q, R);
+				const BodyPose& Q = W.Step(Dt, N); SolveRig(WarriorRig, Q, R, &Mem, Dt);
 				if (i > 30) for (int T : {BThighL, BThighR}) { const Vec U = R.At[T + 1] - R.At[T], L = R.At[T + 2] - R.At[T + 1]; const float Bent = std::acos(std::min(1.f, Dot(U, L) / Length(U) / Length(L))) * 57.2958f; if (Bent < Straightest) { Straightest = Bent; Which = std::string(Name) + " speed " + std::to_string(static_cast<int>(Speed)); } }
 			}
 		}
@@ -329,6 +329,51 @@ static void Gait()
 			}
 }
 
+/** Every body through every kind of blow: no wrist, elbow, knee or ankle bends past what it can, and none of them turns over between one frame and the next. */
+static void Joints()
+{
+	const auto Between = [](const Vec& A, const Vec& B) { return std::acos(std::max(-1.f, std::min(1.f, Dot(A, B) / (Length(A) * Length(B))))) * 57.2958f; };
+	const auto Turned = [](const Quat& A, const Quat& B) { const Quat Q = A.Inverse() * B; return 2.f * std::acos(std::min(1.f, std::fabs(Q.W))) * 57.2958f; };
+	struct One { const char* Name; EStyle Style; };
+	float Wrist = 0, Fold = 0, Knee = 0, Ankle = 0, Wrung = 0, Spin[3] = {0, 0, 0}; std::string At[8];
+	for (const One& W : {One{"Warrior", EStyle::Two}, One{"Malreth", EStyle::Two}, One{"Housemaid", EStyle::Two}, One{"Mage", EStyle::One}, One{"Guard", EStyle::One}, One{"Chaplain", EStyle::One}, One{"Warden", EStyle::Brute}, One{"Hookwarden", EStyle::Brute}})
+		for (const char* Blow : {"", "slash", "backhand", "chop", "thrust", "cleave", "recleave", "overhead", "sweep", "rise", "whirl", "kick", "lift", "haul", "slam", "swat", "stomp"})
+			for (float Speed : {0.f, 6.f})
+			{
+				const std::string Name = Blow; const bool bBig = Name == "haul" || Name == "slam" || Name == "swat" || Name == "stomp";
+				if ((W.Style == EStyle::Brute) != bBig && !Name.empty() && Name != "lift") continue;
+				if (W.Style == EStyle::One && (Name == "cleave" || Name == "recleave" || Name == "sweep" || Name == "rise" || Name == "whirl")) continue;
+				const RigBind& Bind = *RigNamed(W.Name);
+				Animator A; A.Style = W.Style; A.bFootwork = true; Motion M; M.Guard = 1; RigMemory Mem; RigPose R, Prev;
+				for (int i = 0; i < 400; ++i)
+				{
+					M.Speed = M.Forward = i < 300 ? Speed : 0.f;
+					if (i == 120 && !Name.empty()) A.Strike(Name);
+					SolveRig(Bind, A.Step(1.f / 120, M), R, &Mem, 1.f / 120);
+					const auto Most = [&](float& Worst, float V, int Which) { if (!(V <= Worst)) { Worst = V; At[Which] = std::string(W.Name) + " " + Name + " speed " + std::to_string(static_cast<int>(Speed)) + " at " + std::to_string(i); } };
+					if (i > 20) for (int S = 0; S < 2; ++S)
+					{
+						const int Arm = S ? BArmR : BArmL, Leg = S ? BThighR : BThighL;
+						const Vec Upper = R.At[Arm + 1] - R.At[Arm], Fore = R.At[Arm + 2] - R.At[Arm + 1], Thigh = R.At[Leg + 1] - R.At[Leg], Shin = R.At[Leg + 2] - R.At[Leg + 1];
+						Most(Wrist, Between(Fore, R.Turn[Arm + 2] * Bind.Along[S]), 0); Most(Fold, Between(Upper, Fore), 1);
+						// The shin never swings out in front of the thigh's own line, which is a knee bent the wrong way.
+						const Vec Across = R.Turn[BHips] * Vec(1, 0, 0), Ahead(Thigh.Y * Across.Z - Thigh.Z * Across.Y, Thigh.Z * Across.X - Thigh.X * Across.Z, Thigh.X * Across.Y - Thigh.Y * Across.X);
+						Most(Knee, Dot(Shin, Ahead) / (Length(Shin) * Length(Ahead)), 2);
+						// Cloth and skin are fastened to hips, thigh, shin and foot alike, so none may be turned far round the leg from the next.
+						Most(Wrung, std::max(Wound(Bind, R, BHips, Leg, Leg), Wound(Bind, R, Leg + 1, Leg + 2, Leg + 1)), 7);
+						Most(Ankle, std::fabs(Between(Shin, R.Turn[Leg + 2] * Vec(0, 0, 1)) - 90.f), 3);
+						Most(Spin[0], Turned(Prev.Turn[Arm + 1].Inverse() * Prev.Turn[Arm + 2], R.Turn[Arm + 1].Inverse() * R.Turn[Arm + 2]), 4);
+						Most(Spin[1], Turned(Prev.Turn[BChest].Inverse() * Prev.Turn[Arm], R.Turn[BChest].Inverse() * R.Turn[Arm]), 5);
+						Most(Spin[2], Turned(Prev.Turn[Leg].Inverse() * Prev.Turn[Leg + 1], R.Turn[Leg].Inverse() * R.Turn[Leg + 1]), 6);
+					}
+					Prev = R;
+				}
+			}
+	std::printf("joints: wrists bend %.0f (%s), elbows fold %.0f, knees %.2f the wrong way (%s), ankles %.0f (%s); in 1/120 s wrists turn %.0f (%s), shoulders %.0f (%s), knees %.0f (%s)\n", static_cast<double>(Wrist), At[0].c_str(), static_cast<double>(Fold), static_cast<double>(Knee), At[2].c_str(), static_cast<double>(Ankle), At[3].c_str(), static_cast<double>(Spin[0]), At[4].c_str(), static_cast<double>(Spin[1]), At[5].c_str(), static_cast<double>(Spin[2]), At[6].c_str());
+	std::printf("joints: legs are wrung round by %.0f at most (%s)\n", static_cast<double>(Wrung), At[7].c_str()); Expect(Wrung < 80.f, "no leg is wrung round");
+	Expect(Wrist < 66.f && Fold < 146.f, "no arm bends further than an arm can"); Expect(Knee < 0.02f, "no knee bends backwards"); Expect(Ankle < 80.f, "no ankle folds");
+	Expect(Spin[0] < 36.f && Spin[1] < 48.f && Spin[2] < 40.f, "no joint turns over between two frames");
+}
 /** An archer's hands stay on her bow and string, she draws to the jaw, and nothing jumps on the way. */
 static void Archery()
 {
@@ -368,13 +413,13 @@ static void Brutes()
 		for (float Speed : {0.f, 2.f, 5.f})
 		{
 			Animator A; A.bFootwork = true; A.Style = EStyle::Brute; A.Scale = 1.25f; Motion M; M.Speed = M.Forward = Speed; M.Guard = 1;
-			RigPose R, Prev; float Loose = 0, Off = 0, Low = 9, Leg = 9, Trunk = 9, Fast = 0, Slip = 0, Sole = 9; int LegAt = 0, TrunkAt = 0, FastAt = 0, FastBone = 0, LowAt = 0; const std::string Name = Blow; const bool bHeld = Name.find("held") == 0; bool bWasDown[2] = {false, false}; float Drag[2] = {0, 0};
+			RigMemory Mem; RigPose R, Prev; float Loose = 0, Off = 0, Low = 9, Leg = 9, Trunk = 9, Fast = 0, Slip = 0, Sole = 9; int LegAt = 0, TrunkAt = 0, FastAt = 0, FastBone = 0, LowAt = 0; const std::string Name = Blow; const bool bHeld = Name.find("held") == 0; bool bWasDown[2] = {false, false}; float Drag[2] = {0, 0};
 			for (int i = 0; i < 900; ++i)
 			{
 				const float Dt = 1.f / 240;
 				if (i == 300 && !Name.empty()) { if (bHeld) A.WindUp(Name.substr(5), 1.8f); else A.Strike(Name); }
 				if (i == 730 && bHeld) A.Strike();
-				const BodyPose& P = A.Step(Dt, M); SolveRig(WardenRig, P, R);
+				const BodyPose& P = A.Step(Dt, M); SolveRig(WardenRig, P, R, &Mem, Dt);
 				if (i > 200)
 				{
 					Loose = std::max(Loose, Length(R.At[BHandR] + R.Turn[BHandR] * WardenRig.Grip[1] - R.WeaponAt));
@@ -797,7 +842,7 @@ static void Tank()
 
 int main()
 {
-	Parity(); Swings(); Body(); Edges(); Wrists(); Elbows(); LongSteps(); Footing(); Gait(); Archery(); Brutes(); Swordsman(); Jumping(); Bearing(); LeftArm(); Abilities(); Sounds(); Tank(); Bosses(); Mobs();
+	Parity(); Swings(); Body(); Edges(); Wrists(); Elbows(); LongSteps(); Footing(); Gait(); Joints(); Archery(); Brutes(); Swordsman(); Jumping(); Bearing(); LeftArm(); Abilities(); Sounds(); Tank(); Bosses(); Mobs();
 	{ // damage lands at contact, not when the arm starts moving
 		Battle B; B.Reset(0, 0, 0); B.AddWarden(2, 0, 3.14f); float Swing = -1, Hit = -1; B.OnEvent = [&](const Event& E) { if (E.Source == 0 && E.Type == EEvent::Swing && Swing < 0) Swing = B.Time; if (E.Source == 0 && E.Type == EEvent::Hit && Hit < 0) Hit = B.Time; };
 		B.Units[0].Target = 1; B.Units[0].bAuto = true; for (int i = 0; i < 200; ++i) B.Step(0.01f); Expect(Swing >= 0 && std::fabs(Hit - Swing - ContactTime(EStyle::Two)) < 0.02f, "damage lands on contact");

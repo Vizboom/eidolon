@@ -124,8 +124,9 @@ def close_fist(mesh, arm, side):
         for j in near[todo.pop()]:
             if j not in seen and x[j] > last: seen.add(j); todo.append(j)
     gap = lambda A: np.sqrt(((L[:, None] - L[None, sorted(A)]) ** 2).sum(2)).min(1)
-    loose = (x > last) & ~is_thumb; loose[list(seen)] = False; is_thumb |= loose & (gap(thumb) < gap(seen)); T = L[is_thumb]; root = T[T[:, 0] < np.quantile(T[:, 0], .25)].mean(0)
+    loose = (x > last) & ~is_thumb; loose[list(seen)] = False; is_thumb |= loose & (gap(thumb) < gap(seen)); T = L[is_thumb]; root = T[T[:, 0] <= np.quantile(T[:, 0], .25)].mean(0)
     away = np.sqrt(((L[:, None] - T[None]) ** 2).sum(2)).min(1); follow = np.clip(1 - away / (.026 * k), 0, 1) * (x < .60 * long); follow[is_thumb] = 1
+    if len(T) < 4: follow[:] = 0  # lying against the fingers, and not to be told from them: leave it there
     knuckle = .485 * long; finger = ~is_thumb & (x > knuckle - .012 * k)
     # The line down the middle of each finger, so that all four close to the same tightness however they were bent.
     core = h.copy()
@@ -139,23 +140,28 @@ def close_fist(mesh, arm, side):
         turn = np.clip((x - knuckle) / wrap, 0, 4.1); r = rod - h; close = np.clip(turn / .9, 0, 1); r = r + ((.0250 + .0012 * turn) * GIRTH - (h - core) - r) * close * close * (3 - 2 * close)
         c[:, 0] = np.where(on, knuckle + r * np.sin(turn), x); c[:, 1] = np.where(on, rod - r * np.cos(turn), h)
         # The thumb lies down along the front of the closed fingers.
-        way = T[T[:, 0] > np.quantile(T[:, 0], .85)].mean(0) - root; way /= np.linalg.norm(way); goal = np.array([.62, .36, -.42]); goal /= np.linalg.norm(goal)
-        axis = np.cross(way, goal); full = np.arctan2(np.linalg.norm(axis), way @ goal); axis /= np.linalg.norm(axis); ang = (full * THUMB * follow)[:, None]; q = np.stack([x, h, t], 1) - root
+        way = T[T[:, 0] >= np.quantile(T[:, 0], .85)].mean(0) - root; way /= max(1e-9, np.linalg.norm(way)); goal = np.array([.62, .36, -.42]); goal /= np.linalg.norm(goal)
+        axis = np.cross(way, goal); full = np.arctan2(np.linalg.norm(axis), way @ goal); axis /= max(1e-9, np.linalg.norm(axis)); ang = (full * THUMB * follow)[:, None]; q = np.stack([x, h, t], 1) - root
         bent = q * np.cos(ang) + np.cross(axis, q) * np.sin(ang) + axis * (q @ axis)[:, None] * (1 - np.cos(ang)) + root
         return np.where((follow > 0)[:, None] & ~on[:, None], bent, c)
     done = curl(L) @ basis + wrist
     normal = np.array([mesh.data.vertices[i].normal for i in ids]) @ basis.T; e = 1e-4
     J = np.stack([(curl(L + np.eye(3)[j] * e) - curl(L)) / e for j in range(3)], 2); N = np.linalg.solve(np.transpose(J, (0, 2, 1)) + np.eye(3) * 1e-6, normal[..., None])[..., 0]; N /= np.maximum(1e-9, np.linalg.norm(N, axis=1, keepdims=True))
     mid = np.median(t[~is_thumb & (x > knuckle)])
+    assert np.isfinite(done).all() and np.isfinite(N).all(), 'a vertex of the hand is lost'
     return ids, done, N @ basis, basis.T @ np.array([knuckle - .002, rod, mid]), a, f
 
 
 def loose_hand(mesh, arm, side):
-    """Long thin fingers under a hanging sleeve are left as they were modelled, resting round the staff. Returns what close_fist does."""
+    """Long thin fingers under a hanging sleeve are left as they were modelled, resting round the staff. Returns what close_fist does.
+    The bone called the wrist is well inside the sleeve, so the palm is further from it than in a bare arm."""
     s = 1 if side == 'Right' else -1; wrist = np.array(arm.data.bones[side + 'Hand'].head_local)
     f = np.array(arm.data.bones[side + 'Hand_End'].head_local) - wrist; f /= np.linalg.norm(f)
+    if NAME == 'Vael' and side == 'Right':
+        # That hand is lost in its sleeve and its bone points anywhere. The other one mirrored is right.
+        f = np.array(arm.data.bones['LeftHand_End'].head_local) - np.array(arm.data.bones['LeftHand'].head_local); f /= np.linalg.norm(f); f[0] = -f[0]
     a = np.array((0., -1., 0.)); a -= f * (a @ f); a /= np.linalg.norm(a); n = np.cross(a, f); n *= np.sign(n[0] * s)
-    return np.array([], int), np.zeros((0, 3)), np.zeros((0, 3)), f * .09 + n * .03, a, f
+    return np.array([], int), np.zeros((0, 3)), np.zeros((0, 3)), f * .165 + n * .035, a, f
 
 
 # The bosses, and how far from the wrist their hands really reach, in metres.
