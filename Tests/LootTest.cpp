@@ -4,9 +4,13 @@
 #include <cstdio>
 #include <cstdlib>
 #include <string>
+#include <algorithm>
+#include <cmath>
+#include <map>
 
 using namespace Eidolon;
 using namespace Eidolon::Loot;
+#include "Skirmish.h"
 
 static void Expect(bool bOk, const char* What) { if (!bOk) { std::printf("FAIL: %s\n", What); std::exit(1); } }
 
@@ -435,8 +439,36 @@ static void Fighting()
 	Expect(B.Use(EAbility::LastStand) == nullptr && B.Units[0].Health > 10 && B.Units[0].LastStandT > 0, "Last Stand mends him");
 }
 
+/** He is better dressed and better taught at every level, and so is everything that wants him dead. */
+static void KeepingPace()
+{
+	int Packs = 0;
+	for (int i = 0; i < SpotCount(); ++i) Packs = std::max(Packs, Spot(i).Pack);
+	for (const int Level : {30, 60})
+	{
+		Progress Career; Career.Level = Level;
+		Rng Luck; Luck.State = 99u;
+		for (int Place = 0; Place < WornCloak; ++Place)
+			while (!Career.Worn[HeroWarrior][Place].IsSet()) { const Thing Found = RollGear(Level - 3, Luck); if (CanWear(HeroWarrior, Found, Place)) Career.Worn[HeroWarrior][Place] = Found; }
+		for (int Point = 0; Point < TalentPoints(Level); ++Point)
+			for (int i = 0; i < TalentCount; ++i) if (Learn(Career, HeroWarrior, (Point % 2 * 8 + i) % TalentCount)) break;
+		const HeroBuild Build = BuildFor(Career, HeroWarrior);
+		const int N = 8; int Careless = 0, Careful = 0;
+		for (int Pack = 1; Pack <= Packs; ++Pack) for (int i = 0; i < N; ++i)
+		{
+			const unsigned Seed = static_cast<unsigned>(i) * 7919u + static_cast<unsigned>(Pack);
+			Careless += Skirmish(Seed, 0.f, Pack, -1, Build, Level).bWon;
+			Careful += Skirmish(Seed, 0.95f, Pack, -1, Build, Level).bWon;
+		}
+		std::printf("level %d: heeding nothing wins %d of %d against packs, paying attention %d\n", Level, Careless, Packs * N, Careful);
+		Expect(Careless * 5 < Packs * N * 2, "gear does not save one who heeds nothing");
+		Expect(Careful * 20 > Packs * N * 17, "nor is it hopeless for one who does");
+	}
+}
+
 int main()
 {
+	KeepingPace();
 	Money_(); Levels(); Pieces(); Kept(); Drops(); Bag(); GettingOut(); Dressing(); Armory(); Training(); Fighting(); Practising();
 	std::printf("loot ok\n");
 }

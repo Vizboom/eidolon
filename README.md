@@ -82,11 +82,21 @@ Your choices are remembered. The interface pictures are `UI/Atlas.png`, painted 
 | 1 | Mortal Strike | 8 s. Builds 20 rage, bleeds, and makes the next Heroic Strike within 6 s hit 50% harder |
 | 2 | Heroic Strike | 3 s. Spends 30 rage |
 | 3 | Charge | 15 s. From 6 to 24 m; stuns, and stops any attack being wound up |
-| 4 | Pummel | 14 s. Quick kick that stops a Haymaker or a Shield Bash |
+| 4 | Pummel | 14 s. Quick kick that stops anything with a violet cast bar |
 | 5 | Whirlwind | 9 s. Spends 30 rage; hits everything near |
 | 6 | Execute | 6 s. Spends 20 rage; huge, below 25% health only |
 
-Damage lands when the weapon does. A key pressed up to 0.4 s early is remembered. A glowing ability is one worth using now. Step out of the red cone before Wide Chop lands.
+Damage lands when the weapon does. A key pressed up to 0.4 s early is remembered. A glowing ability is one worth using now. Step out of anything red before it lands.
+
+### Enemies hit hard
+
+A pack pulled with no plan usually ends the run. They give fair warning, and the warnings are what the fight is about:
+
+- **Red on the floor, orange cast bar:** step out. Wide swings, rings and thrown things are aimed at you as often as at the paladin.
+- **Violet cast bar with a boot:** kick it with Pummel, or Charge at it. Spells and heavy blows that are let through hurt badly, and a mending undoes your work.
+- **Battered:** every marked attack you take needlessly makes everything hit you 25% harder for 12 seconds, up to four times over. One mistake is survivable; three in a row are not.
+
+Enemies keep pace with your level, so better gear keeps you even rather than letting you stop paying attention. The tests play every pack on the map with a stand-in for the player: one who heeds nothing wins about one fight in four, one who heeds half the warnings two in three, and one who pays attention nearly all.
 
 ## The armory
 
@@ -115,7 +125,7 @@ Pick a hero along the top. All six have their own gear and training, and you can
 
 ## Loot and getting out
 
-Kills give experience (up to level 60) and drop money, treasure, materials and gear. Walk over them to pick them up. 100 copper make a silver, and 100 silver a gold. Every boss carries a trophy and a piece of gear. Which material an ordinary enemy carries depends on who they are: the gardens give wood, guards iron, the household linen, magisters wax, wardens stitching and slimes jelly. Levels do not yet change how hard enemies hit; they decide what enemies carry and how big your bag is.
+Kills give experience (up to level 60) and drop money, treasure, materials and gear. Walk over them to pick them up. 100 copper make a silver, and 100 silver a gold. Every boss carries a trophy and a piece of gear. Which material an ordinary enemy carries depends on who they are: the gardens give wood, guards iron, the household linen, magisters wax, wardens stitching and slimes jelly. Enemies grow with your level. It also decides what they carry and how big your bag is.
 
 | Level | Enemies mostly carry | Bag slots |
 | --- | --- | --- |

@@ -274,6 +274,9 @@ namespace Eidolon
 		float FixT = 0;
 		/** Behind the Shield of Dawn: takes less damage. */
 		float ShieldT = 0;
+		/** Blows that could have been stepped out of and were not. Each makes everything hurt more, until BatteredT runs out. */
+		int Battered = 0;
+		float BatteredT = 0;
 		// How a companion gets about: which way round he steps, and what to do when something is in the way.
 		float Round = 1, WasX = 0, WasY = 0, StuckT = 0, AroundT = 0;
 		bool bFollowing = false, bClosing = false, bSidling = false;
@@ -333,6 +336,17 @@ namespace Eidolon
 		float FoeDamageScale = 0.42f, HeroHealthScale = 3.f;
 		/** With the paladin beside him enemies hit harder, since someone is there to take it. These replace the two above, and the last keeps a fight as long as it was. */
 		float PartyDamageScale = 0.7f, PartyHeroScale = 1.6f, PaladinHealthScale = 2.9f, PartyFoeHealth = 1.3f;
+		/** How much harder than they look on paper: attacks marked on the floor, which can be stepped out of, and heavy blows and spells, which can be stopped. */
+		float RedScale = 2.1f, HeavyScale = 1.5f;
+		/** The same for ordinary enemies, whose plain blows are light (the wardens' are not); how much longer they last, and how much sooner they are ready with the next. */
+		float MobRedScale = 10.f, MobHeavyScale = 4.5f, MobHealthScale = 1.6f, MobHurry = 0.6f;
+		/** Set before enemies are added. They keep pace with a hero of this level in ordinary gear for it. */
+		int FoeLevel = 1;
+		static float FoeHealthAt(int Level);
+		static float FoePowerAt(int Level);
+		/** Each blow taken needlessly adds this much to whatever lands in the next BatteredFor seconds, up to MostBattered times. */
+		static constexpr float BatteredShare = 0.25f, BatteredFor = 12.f;
+		static constexpr int MostBattered = 4;
 		float Time = 0;
 
 		void Reset(float X, float Y, float Dir);

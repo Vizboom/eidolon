@@ -85,8 +85,8 @@ namespace Ui
 		float MoveX = 0, MoveY = 0;
 	};
 
-	/** An enemy in the fight, at the point over its head. Cast is below 0 when it is not casting. */
-	struct Foe { float X, Y, Health, Cast; };
+	/** An enemy in the fight, at the point over its head. Cast is below 0 when it is not casting, and bKick says a kick would stop it. */
+	struct Foe { float X, Y, Health, Cast; bool bKick = false; };
 	struct Tag { float X, Y; std::string Text; };
 	/** A number floating up from a fighter. */
 	struct Number { float X, Y, Size, Alpha; Colour Tint; std::string Text; };
@@ -116,6 +116,10 @@ namespace Ui
 		/** No target if the name is empty; no cast if Cast is below 0. */
 		std::string TargetName, CastName;
 		float TargetHealth = 1, Cast = -1;
+		bool bKick = false;
+		/** How many needless blows he is still smarting from, and for how long. */
+		int Battered = 0;
+		float BatteredLeft = 0;
 		std::vector<Foe> Foes;
 		std::vector<Tag> Friends;
 		std::vector<Number> Numbers;

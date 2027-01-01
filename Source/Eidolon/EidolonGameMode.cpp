@@ -553,6 +553,7 @@ void AEidolonGameMode::StartBattle()
 {
 	Battle.Random.State = static_cast<unsigned>(FMath::Rand()) + 1u;
 	Battle.Build = Eidolon::Loot::BuildFor(Career, Eidolon::Loot::HeroWarrior);
+	Battle.FoeLevel = Career.Level; // they keep pace with him
 	Battle.Reset(HeroStart.X / 100.f, HeroStart.Y / 100.f, FMath::DegreesToRadians(HeroYaw));
 	if (Warden) Battle.AddWarden(WardenStart.X / 100.f, WardenStart.Y / 100.f, FMath::DegreesToRadians(WardenYaw));
 	for (int32 i = 0; i < Guards.Num(); ++i) Battle.AddGuard(GuardStart.X / 100.f, GuardStart.Y * (i ? 1.f : -1.f) / 100.f, FMath::DegreesToRadians(WardenYaw), 1);
@@ -1144,6 +1145,8 @@ void AEidolonGameMode::Landed(const Eidolon::Event& Event, AEidolonFighter* From
 	const float Impact = FMath::Min(1.f, (bAbility ? Eidolon::GetAbility(Event.Ability).Impact : bHeavy ? 0.9f : Event.Cast ? 0.55f : bBig ? 0.4f : 0.15f) + (Event.bCrit ? 0.2f : 0.f));
 	const FString Number = FString::Printf(TEXT("%d%s"), FMath::RoundToInt(Event.Amount), Event.bCrit ? TEXT("!") : TEXT(""));
 	if (Event.bBleed) { Float(To, Number, Blood, 1.f); return; }
+
+	if (To == Hero && Event.Cast && !Event.Cast->Interruptible() && Battle.Units[0].Battered > 1) Float(To, FString::Printf(TEXT("BATTERED x%d"), Battle.Units[0].Battered), FLinearColor(1.f, 0.2f, 0.1f), 1.3f, 170.f);
 
 	const FVector Way = To->GetActorLocation() - From->GetActorLocation();
 	// The core measures angles to the left, Unreal to the right.

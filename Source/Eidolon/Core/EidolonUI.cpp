@@ -596,7 +596,10 @@ void Screen::Frame(const Input& Now, const View& Game, std::vector<Quad>& Out, O
 	for (const Foe& One : Game.Foes)
 	{
 		P.Bar(One.X - 46 * S, One.Y - 14 * S, 92 * S, 12 * S, One.Health, Rgb(0xc0261c), S * 0.6f);
-		if (One.Cast >= 0) P.Bar(One.X - 46 * S, One.Y - 2 * S, 92 * S, 9 * S, One.Cast, Rgb(0xffa526), S * 0.5f);
+		if (One.Cast < 0) continue;
+		// Violet with a boot can be kicked. Orange has to be stepped out of.
+		P.Bar(One.X - 46 * S, One.Y - 2 * S, 92 * S, 9 * S, One.Cast, Rgb(One.bKick ? 0xa070ff : 0xff8a26), S * 0.5f);
+		if (One.bKick) P.Picture(SprIconPummel, One.X - 70 * S, One.Y - 13 * S, 22 * S, 22 * S);
 	}
 	if (Game.bMark)
 	{
@@ -636,13 +639,15 @@ void Screen::Frame(const Input& Now, const View& Game, std::vector<Quad>& Out, O
 		else if (Game.bFriendShield) P.Text(Bold, 14 * S, R.X + 304 * K, R.Y + 27 * K, "shield up", Gold, AlignRight);
 		P.Bar(R.X + 84 * K, R.Y + 40 * K, 222 * K, 22 * K, Game.FriendHealth, Rgb(0xb0566c), S, Whole(std::ceil(Game.FriendHealth * 100)) + "%", 14 * S);
 	};
-	const auto DrawTarget = [&](const Rect4& R, const std::string& Name, float Health, const std::string& Spell, float Cast)
+	const auto DrawTarget = [&](const Rect4& R, const std::string& Name, float Health, const std::string& Spell, float Cast, bool bKick)
 	{
 		const float K = R.W / 520;
 		P.Frame(SprPlate, R.X, R.Y, R.W, 56 * K, 16, S * 0.8f);
 		P.Text(Title, 24 * S, R.X + R.W / 2, R.Y + 17 * K, Name, Rgb(0xffd9a0), AlignCentre);
 		P.Bar(R.X + 12 * K, R.Y + 29 * K, 496 * K, 20 * K, Health, Rgb(0xb3231a), S, Whole(std::ceil(Health * 100)) + "%", 13 * S);
-		if (Cast >= 0) P.Bar(R.X + 80 * K, R.Y + 60 * K, 360 * K, 22 * K, Cast, Rgb(0xe09a2c), S, Spell, 14 * S);
+		if (Cast < 0) return;
+		P.Bar(R.X + 80 * K, R.Y + 60 * K, 360 * K, 22 * K, Cast, Rgb(bKick ? 0x8558dd : 0xe07a24), S, Spell, 14 * S);
+		if (bKick) P.Picture(SprIconPummel, R.X + 46 * K, R.Y + 56 * K, 30 * K, 30 * K);
 	};
 	if (bFighting) DrawSelf(Parts[PartSelf]);
 	if (!bHome) DrawFriend(Parts[PartFriend]);
@@ -651,6 +656,14 @@ void Screen::Frame(const Input& Now, const View& Game, std::vector<Quad>& Out, O
 		// What is left of each potion, under his own frame.
 		const Rect4& Self_ = Parts[PartSelf];
 		float X = Self_.X + 8 * S;
+		if (Game.Battered > 0)
+		{
+			const float Beat = 1 + 0.06f * std::sin(Now.Time * 9);
+			P.Picture(SprGlyphShield, X + 16 * S * (1 - Beat), Self_.Y + Self_.H + 4 * S + 16 * S * (1 - Beat), 32 * S * Beat, 32 * S * Beat, Rgb(0xff5038));
+			P.Text(Bold, 17 * S, X + 31 * S, Self_.Y + Self_.H + 30 * S, "x" + std::to_string(Game.Battered), White, AlignCentre);
+			P.Text(Bold, 13 * S, X + 16 * S, Self_.Y + Self_.H + 46 * S, "Battered", Bad, AlignCentre);
+			X += 66 * S;
+		}
 		for (int i = 0; i < PotionCount; ++i)
 		{
 			if (Game.Boon[i] <= 0) continue;
@@ -664,9 +677,9 @@ void Screen::Frame(const Input& Now, const View& Game, std::vector<Quad>& Out, O
 	{
 		Rect4 At = Parts[PartTarget];
 		if (bHome) At.Y = std::max(At.Y, 132 * std::min(W / 1920, H / 1080));
-		DrawTarget(At, Game.TargetName, Game.TargetHealth, Game.CastName, Game.Cast);
+		DrawTarget(At, Game.TargetName, Game.TargetHealth, Game.CastName, Game.Cast, Game.bKick);
 	}
-	else if (bArranging) DrawTarget(Parts[PartTarget], "Enemy", 0.7f, "Spell", 0.5f);
+	else if (bArranging) DrawTarget(Parts[PartTarget], "Enemy", 0.7f, "Spell", 0.5f, true);
 
 	// An action button. Bright when it can be used, and dark under a turning hand while it comes back.
 	const auto DrawSlot = [&](const Rect4& R, int Which, const std::string& Key, bool bLive)

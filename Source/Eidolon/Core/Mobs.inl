@@ -28,19 +28,23 @@ static const FoeAbility GHookAndDrag = {"Hook and Drag", false, 12.0f, 3.0f, 1.8
 static const FoeAbility GGutHook = {"Gut Hook", false, 10.0f, 7.0f, 1.5f, 1.9f, 0.0f};
 static const FoeAbility GBellyFlop = {"Belly Flop", false, 12.0f, 4.0f, 2.4f, 1.5f, 7.0f, EShape::Ring};
 static const FoeAbility GLeakingBile = {"Leaking Bile", false, 10.0f, 7.0f, 2.0f, 0.8f, 3.4f, EShape::Spot};
-static const FoeAbility GSlopOver = {"Slop Over", false, 11.0f, 4.0f, 2.2f, 1.1f, 5.5f, EShape::Ring};
+static const FoeAbility GSlopOver = {"Slop Over", false, 11.0f, 4.0f, 2.2f, 0.9f, 5.5f, EShape::Ring};
+static const FoeAbility GThrownCrock = {"Thrown Crock", false, 9.0f, 3.0f, 1.8f, 1.1f, 3.2f, EShape::Spot};
+static const FoeAbility GSpit = {"Spit", false, 10.0f, 3.0f, 1.9f, 1.3f, 3.2f, EShape::Spot};
+static const FoeAbility GBurst = {"Burst", false, 11.0f, 4.0f, 2.0f, 1.3f, 4.5f, EShape::Ring};
+static const FoeAbility GPinningShot = {"Pinning Shot", false, 9.0f, 3.0f, 1.9f, 1.2f, 3.0f, EShape::Spot};
 static const FoeAbility GHotFat = {"Hot Fat", false, 12.0f, 5.0f, 2.0f, 0.9f, 3.0f, EShape::Spot};
 
 // Id, model, title, style, {health, power, armour, critical chance, speed, radius}, how far off it attacks from (0 for hand to hand),
 // its attacks, and what it breaks into when killed, and how many.
 static const MobDef GMobs[] = {
 	{"gardener", "Gardener", "Hollowmoor Gardener", EStyle::Two, {715.0f, 98.0f, 0.08f, 0.0f, 5.6f, 0.5f}, 0.0f, {&GTurnTheSoil, nullptr}, nullptr, 0},
-	{"groundskeeper", "Groundskeeper", "Groundskeeper", EStyle::One, {520.0f, 91.0f, 0.04f, 0.0f, 5.6f, 0.5f}, 13.0f, {nullptr, nullptr}, nullptr, 0},
+	{"groundskeeper", "Groundskeeper", "Groundskeeper", EStyle::One, {520.0f, 91.0f, 0.04f, 0.0f, 5.6f, 0.5f}, 13.0f, {&GPinningShot, nullptr}, nullptr, 0},
 	{"watchman", "Watchman", "Garden Watchman", EStyle::One, {845.0f, 110.0f, 0.08f, 0.0f, 6.0f, 0.5f}, 0.0f, {&GMoveAlong, nullptr}, nullptr, 0},
 	{"herbalist", "Housemaid", "Kitchen Herbalist", EStyle::One, {585.0f, 85.0f, 0.0f, 0.0f, 5.2f, 0.5f}, 12.0f, {&GPoultice, &GNettleSting}, nullptr, 0},
 	{"rosewright", "Gardener", "Rosewright", EStyle::One, {585.0f, 91.0f, 0.0f, 0.0f, 5.2f, 0.5f}, 12.0f, {&GBriarPatch, &GThornDart}, nullptr, 0},
 	{"handler", "Watchman", "Dog Handler", EStyle::One, {780.0f, 104.0f, 0.08f, 0.0f, 6.0f, 0.5f}, 0.0f, {&GCrackTheLead, nullptr}, nullptr, 0},
-	{"potboy", "Potboy", "Cellar Lad", EStyle::One, {585.0f, 91.0f, 0.04f, 0.0f, 6.2f, 0.45f}, 0.0f, {nullptr, nullptr}, nullptr, 0},
+	{"potboy", "Potboy", "Cellar Lad", EStyle::One, {585.0f, 91.0f, 0.04f, 0.0f, 6.2f, 0.45f}, 0.0f, {&GThrownCrock, nullptr}, nullptr, 0},
 	{"housemaid", "Housemaid", "Housemaid", EStyle::Two, {650.0f, 98.0f, 0.04f, 0.0f, 5.6f, 0.5f}, 0.0f, {&GCleanSweep, nullptr}, nullptr, 0},
 	{"cellarman", "Potboy", "Cellarman", EStyle::One, {910.0f, 117.0f, 0.08f, 0.0f, 5.4f, 0.55f}, 0.0f, {&GBungHammer, nullptr}, nullptr, 0},
 	{"houseguard", "Guard", "House Guard", EStyle::One, {910.0f, 117.0f, 0.12f, 0.0f, 6.2f, 0.5f}, 0.0f, {&GShieldBash, nullptr}, nullptr, 0},
@@ -52,14 +56,14 @@ static const MobDef GMobs[] = {
 	{"chaplain", "Chaplain", "House Chaplain", EStyle::One, {650.0f, 85.0f, 0.0f, 0.0f, 5.0f, 0.5f}, 13.0f, {&GGrace, &GRebuke}, nullptr, 0},
 	{"courtier", "Watchman", "Lady-in-Waiting", EStyle::One, {650.0f, 91.0f, 0.0f, 0.0f, 5.0f, 0.5f}, 12.0f, {&GColdRegard, nullptr}, nullptr, 0},
 	{"librarian", "Magister", "Royal Librarian", EStyle::One, {585.0f, 91.0f, 0.0f, 0.0f, 5.0f, 0.5f}, 13.0f, {&GHush, &GFallingShelves}, nullptr, 0},
-	{"hookwarden", "Hookwarden", "Hook Warden", EStyle::Brute, {2470.0f, 430.0f, 0.08f, 0.0f, 5.0f, 0.75f}, 0.0f, {&GHookAndDrag, &GGutHook}, nullptr, 0},
+	{"hookwarden", "Hookwarden", "Hook Warden", EStyle::Brute, {2860.0f, 560.0f, 0.08f, 0.0f, 5.0f, 0.75f}, 0.0f, {&GHookAndDrag, &GGutHook}, nullptr, 0},
 	{"bloatwarden", "Bloatwarden", "Bloated Warden", EStyle::Brute, {2990.0f, 430.0f, 0.04f, 0.0f, 4.4f, 0.85f}, 0.0f, {&GBellyFlop, &GLeakingBile}, nullptr, 0},
-	{"fleshwarden", "Warden", "Undercroft Warden", EStyle::Brute, {3870.0f, 681.0f, 0.08f, 0.0f, 5.0f, 0.625f}, 0.0f, {&GHaymaker, &GWideChop}, nullptr, 0},
-	{"sludge", "Curdle", "Sludge", EStyle::Brute, {490.0f, 78.0f, 0.0f, 0.0f, 4.6f, 0.6f}, 0.0f, {nullptr, nullptr}, "sludgeling", 3},
+	{"fleshwarden", "Warden", "Undercroft Warden", EStyle::Brute, {3870.0f, 560.0f, 0.08f, 0.0f, 5.0f, 0.625f}, 0.0f, {&GHaymaker, &GWideChop}, nullptr, 0},
+	{"sludge", "Curdle", "Sludge", EStyle::Brute, {490.0f, 78.0f, 0.0f, 0.0f, 4.6f, 0.6f}, 0.0f, {&GSpit, nullptr}, "sludgeling", 3},
 	{"sludgeling", "Curdle", "Sludgeling", EStyle::Brute, {143.0f, 26.0f, 0.0f, 0.0f, 5.6f, 0.3f}, 0.0f, {nullptr, nullptr}, nullptr, 0},
 	{"greatsludge", "Curdle", "Great Sludge", EStyle::Brute, {910.0f, 124.0f, 0.0f, 0.0f, 4.0f, 1.0f}, 0.0f, {&GSlopOver, nullptr}, "sludge", 2},
 	{"tallow", "Curdle", "Tallow Slime", EStyle::Brute, {715.0f, 85.0f, 0.0f, 0.0f, 3.8f, 0.7f}, 0.0f, {&GHotFat, nullptr}, "tallowblob", 4},
 	{"tallowblob", "Curdle", "Tallow Blob", EStyle::Brute, {156.0f, 26.0f, 0.0f, 0.0f, 4.8f, 0.3f}, 0.0f, {nullptr, nullptr}, nullptr, 0},
-	{"offal", "Curdle", "Offal Slime", EStyle::Brute, {455.0f, 85.0f, 0.0f, 0.0f, 5.8f, 0.55f}, 0.0f, {nullptr, nullptr}, "gobbet", 3},
+	{"offal", "Curdle", "Offal Slime", EStyle::Brute, {455.0f, 85.0f, 0.0f, 0.0f, 5.8f, 0.55f}, 0.0f, {&GBurst, nullptr}, "gobbet", 3},
 	{"gobbet", "Curdle", "Gobbet", EStyle::Brute, {130.0f, 29.0f, 0.0f, 0.0f, 6.2f, 0.3f}, 0.0f, {nullptr, nullptr}, nullptr, 0},
 };

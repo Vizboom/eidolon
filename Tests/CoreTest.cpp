@@ -14,6 +14,7 @@
 using namespace Eidolon;
 struct GoldenCase { EStyle Style; const char* Move; float Speed, Scale; std::vector<std::vector<float>> Rows; };
 #include "Golden.inl"
+#include "Skirmish.h"
 
 static int Failures = 0;
 static void Expect(bool bOk, const char* What) { if (!bOk) { ++Failures; std::printf("FAIL %s\n", What); } }
@@ -713,18 +714,20 @@ static PartyResult Party(unsigned Seed, bool bDodge, bool bWarrior, int Wardens 
 }
 static void Bosses()
 {
+	int Reckless = 0;
 	for (int Which = 0; Which < BossCount(); ++Which)
 	{
 		const int N = 60; int Wins = 0, Careless = 0; double Seconds = 0, Hero = 0, Pal = 0;
 		for (int i = 0; i < N; ++i)
 		{
 			const PartyResult R = Party(static_cast<unsigned>(i) * 7919u + 1u, true, true, 0, 0, Which); Wins += R.bWon; Seconds += R.Seconds; Hero += R.Hero; Pal += R.Paladin;
-			Careless += Party(static_cast<unsigned>(i) * 7919u + 1u, false, true, 0, 0, Which).bWon;
+			const bool bWon = Skirmish(static_cast<unsigned>(i) * 7919u + 1u, 0.f, 0, Which, HeroBuild(), 1).bWon; Careless += bWon; Reckless += bWon;
 		}
 		const BossDef& B = Boss(Which);
-		std::printf("boss %s: careful %d of %d, %.0f s, hero %.0f%% paladin %.0f%% left; standing in everything %d of %d\n", B.Title, Wins, N, Seconds / N, Hero / N * 100, Pal / N * 100, Careless, N);
+		std::printf("boss %s: careful %d of %d, %.0f s, hero %.0f%% paladin %.0f%% left; heeding nothing %d of %d\n", B.Title, Wins, N, Seconds / N, Hero / N * 100, Pal / N * 100, Careless, N);
 		Expect(Wins > N * 9 / 10, "a careful party beats every boss");
 	}
+	Expect(Reckless < 60 * BossCount() * 2 / 5, "one who heeds nothing mostly dies to the masters");
 }
 static void Mobs()
 {
@@ -734,22 +737,22 @@ static void Mobs()
 	for (int i = 0; i < SpotCount(); ++i) Expect(Spot(i).Z > -30.f || Spot(i).X > -37.6f, "nobody is put outside the drains, where the undercroft has no floor");
 	for (int i = 0; i < MobCount(); ++i) Expect(std::string(Mob(i).Model) == "Curdle" || RigNamed(Mob(i).Model), "every enemy has a body to wear");
 	for (int i = 0; i < MobCount(); ++i) if (Mob(i).Split) Expect(FindMob(Mob(i).Split) >= 0, "what it breaks into is known");
-	float Longest = 0, Shortest = 1000, Lowest = 1; int Lost = 0, Fights = 0;
+	// How a fight with each pack goes for someone who heeds none, half, most or nearly all of the warnings.
+	const float Heed[4] = {0.f, 0.5f, 0.8f, 0.95f}; int Won[4] = {0, 0, 0, 0}, Deadly = 0; const int N = 20; float Seconds = 0;
 	for (int Pack = 1; Pack <= Packs; ++Pack)
 	{
-		int Wins = 0; float Seconds = 0, Pal = 0; std::string Made;
-		for (int i = 0; i < SpotCount(); ++i) if (Spot(i).Pack == Pack) Made += std::string(Spot(i).Mob) + " ";
-		const int N = 10;
-		for (int i = 0; i < N; ++i)
-		{
-			const PartyResult R = Party(static_cast<unsigned>(i) * 7919u + 1u, true, true, 0, 0, -1, Pack);
-			Wins += R.bWon; Seconds += R.Seconds / N; Pal += R.Paladin / N;
-		}
-		if (Wins < N) std::printf("pack %d (%s): won %d of %d, %.0f s\n", Pack, Made.c_str(), Wins, N, static_cast<double>(Seconds));
-		Longest = std::max(Longest, Seconds); Shortest = std::min(Shortest, Seconds); Lowest = std::min(Lowest, Pal); Lost += N - Wins; Fights += N;
+		int Here[4] = {0, 0, 0, 0}; std::string Made;
+		for (int i = 0; i < SpotCount(); ++i) if (Spot(i).Pack == Pack) Made += std::string(" ") + Spot(i).Mob;
+		for (int q = 0; q < 4; ++q) for (int i = 0; i < N; ++i) { const Outcome R = Skirmish(static_cast<unsigned>(i) * 7919u + static_cast<unsigned>(Pack), Heed[q], Pack, -1, HeroBuild(), 1); Here[q] += R.bWon; Won[q] += R.bWon; if (q == 3) Seconds += R.Seconds; }
+		Deadly += Here[0] * 2 < N;
+		std::printf("pack %d:%s: won %d, %d, %d, %d of %d\n", Pack, Made.c_str(), Here[0], Here[1], Here[2], Here[3], N);
+		Expect(Here[3] * 10 >= N * 6, "every pack can be beaten by someone who pays attention");
 	}
-	std::printf("packs: %d of them, %d of %d fights won, %.0f to %.0f s, the paladin's worst average %.0f%%\n", Packs, Fights - Lost, Fights, static_cast<double>(Shortest), static_cast<double>(Longest), static_cast<double>(Lowest * 100));
-	Expect(Lost <= Fights / 20, "a careful party beats the packs");
+	const int All = Packs * N;
+	std::printf("packs: heeding nothing wins %d of %d and is likelier to die than not against %d of %d packs; half the warnings %d, most %d, nearly all %d; %.0f s a fight\n", Won[0], All, Deadly, Packs, Won[1], Won[2], Won[3], static_cast<double>(Seconds) / All);
+	Expect(Won[0] * 5 < All * 2 && Deadly * 3 > Packs * 2, "pulling a pack and heeding nothing is usually death");
+	Expect(Won[1] > Won[0] && Won[2] > Won[1] && Won[3] > Won[2], "the more warnings heeded the better");
+	Expect(Won[3] * 10 > All * 9, "paying attention wins");
 
 	{ // a slime breaks into its pieces, and they fight on
 		Battle B; B.Reset(0, 0, 0); B.AddMob(FindMob("greatsludge"), 2, 0, 3.14f, 1);
@@ -817,9 +820,9 @@ static void Tank()
 		for (int i = 0; i < N; ++i) { const PartyResult R = Party(static_cast<unsigned>(i) * 7919u + 1u, C.bDodge, C.bWarrior, C.Wardens, C.Guards); Wins += R.bWon; Fell += R.Paladin <= 0; T.Seconds += R.Seconds; T.Hero += R.Hero; T.Paladin += R.Paladin; T.Held += R.Held; T.Aside += R.Aside; T.TankCones += R.TankCones; T.HeroCones += R.HeroCones; T.Taunts += R.Taunts; T.Bashes += R.Bashes; }
 		const double K = 1.0 / N;
 		std::printf("party, %s: %d of %d won, %.0f s, hero %.0f%% paladin %.0f%% left, held %.0f%%, hero out of its line %.0f%%, cones on tank %.1f hero %.1f, taunts %.1f, bashes %.1f, he fell %d times\n", C.Name, Wins, N, static_cast<double>(T.Seconds) * K, static_cast<double>(T.Hero) * K * 100, static_cast<double>(T.Paladin) * K * 100, static_cast<double>(T.Held) * K * 100, static_cast<double>(T.Aside) * K * 100, static_cast<double>(T.TankCones) * K, static_cast<double>(T.HeroCones) * K, static_cast<double>(T.Taunts) * K, static_cast<double>(T.Bashes) * K, Fell);
-		if (C.Guards) { Expect(Wins == N && Fell < N / 20, "the two of them get past the guards"); continue; }
+		if (C.Guards) { Expect(Wins == N && Fell < (C.Wardens ? N / 2 : N / 20), "the two of them get past the guards"); continue; } // nobody in this test kicks
 		if (C.Wardens > 1) continue; // more than there is in the game yet
-		Expect(T.Held > 0.95f * N && T.Aside > 0.9f * N, "the paladin holds the warden and turns it away from the hero"); Expect(T.TankCones + T.HeroCones < N * 1.2f, "he steps out of the red");
+		Expect(T.Held > 0.95f * N && T.Aside > 0.9f * N, "the paladin holds the warden and turns it away from the hero"); Expect(T.TankCones + (C.bDodge ? T.HeroCones : 0.f) < N * 0.2f, "he steps out of the red");
 		if (C.bWarrior) Expect(Wins == N && Fell < N / 20 && T.Bashes > N, "the two of them win"); else Expect(Wins < N / 10, "he needs the hero to win");
 	}
 	Animator Hammer; Hammer.Style = EStyle::One; Hammer.bBlunt = true; bool bPoked = false; for (int i = 0; i < 400; ++i) { Hammer.Strike(); bPoked |= Hammer.LastMove() == "thrust"; } Expect(!bPoked, "nobody thrusts with a hammer");

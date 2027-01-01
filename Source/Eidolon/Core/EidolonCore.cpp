@@ -601,6 +601,9 @@ namespace Eidolon
 		{
 			Fighter& F = Units[static_cast<size_t>(Id)];
 			F.Mob = Which; F.Pack = Pack; F.Reach = M.Reach;
+			const float Seasoned = static_cast<float>(FoeLevel - 1); // talents tell most against a crowd
+			F.Health = F.Stats.Health *= MobHealthScale * (1.f + 0.004f * Seasoned);
+			if (M.Stats.Power < 200.f) F.Stats.Power *= 1.f + 0.006f * Seasoned;
 			for (float& Left : F.AbilityT) Left *= 0.6f + Random.Next() * 0.8f; // two of a kind should not strike as one
 		}
 		const int Piece = M.Split ? FindMob(M.Split) : -1;
@@ -691,11 +694,14 @@ namespace Eidolon
 	}
 	int Battle::AddFoe(const FighterStats& Stats, EStyle Style, float X, float Y, float Dir, const FoeAbility* First, const FoeAbility* Second)
 	{
-		Fighter F; F.Id = static_cast<int>(Units.size()); F.Stats = Stats; F.Health = F.Stats.Health; F.X = F.HomeX = X; F.Y = F.HomeY = Y; F.Dir = Dir; F.Style = Style; F.Kit[0] = First; F.Kit[1] = Second;
+		Fighter F; F.Id = static_cast<int>(Units.size()); F.Stats = Stats; F.Stats.Health *= FoeHealthAt(FoeLevel); F.Stats.Power *= FoePowerAt(FoeLevel); F.Health = F.Stats.Health; F.X = F.HomeX = X; F.Y = F.HomeY = Y; F.Dir = Dir; F.Style = Style; F.Kit[0] = First; F.Kit[1] = Second;
 		for (int i = 0; i < 2; ++i) if (F.Kit[i]) F.AbilityT[i] = F.Kit[i]->First;
 		Units.push_back(F);
 		return F.Id;
 	}
+	// Gear gets better faster from level 45, so they do too.
+	float Battle::FoeHealthAt(int Level) { return 1.f + 0.02f * static_cast<float>(std::max(1, Level) - 1) + 0.03f * static_cast<float>(std::max(0, Level - 45)); }
+	float Battle::FoePowerAt(int Level) { return 1.f + 0.02f * static_cast<float>(std::max(1, Level) - 1) + 0.024f * static_cast<float>(std::max(0, Level - 45)); }
 	int Battle::AddWarden(float X, float Y, float Dir)
 	{
 		const int Id = AddFoe(GWarden, EStyle::Brute, X, Y, Dir, &GHaymaker, &GWideChop);
@@ -752,10 +758,21 @@ namespace Eidolon
 	}
 	int Battle::AddPaladin(float X, float Y, float Dir)
 	{
-		Fighter F; F.Id = static_cast<int>(Units.size()); F.Stats = GPaladin; F.Stats.Health *= PaladinHealthScale; F.Health = F.Stats.Health; F.X = F.WasX = X; F.Y = F.WasY = Y; F.Dir = Dir; F.Style = EStyle::One;
+		Fighter F; F.Id = static_cast<int>(Units.size()); F.Stats = GPaladin; F.Stats.Health *= PaladinHealthScale * FoePowerAt(FoeLevel); F.Stats.Power *= 1.f + 0.014f * static_cast<float>(FoeLevel - 1); F.Health = F.Stats.Health; F.X = F.WasX = X; F.Y = F.WasY = Y; F.Dir = Dir; F.Style = EStyle::One;
 		F.bAlly = true; F.Haste = 0.72f; // a war hammer is not a sword
 		FoeDamageScale = PartyDamageScale;
-		for (Fighter& E : Units) if (!E.bAlly) E.Stats.Health = E.Health = E.Stats.Health * PartyFoeHealth;
+		for (Fighter& E : Units)
+		{
+			if (E.bAlly) continue;
+			E.Stats.Health = E.Health = E.Stats.Health * PartyFoeHealth;
+			if (E.Mob < 0 || E.Pack <= 0 || Mob(E.Mob).Stats.Power >= 200.f) continue;
+			// Two who stand watch alone are picked for it; a crowd is made up of anyone.
+			int With = 0;
+			for (const Fighter& O : Units) With += O.Pack == E.Pack && !O.bDormant && !O.bAlly;
+			const float Share = With <= 1 ? 1.9f : With == 2 ? 1.35f : With == 3 ? 1.1f : 0.9f;
+			E.Stats.Health = E.Health = E.Stats.Health * Share;
+			E.Stats.Power *= Share;
+		}
 		Units.push_back(F);
 		Arm();
 		return F.Id;
@@ -810,6 +827,10 @@ namespace Eidolon
 		Fighter &S = Units[static_cast<size_t>(Source)], &D = Units[static_cast<size_t>(Target)];
 		if (!D.bAlive) return;
 		float V = Coef * S.Stats.Power * (0.95f + Random.Next() * 0.1f) * (S.bAlly ? 1.f : FoeDamageScale) * (D.ShieldT > 0 ? 1.f - DawnGuard : 1.f);
+		const bool bMarked = Cast && !S.bAlly && (Cast->Kind() == EShape::Cone || Cast->Kind() == EShape::Ring || Cast->Kind() == EShape::Spot);
+		if (Cast && !S.bAlly) V *= S.Mob >= 0 && Mob(S.Mob).Stats.Power < 200.f ? (bMarked ? MobRedScale : MobHeavyScale) : bMarked ? RedScale : HeavyScale;
+		if (D.bAlly && D.BatteredT > 0) V *= 1.f + BatteredShare * static_cast<float>(D.Battered);
+		if (bMarked) { D.Battered = D.BatteredT > 0 ? std::min(MostBattered, D.Battered + 1) : 1; D.BatteredT = BatteredFor; }
 		const bool bReckless = S.RecklessT > 0;
 		const bool bCrit = bCanCrit && S.bAlly && Random.Next() < S.Stats.Crit + (bReckless ? 0.3f : 0.f) + (S.WhetT > 0 ? 0.08f : 0.f);
 		if (bCrit) V *= 1.6f + (S.bPlayer ? Build.CritDamage : 0.f);
@@ -1031,10 +1052,17 @@ namespace Eidolon
 				if (!E.Kit[i] || E.AbilityT[i] > 0 || E.Health > E.Stats.Health * E.Kit[i]->Below) continue;
 				const EShape Kind = E.Kit[i]->Kind();
 				const int Patient = Kind == EShape::Mend ? Hurt(Index) : -1;
+				// What is thrown at a spot of floor, and most of what an ordinary enemy does, is meant for anyone in reach, whoever is holding his attention.
+				int Mark = Prey;
+				if (Kind == EShape::Spot || (E.Mob >= 0 && Mob(E.Mob).Stats.Power < 200.f && Kind != EShape::Mend) || Kind == EShape::Cone)
+				{
+					int Near = 0; const float Far = Kind == EShape::Cone ? E.Kit[i]->Range * 0.8f : Kind == EShape::Blow ? 4.5f + E.Stats.Radius : 22.f;
+					for (const Fighter& U : Units) if (U.bAlly && U.bAlive && Dist(E, U) < Far && (!CanSee || CanSee(E, U)) && Random.Next() * static_cast<float>(++Near) < 1.f) Mark = U.Id;
+				}
 				if (Kind == EShape::Mend ? Patient < 0 : D > (Kind == EShape::Spot || Kind == EShape::Bolt || Kind == EShape::Raid ? 22.f : 4.5f + E.Stats.Radius)) continue;
-				E.SpotX = P.X; E.SpotY = P.Y;
-				E.Cast = E.Kit[i]; E.CastT = 0; E.CastTarget = Prey; E.CastDir = E.Dir = To; E.AbilityT[i] = E.Cast->Every * (0.92f + Random.Next() * 0.16f); E.NextAbility = Time + E.Cast->Cast + 2.f;
-				Emit(EEvent::CastStart, Index, Patient >= 0 ? Patient : Prey, 0, false, EAbility::Count, E.Cast);
+				E.SpotX = Units[static_cast<size_t>(Mark)].X; E.SpotY = Units[static_cast<size_t>(Mark)].Y;
+				E.Cast = E.Kit[i]; E.CastT = 0; E.CastTarget = Mark; E.CastDir = E.Dir = AngleTo(E, Units[static_cast<size_t>(Mark)]); E.AbilityT[i] = E.Cast->Every * (E.Mob >= 0 ? MobHurry : 1.f) * (0.92f + Random.Next() * 0.16f); E.NextAbility = Time + E.Cast->Cast + 2.f;
+				Emit(EEvent::CastStart, Index, Patient >= 0 ? Patient : Mark, 0, false, EAbility::Count, E.Cast);
 				return;
 			}
 		if (bHidden || D > (E.Reach > 0 ? E.Reach : (E.Style == EStyle::Brute ? 1.7f : 1.35f) + E.Stats.Radius)) Walk(P.X, P.Y); else E.Dir += WrapAngle(To - E.Dir) * std::min(1.f, Dt * 7.f);
@@ -1185,6 +1213,7 @@ namespace Eidolon
 			if (!U.bAlive) continue;
 			U.ExposedT = std::max(0.f, U.ExposedT - Dt);
 			U.ShieldT = std::max(0.f, U.ShieldT - Dt);
+			if ((U.BatteredT -= Dt) <= 0) { U.BatteredT = 0; U.Battered = 0; }
 			if (U.bAlly && !U.bPlayer)
 			{
 				U.Gcd = std::max(0.f, U.Gcd - Dt);

@@ -146,7 +146,7 @@ void AEidolonHUD::Look(AEidolonGameMode& Game, Eidolon::Ui::View& View)
 		if (!One.bAlive || !One.bEngaged || !Body) continue;
 		if (Shown <= 0) Shown = i;
 		const FVector Over = Project(Body->GetActorLocation() + FVector(0.f, 0.f, Body->GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + 15.f));
-		if (Over.Z > 0.f) View.Foes.push_back({Over.X, Over.Y, One.Health / One.Stats.Health, One.Cast ? FMath::Min(1.f, One.CastT / One.Cast->Cast) : -1.f});
+		if (Over.Z > 0.f) View.Foes.push_back({Over.X, Over.Y, One.Health / One.Stats.Health, One.Cast ? FMath::Min(1.f, One.CastT / One.Cast->Cast) : -1.f, One.Cast && One.Cast->Interruptible()});
 	}
 	if (bFoes && Shown > 0 && Game.BodyOf(Shown))
 	{
@@ -157,6 +157,7 @@ void AEidolonHUD::Look(AEidolonGameMode& Game, Eidolon::Ui::View& View)
 		{
 			View.Cast = FMath::Min(1.f, Foe.CastT / Foe.Cast->Cast);
 			View.CastName = Foe.Cast->Name;
+			View.bKick = Foe.Cast->Interruptible();
 		}
 	}
 	if (const AEidolonFighter* Body = bFoes && Me.Target > 0 && Game.Battle.Units[Me.Target].bAlive ? Game.BodyOf(Me.Target) : nullptr)
@@ -199,6 +200,8 @@ void AEidolonHUD::LookAtHome(AEidolonGameMode& Game, Eidolon::Ui::View& View)
 		View.PotionsLeft[i] = Career.Belt[i] < 0 ? 0 : Game.IsHome() ? Career.Count(Career.Belt[i]) : Eidolon::Loot::Carried(Game.GetDelve(), Career.Belt[i]);
 	}
 	View.PotionWait = Me.PotionWait;
+	View.Battered = Me.Battered;
+	View.BatteredLeft = Me.BatteredT;
 	View.Boon[Eidolon::PotionFury] = Me.FuryT;
 	View.Boon[Eidolon::PotionStoneskin] = Me.StoneT;
 	View.Boon[Eidolon::PotionQuicksilver] = Me.QuickT;
