@@ -24,6 +24,8 @@ public:
 	static FVector StationAt(int32 Which);
 	static constexpr int32 DummyCount = 3;
 	static FVector DummyAt(int32 Which);
+	/** Where to stand to read the board of bounties. */
+	static FVector BoardAt() { return FVector(440.f, 0.f, 0.f); }
 
 protected:
 	virtual void BeginPlay() override;

@@ -416,22 +416,23 @@ static void ArmouryFits()
 {
 	const float Sizes[][2] = {{1920, 1080}, {1280, 650}, {1024, 576}, {2560, 1440}, {3840, 2160}, {2560, 1080}, {1280, 1024}, {1440, 900}};
 	// Each kind of control, and how many of it there can be.
-	const int Bases[][2] = {{Screen::IdPane, 4}, {Screen::IdHero, 6}, {Screen::IdSetOut, 1}, {Screen::IdWorn, 11}, {Screen::IdFilter, 1}, {Screen::IdPrev, 1}, {Screen::IdNext, 1}, {Screen::IdForget, 1},
+	const int Bases[][2] = {{Screen::IdPane, 5}, {Screen::IdTakeQuest, 4}, {Screen::IdDropQuest, 3}, {Screen::IdClaimQuest, 3}, {Screen::IdClaimStory, 1}, {Screen::IdHero, 6}, {Screen::IdSetOut, 1}, {Screen::IdWorn, 11}, {Screen::IdFilter, 1}, {Screen::IdPrev, 1}, {Screen::IdNext, 1}, {Screen::IdForget, 1},
 		{Screen::IdSell, 1}, {Screen::IdSellStack, 1}, {Screen::IdSellTreasure, 1}, {Screen::IdKind, 4}, {Screen::IdStation, 7}, {Screen::IdUnlock, 1}, {Screen::IdMake, 10}, {Screen::IdRaise, 1}, {Screen::IdBreak, 1}, {Screen::IdOpenStash, 1}, {Screen::IdSew, 1},
 		{Screen::IdEnchant, 6}, {Screen::IdGem, 4}, {Screen::IdWeave, 6}, {Screen::IdBrew, 5}, {Screen::IdBelt, 5}, {Screen::IdPick, 30}, {Screen::IdPickPrev, 1}, {Screen::IdPickNext, 1},
 		{Screen::IdPotion, 2}, {Screen::IdTalent, 16}, {Screen::IdCell, 66}, {Screen::IdButton, 1}};
 	for (const auto& Size : Sizes)
 		// Each screen, then each station of the workshop, built and with everything to hand.
-		for (int Pane = PaneNone; Pane <= PaneWorkshop + Loot::StationCount; ++Pane)
+		for (int Pane = PaneNone; Pane <= PaneQuests + Loot::StationCount; ++Pane)
 		{
 			Player P;
 			Loot::Progress Career;
 			P.Now.Width = Size[0]; P.Now.Height = Size[1];
 			Stocked(P, Career);
 			for (int i = 0; i < 80; ++i) Career.Stash.push_back(Gear(Loot::SlotBelt, Loot::EArmour::Plate, Loot::Common, static_cast<unsigned>(i)));
-			if (Pane > PaneWorkshop)
+			Career.FillBoard(); Career.Take(0); Career.Take(0); Career.Taken[1].Have = Career.Taken[1].Need;
+			if (Pane > PaneQuests)
 			{
-				const int Station = Pane - PaneWorkshop - 1;
+				const int Station = Pane - PaneQuests - 1;
 				for (bool& b : Career.Built) b = true;
 				Career.Level = 60;
 				for (int i = 0; i < 40; ++i) for (const int Item : {static_cast<int>(Loot::Iron), static_cast<int>(Loot::Wax), static_cast<int>(Loot::Dust), static_cast<int>(Loot::Linen)}) Career.Stash.push_back(Loot::Plain(Item));
@@ -455,6 +456,37 @@ static void ArmouryFits()
 				}
 			Expect(Boxes.size() >= 12, "with its controls");
 		}
+}
+
+static void Board()
+{
+	Player P;
+	Loot::Progress Career;
+	Stocked(P, Career);
+	Career.FillBoard();
+	P.Game.bNearBoard = true;
+	P.Frame(); P.Press("E");
+	Expect(P.Ui.Pane() == PaneQuests, "E reads the board");
+	P.Game.bNearBoard = false;
+	P.Frame();
+	for (int i = 0; i < Loot::BoardSize; ++i) Expect(P.Ui.Find(Screen::IdTakeQuest + i).W > 0, "four bounties");
+	for (int i = 0; i < 4; ++i) Act(P, Career, Screen::IdTakeQuest);
+	Expect(static_cast<int>(Career.Taken.size()) == Loot::MostTaken && Career.Offers.size() == 1, "three are taken and no more");
+	Act(P, Career, Screen::IdDropQuest + 2);
+	Expect(Career.Taken.size() == 2, "one is given up");
+	Career.Taken[0].Have = Career.Taken[0].Need;
+	P.Frame();
+	const long long Bank = Career.Bank;
+	Act(P, Career, Screen::IdClaimQuest);
+	Expect(Career.Taken.size() == 1 && Career.Bank > Bank && Career.Renown > 0, "one is paid for");
+	Act(P, Career, Screen::IdClaimStory);
+	Expect(Career.Chapter == 0, "the story is not done yet");
+	Career.ChapterHave = 99;
+	Act(P, Career, Screen::IdClaimStory);
+	Expect(Career.Chapter == 1 && Career.ChapterHave == 0, "and now it is");
+	Career.Chapter = Loot::ChapterCount();
+	P.Frame();
+	Expect(P.Ui.Find(Screen::IdClaimStory).W == 0 && P.Ui.Pane() == PaneQuests, "after the last there is nothing to claim");
 }
 
 /** Everything that can be clicked is on the screen, and nothing covers anything else. */
@@ -529,7 +561,7 @@ int main()
 	Bag();
 	Fits();
 	Armoury();
-	ArmouryFits();
+	Board(); ArmouryFits();
 	std::printf("ui ok\n");
 	return 0;
 }

@@ -276,6 +276,8 @@ namespace Eidolon
 		float ShieldT = 0;
 		/** Blows that could have been stepped out of and were not. Each makes everything hurt more, until BatteredT runs out. */
 		int Battered = 0;
+		/** All of those since the battle began. */
+		int Caught = 0;
 		float BatteredT = 0;
 		// How a companion gets about: which way round he steps, and what to do when something is in the way.
 		float Round = 1, WasX = 0, WasY = 0, StuckT = 0, AroundT = 0;

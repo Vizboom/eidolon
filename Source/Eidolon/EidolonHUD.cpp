@@ -207,6 +207,7 @@ void AEidolonHUD::LookAtHome(AEidolonGameMode& Game, Eidolon::Ui::View& View)
 	View.Boon[Eidolon::PotionQuicksilver] = Me.QuickT;
 	View.Boon[Eidolon::PotionWhetstone] = Me.WhetT;
 	View.NearStation = Game.NearStation();
+	View.bNearBoard = Game.NearBoard();
 	View.bTraining = Game.IsTraining();
 	if (!View.bTraining) return;
 	const Eidolon::DamageMeter& Meter = Game.Battle.Meter;
@@ -233,6 +234,7 @@ void AEidolonHUD::LookAtLoot(AEidolonGameMode& Game, Eidolon::Ui::View& View)
 	View.Capacity = Career.Capacity();
 	View.SlotPrice = Career.SlotPrice();
 	View.Career = &Career;
+	View.Delve = &Delve;
 	View.bArmory = Game.IsHome();
 	View.Leaving = Delve.Leaving > 0.f ? Delve.Leaving / Eidolon::Loot::LeaveTime : -1.f;
 	View.Lost = Plain(Game.GetLost());
@@ -263,7 +265,7 @@ void AEidolonHUD::LookAtLoot(AEidolonGameMode& Game, Eidolon::Ui::View& View)
 		View.ExitSide = FMath::FindDeltaAngleDegrees(Facing.Yaw, (Way - Eye).Rotation().Yaw) < 0.f ? -1 : 1;
 	}
 	// Pointed to when there is something to get out with, and otherwise only shown when it is in sight and near.
-	View.bExit = Delve.Carrying() || (bSeen && View.ExitMetres < 40.f && View.ExitMetres > Eidolon::Loot::ExitReach);
+	View.bExit = Delve.Carrying() || Delve.Kills > 0 || (bSeen && View.ExitMetres < 40.f && View.ExitMetres > Eidolon::Loot::ExitReach);
 }
 
 void AEidolonHUD::Apply(AEidolonGameMode& Game, APlayerController& Player, bool bSayRays)

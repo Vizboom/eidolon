@@ -25,7 +25,7 @@ namespace Ui
 	enum EPart { PartBar1, PartBar2, PartSelf, PartFriend, PartTarget, PartCount };
 	enum ETab { TabGraphics, TabControls, TabBars, TabCount };
 	/** The armory's screens. */
-	enum EPane { PaneNone, PaneGear, PaneTalents, PaneStash, PaneWorkshop };
+	enum EPane { PaneNone, PaneGear, PaneTalents, PaneStash, PaneWorkshop, PaneQuests };
 	/** No piece of gear picked at a station. Otherwise it is where the piece is, as Loot::Progress::Piece has it. */
 	constexpr int NoPiece = -1000;
 	/** What the armory's screens remember between frames. */
@@ -139,6 +139,8 @@ namespace Ui
 		long long Purse = 0, Bank = 0;
 		/** What is kept between runs, and whether the hero is in the armory, looking at it. */
 		const Loot::Progress* Career = nullptr;
+		/** The run he is on, for how the bounties are coming along. */
+		const Loot::Run* Delve = nullptr;
 		bool bArmory = false;
 		/** What is in the bag, the slots it has, and what another costs, or 0 if none can be bought. */
 		std::vector<Loot::Thing> Bag;
@@ -162,6 +164,8 @@ namespace Ui
 		bool bTraining = false;
 		Practice Dummies;
 		int NearStation = -1;
+		/** Whether he stands by the board with the bounties on it. */
+		bool bNearBoard = false;
 	};
 
 	/** What the player asked for this frame. */
@@ -183,6 +187,8 @@ namespace Ui
 		    sew a bag; weave a cloak or hat; brew a potion, or put it on or off the belt. */
 		int Unlock = -1, Make = -1, Raise = NoPiece, Piece = NoPiece, Enchant = -1, Gem = -1, Break = -1, WeaveSlot = -1, WeaveShape = -1, Brew = -1, Belt = -1;
 		bool bSewBag = false;
+		/** On the board: take a bounty, give one up, or be paid for one, or for Loot::TheStory. */
+		int TakeQuest = -1, DropQuest = -1, ClaimQuest = NoPiece;
 		bool bForget = false, bSetOut = false;
 		/** Radians to turn the hero on show. */
 		float Turn = 0;
@@ -230,7 +236,7 @@ namespace Ui
 		enum EId { IdNone, IdTab = 100, IdPreset = 200, IdSlider = 300, IdToggle = 400, IdKey = 500, IdButton = 600, IdSlot = 700, IdBook = 800, IdShape = 900, IdPart = 1000, IdBag = 1100,
 			IdPane = 1200, IdHero = 1210, IdSetOut = 1220, IdWorn = 1230, IdFilter = 1248, IdPrev = 1241, IdNext = 1242, IdForget = 1243, IdSell = 1244, IdSellStack = 1245, IdSellTreasure = 1246, IdKind = 1250, IdTalent = 1300, IdCell = 1400,
 			IdStation = 1500, IdUnlock = 1510, IdMake = 1520, IdRaise = 1540, IdBreak = 1541, IdOpenStash = 1542, IdSew = 1543, IdEnchant = 1550, IdGem = 1570, IdWeave = 1590, IdBrew = 1600,
-			IdBelt = 1610, IdPick = 1700, IdPickPrev = 1760, IdPickNext = 1761, IdPotion = 1800 };
+			IdBelt = 1610, IdPick = 1700, IdPickPrev = 1760, IdPickNext = 1761, IdPotion = 1800, IdTakeQuest = 1900, IdDropQuest = 1910, IdClaimQuest = 1920, IdClaimStory = 1930 };
 		/** The box of something drawn in the last frame, or nothing of no size. */
 		Box Find(int Id) const;
 

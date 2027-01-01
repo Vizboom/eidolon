@@ -657,6 +657,159 @@ void WorkshopScreen(Hall& A)
 	if (Hovered) Tip(A.P, A.Now.X, A.Now.Y, A.Now.Width, A.Now.Height, *Hovered, nullptr, M, nullptr);
 }
 
+/** How hard, as stars. */
+void Stars(Hall& A, float X, float Y, int Lit)
+{
+	for (int i = 0; i < 3; ++i) { const Rect4 R = A.At(X + i * 24.f, Y, 24, 24); A.P.Picture(SprGlyphStar, R.X, R.Y, R.W, R.H, i < Lit ? Gold : Rgb(0x5a5048, 0.7f)); }
+}
+
+/** What a quest pays: the thing in its square, and beside it money, experience and renown. */
+void PrizeRow(Hall& A, float X, float Y, const Loot::Prize& Pays, const Loot::Thing*& Hovered, Loot::Thing& Looked)
+{
+	const float M = A.M;
+	const Rect4 R = A.At(X, Y, 64, 64);
+	DrawThing(A.P, R, Pays.Item, M, A.Under(R), Pays.Count);
+	if (A.Under(R)) { Looked = Pays.Item; Hovered = &Looked; }
+	A.P.Money(A.OX + (X + 76) * M, A.OY + (Y + 18) * M, Pays.Coins, 17 * M, false);
+	A.Say(X + 76, Y + 46, std::to_string(Pays.Xp) + " xp" + (Pays.Renown ? ", " + std::to_string(Pays.Renown) + " renown" : ""), Rgb(0xc8a8ff), 15, Bold);
+}
+
+const Colour Met = Rgb(0xa9dd93);
+
+/** The story on the left; what has been taken on, and the board with what could be, on the right. */
+void QuestScreen(Hall& A)
+{
+	const Loot::Progress& C = *A.Game.Career;
+	const float M = A.M;
+	const Loot::Thing* Hovered = nullptr;
+	Loot::Thing Looked;
+	int Told = -1;
+	A.Window(150, 140, 1620, 820);
+
+	// The story.
+	const int Chapters = Loot::ChapterCount();
+	const bool bOver_ = C.Chapter >= Chapters;
+	A.Say(190, 192, "The Fall of Hollowmoor", Gold, 32, Title);
+	A.Say(190, 228, bOver_ ? "All " + std::to_string(Chapters) + " chapters done" : "Chapter " + std::to_string(C.Chapter + 1) + " of " + std::to_string(Chapters), Dim, 17);
+	Plate(A, 184, 252, 456, 480);
+	if (bOver_)
+	{
+		A.P.Wrapped(Title, 27 * M, A.OX + 210 * M, A.OY + 296 * M, 404 * M, "The gates stand open", Ink);
+		A.P.Wrapped(Body, 18 * M, A.OX + 210 * M, A.OY + 350 * M, 404 * M, "Carts come up the road again. But something keeps walking those halls at night in the old livery, and the board never stays empty for long.", Dim);
+	}
+	else
+	{
+		const Loot::ChapterDef& D = Loot::Chapter(C.Chapter);
+		const int Have = Loot::Standing(C, nullptr, Loot::TheStory);
+		const bool bDone = C.ChapterDone(), bCan = C.CanClaim(Loot::TheStory);
+		A.P.Wrapped(Title, 27 * M, A.OX + 210 * M, A.OY + 292 * M, 404 * M, D.Title, Ink);
+		A.P.Wrapped(Body, 18 * M, A.OX + 210 * M, A.OY + 336 * M, 404 * M, D.Text, Dim);
+		A.P.Wrapped(Bold, 18 * M, A.OX + 210 * M, A.OY + 484 * M, 404 * M, Loot::TaskOf(D.Task), Ink);
+		const Rect4 B = A.At(210, 532, 404, 26);
+		A.P.Bar(B.X, B.Y, B.W, B.H, static_cast<float>(Have) / static_cast<float>(D.Task.Need), bDone ? Rgb(0x49a83c) : Rgb(0xb8862c), M * 0.8f, Loot::StandingText(D.Task, Have), 15 * M);
+		PrizeRow(A, 210, 578, C.PrizeFor(Loot::TheStory), Hovered, Looked);
+		if (A.Button(Screen::IdClaimStory, A.At(210, 664, 404, 48), !bDone ? "Not done yet" : bCan ? "Claim" : "No room for the reward", bCan, bCan, 20)) A.Do.ClaimQuest = Loot::TheStory;
+	}
+
+	// The name he has made.
+	const int Rank = C.Rank();
+	Plate(A, 184, 748, 456, 180);
+	A.Say(210, 782, Loot::RankName(Rank), Gold, 25, Title);
+	A.Say(614, 784, "Renown " + std::to_string(C.Renown), Ink, 16, Bold, AlignRight);
+	const bool bTop = Rank + 1 >= Loot::RankCount;
+	const int From = Loot::RankStart(Rank), To = bTop ? From : Loot::RankStart(Rank + 1);
+	const Rect4 Bar_ = A.At(210, 804, 404, 20);
+	A.P.Bar(Bar_.X, Bar_.Y, Bar_.W, Bar_.H, bTop ? 1.f : static_cast<float>(C.Renown - From) / static_cast<float>(To - From), Rgb(0x9a6ae0), M * 0.7f);
+	A.P.Wrapped(Body, 15 * M, A.OX + 210 * M, A.OY + 850 * M, 404 * M, Rank == 0 ? "Each star is a point of renown. At " + std::to_string(To) + " the board trusts you with the hardest bounties, and pays more." : "Bounties pay " + std::to_string(Rank * 10) + "% more" + (bTop ? ". Nobody has a greater name." : ", and another 10% at " + std::to_string(To) + "."), Dim);
+
+	// What he has taken on.
+	A.Say(672, 192, "Taken on", Gold, 27, Title);
+	A.Say(1740, 194, std::to_string(C.Taken.size()) + " / " + std::to_string(Loot::MostTaken) + "   These only count once you get out alive.", Dim, 16, Body, AlignRight);
+	for (int i = 0; i < Loot::MostTaken; ++i)
+	{
+		const float X = 668 + i * 360.f;
+		Plate(A, X, 216, 348, 330);
+		if (i >= static_cast<int>(C.Taken.size())) { A.Say(X + 174, 380, "Take a bounty from the board", Dim, 16, Body, AlignCentre); continue; }
+		const Loot::Quest& Q = C.Taken[static_cast<size_t>(i)];
+		const bool bCan = C.CanClaim(i);
+		A.P.Wrapped(Title, 21 * M, A.OX + (X + 20) * M, A.OY + 246 * M, 228 * M, Loot::TitleOf(Q), Ink);
+		Stars(A, X + 256, 234, Q.Stars);
+		A.P.Wrapped(Body, 17 * M, A.OX + (X + 20) * M, A.OY + 304 * M, 308 * M, Loot::TaskOf(Q), Ink);
+		const int Have = Loot::Standing(C, nullptr, i);
+		const Rect4 B = A.At(X + 20, 376, 308, 24);
+		A.P.Bar(B.X, B.Y, B.W, B.H, static_cast<float>(Have) / static_cast<float>(Q.Need), Q.IsDone() ? Rgb(0x49a83c) : Rgb(0xb8862c), M * 0.8f, Loot::StandingText(Q, Have), 14 * M);
+		PrizeRow(A, X + 20, 412, C.PrizeFor(i), Hovered, Looked);
+		if (Q.IsDone()) { if (A.Button(Screen::IdClaimQuest + i, A.At(X + 20, 488, 308, 42), bCan ? "Claim" : "No room for the reward", bCan, bCan, 18)) A.Do.ClaimQuest = i; }
+		else if (A.Button(Screen::IdDropQuest + i, A.At(X + 20, 488, 308, 42), "Give up", false, true, 16)) A.Do.DropQuest = i;
+	}
+
+	// The board.
+	A.Say(672, 580, "On the board", Gold, 27, Title);
+	A.Say(1740, 582, "New ones go up after every run.", Dim, 16, Body, AlignRight);
+	const bool bFree = static_cast<int>(C.Taken.size()) < Loot::MostTaken;
+	for (int i = 0; i < static_cast<int>(C.Offers.size()) && i < Loot::BoardSize; ++i)
+	{
+		const float X = 668 + i * 269.f;
+		const Loot::Quest& Q = C.Offers[static_cast<size_t>(i)];
+		Plate(A, X, 604, 261, 330);
+		Stars(A, X + 16, 616, Q.Stars);
+		A.P.Wrapped(Title, 20 * M, A.OX + (X + 18) * M, A.OY + 658 * M, 228 * M, Loot::TitleOf(Q), Ink);
+		A.P.Wrapped(Body, 15 * M, A.OX + (X + 18) * M, A.OY + 712 * M, 228 * M, Loot::TaskOf(Q), Ink);
+		if (A.Under(A.At(X, 604, 261, 180))) { Told = i; }
+		PrizeRow(A, X + 18, 800, Loot::PrizeOf(Q, Rank), Hovered, Looked);
+		if (A.Button(Screen::IdTakeQuest + i, A.At(X + 18, 878, 225, 42), bFree ? "Take it" : "You have three", false, bFree, 17)) A.Do.TakeQuest = i;
+	}
+	// Who wants it done, for the one under the pointer.
+	if (Told >= 0 && Told < static_cast<int>(C.Offers.size()))
+	{
+		const std::string Why = Loot::TextOf(C.Offers[static_cast<size_t>(Told)]);
+		const float Wide = 320 * M, High = A.P.Wrapped(Body, 16 * M, 0, 0, Wide - 32 * M, Why, Ink, false) + 26 * M;
+		const Rect4 R = A.At(668 + Told * 269.f, 604, 261, 0);
+		const float X = Limit(R.X + R.W / 2 - Wide / 2, 0, A.Now.Width - Wide), Y = R.Y - High - 6 * M;
+		A.P.Frame(SprPlate, X, Y, Wide, High, 16, M * 0.8f);
+		A.P.Wrapped(Body, 16 * M, X + 16 * M, Y + 22 * M, Wide - 32 * M, Why, Ink);
+	}
+	if (Hovered)
+	{
+		const int Place = Hovered->IsGear() ? C.PlaceFor(Loot::HeroWarrior, *Hovered) : -1;
+		Tip(A.P, A.Now.X, A.Now.Y, A.Now.Width, A.Now.Height, *Hovered, Place >= 0 && C.Worn[Loot::HeroWarrior][Place].IsSet() ? &C.Worn[Loot::HeroWarrior][Place] : nullptr, M, nullptr);
+	}
+}
+
+/** During a run, down the right: what he is after and how far along it is. */
+void QuestTracker(Painter& P, const Loot::Progress& C, const Loot::Run& Delve, float Right, float Y, float S)
+{
+	const float Wide = 330 * S;
+	float At = Y;
+	const auto One = [&](const std::string& Name, const std::string& Task, const std::string& Count, bool bMet, const char* When)
+	{
+		P.Text(Bold, 17 * S, Right, At, Name, bMet ? Met : Gold, AlignRight);
+		At += 20 * S;
+		// Long ones over two lines, each against the edge of the screen.
+		std::string Left = bMet ? When : Task + ":  " + Count;
+		while (!Left.empty())
+		{
+			size_t Cut = Left.size();
+			while (Painter::Width(Body, 15 * S, Left.substr(0, Cut)) > Wide) { const size_t Gap = Left.rfind(' ', Cut - 1); if (Gap == std::string::npos || Gap == 0) break; Cut = Gap; }
+			P.Text(Body, 15 * S, Right, At, Left.substr(0, Cut), bMet ? Met : Ink, AlignRight);
+			Left = Cut < Left.size() ? Left.substr(Cut + 1) : std::string();
+			At += 18 * S;
+		}
+		At += 10 * S;
+	};
+	if (C.Chapter < Loot::ChapterCount())
+	{
+		const Loot::ChapterDef& D = Loot::Chapter(C.Chapter);
+		One(D.Title, Loot::TaskOf(D.Task), Loot::StandingText(D.Task, Loot::Standing(C, &Delve, Loot::TheStory)), C.ChapterDone(), "Done. Claim it in the armory");
+	}
+	for (int i = 0; i < static_cast<int>(C.Taken.size()); ++i)
+	{
+		const Loot::Quest& Q = C.Taken[static_cast<size_t>(i)];
+		const int Have = Loot::Standing(C, &Delve, i);
+		One(Loot::TitleOf(Q), Loot::TaskOf(Q), Loot::StandingText(Q, Have), Have >= Q.Need, Q.IsDone() ? "Done. Claim it in the armory" : "Met. Get out alive");
+	}
+}
+
 /** The whole of the armory's interface: who and where you are, the tabs, whichever screen is up, and the way out. */
 void ArmoryFrame(Hall& A)
 {
@@ -672,14 +825,17 @@ void ArmoryFrame(Hall& A)
 
 	for (int Hero = 0; Hero < Loot::HeroCount; ++Hero)
 		if (A.Button(Screen::IdHero + Hero, A.At(482 + Hero * 160.f, 18, 152, 44), Loot::Class(Hero).Name, C.Hero == Hero, true, 19) && C.Hero != Hero) { A.Do.PickHero = Hero; A.S.Page = 0; A.S.Filter = -1; }
-	const char* const Tabs[4] = {"Gear", "Talents", C.Stashed() ? "Stash" : "Bag", "Workshop"};
-	for (int i = 0; i < 4; ++i)
-		if (A.Button(Screen::IdPane + i, A.At(602 + i * 180.f, 74, 170, 44), Tabs[i], A.S.Pane == i + 1, true, 19)) { A.S.Pane = A.S.Pane == i + 1 ? 0 : i + 1; A.S.Page = 0; A.S.Filter = -1; A.S.Picked = -1; A.S.Piece = NoPiece; }
+	int Owed = C.CanClaim(Loot::TheStory);
+	for (int i = 0; i < static_cast<int>(C.Taken.size()); ++i) Owed += C.CanClaim(i);
+	const std::string Tabs[5] = {"Gear", "Talents", C.Stashed() ? "Stash" : "Bag", "Workshop", Owed ? "Quests (" + std::to_string(Owed) + ")" : "Quests"};
+	for (int i = 0; i < 5; ++i)
+		if (A.Button(Screen::IdPane + i, A.At(512 + i * 180.f, 74, 170, 44), Tabs[i], A.S.Pane == i + 1, true, 19)) { A.S.Pane = A.S.Pane == i + 1 ? 0 : i + 1; A.S.Page = 0; A.S.Filter = -1; A.S.Picked = -1; A.S.Piece = NoPiece; }
 
 	if (A.S.Pane == PaneGear) GearScreen(A);
 	else if (A.S.Pane == PaneTalents) TalentScreen(A);
 	else if (A.S.Pane == PaneStash) StashScreen(A);
 	else if (A.S.Pane == PaneWorkshop) WorkshopScreen(A);
+	else if (A.S.Pane == PaneQuests) QuestScreen(A);
 
 	// With dummies to fight, the action buttons take the middle and the way out moves aside.
 	const bool bCan = Loot::CanGoOut(C.Hero), bAside = A.Game.bTraining && A.S.Pane == 0;

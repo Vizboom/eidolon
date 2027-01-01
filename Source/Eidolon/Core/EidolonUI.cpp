@@ -456,6 +456,9 @@ bool Apply(Loot::Progress& Career, const Orders& Do, Rng& Random)
 	if (Do.Brew >= 0) bDone = Career.Brew(Do.Brew) || bDone;
 	if (Do.Belt >= 0) bDone = Career.ToggleBelt(Do.Belt) || bDone;
 	if (Do.bBuySlot) bDone = Career.BuySlot() || bDone;
+	if (Do.TakeQuest >= 0) bDone = Career.Take(Do.TakeQuest) || bDone;
+	if (Do.DropQuest >= 0) bDone = Career.GiveUp(Do.DropQuest) || bDone;
+	if (Do.ClaimQuest != NoPiece) bDone = Career.Claim(Do.ClaimQuest) || bDone;
 	return bDone;
 }
 
@@ -528,6 +531,7 @@ void Screen::Frame(const Input& Now, const View& Game, std::vector<Quad>& Out, O
 					ShowPane(Game.NearStation == Loot::StationStash && Game.Career && Game.Career->Built[Loot::StationStash] ? PaneStash : PaneWorkshop);
 					Armory.Station = Game.NearStation;
 				}
+				else if (Armory.Pane == PaneNone && Game.bNearBoard) ShowPane(PaneQuests);
 				continue;
 			}
 			// Nothing to fight in the armory but the dummies, and they can be, with no screen up.
@@ -750,6 +754,7 @@ void Screen::Frame(const Input& Now, const View& Game, std::vector<Quad>& Out, O
 		P.Picture(SprExit, X - Big / 2, Y - Big / 2, Big, Big);
 		P.Text(Bold, 15 * S, X, Y + Big / 2 + 12 * S, Game.ExitSide < 0 ? "< " + Far : Game.ExitSide > 0 ? Far + " >" : Far, Rgb(0xbdf0a0), AlignCentre);
 	}
+	if (bPlay && !bHome && Game.bAlive && Game.Career && Game.Delve) QuestTracker(P, *Game.Career, *Game.Delve, W - 14 * S, 132 * S, S);
 	if (Game.Leaving >= 0 && bPlay) P.Bar(W / 2 - 200 * S, H * 0.6f, 400 * S, 32 * S, Game.Leaving, Rgb(0x49a83c), S, "Getting out... hold here", 17 * S);
 	if (!Game.bAlive && bPlay && !Game.Lost.empty()) P.Text(Bold, 19 * S, W / 2, H * 0.38f + 88 * S, Game.Lost, Bad, AlignCentre);
 	if (!Game.bAlive && bPlay)
@@ -871,6 +876,7 @@ void Screen::Frame(const Input& Now, const View& Game, std::vector<Quad>& Out, O
 				const bool bBuilt = Game.Career && Game.Career->Built[Game.NearStation];
 				P.Text(Title, 27 * S, W / 2, H * 0.7f, "Press " + Press_ + (bBuilt ? " to use the " : " to see the ") + Loot::Station(Game.NearStation).Name, Rgb(0xffe2a6), AlignCentre);
 			}
+			else if (Game.bNearBoard && Armory.Pane == PaneNone) P.Text(Title, 27 * S, W / 2, H * 0.7f, "Press " + KeyLabel(O.Keys[BindUse][0], false) + " to read the board", Rgb(0xffe2a6), AlignCentre);
 			if (!bTrain) { bRightDown = false; return; }
 			DrawPotions();
 			DrawPractice();

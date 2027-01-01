@@ -78,6 +78,8 @@ public:
 	bool IsTraining() const { return bHome && FirstDummy >= 0; }
 	/** Which station the hero stands by, with no screen up, or -1. */
 	int32 NearStation() const;
+	/** Whether the hero stands by the board with the bounties on it. */
+	bool NearBoard() const;
 	/** Drink whatever is in that place on the belt (0 or 1). */
 	void Drink(int32 Slot);
 	/** Turn the hero on show, in radians. */

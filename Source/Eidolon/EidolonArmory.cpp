@@ -72,6 +72,26 @@ AEidolonArmory::AEidolonArmory()
 	Lamp(FVector(-260.f, -170.f, 300.f), 6000.f, FLinearColor(1.f, 0.9f, 0.78f), true);
 	Lamp(FVector(140.f, 220.f, 260.f), 2500.f, FLinearColor(0.55f, 0.65f, 1.f), false);
 
+	// The board of bounties, on the far wall between the banners: a frame, a little roof, and what is pinned up.
+	{
+		const FVector At(510.f, 0.f, 175.f);
+		Block(Cube, At, FVector(10.f, 210.f, 130.f), Wooden);
+		for (float Side : {-1.f, 1.f})
+		{
+			Block(Cube, At + FVector(-4.f, Side * 108.f, -35.f), FVector(16.f, 12.f, 280.f), Beam);
+			Block(Cube, At + FVector(-4.f, 0.f, Side * 66.f), FVector(16.f, 226.f, 10.f), Beam);
+		}
+		Block(Cube, At + FVector(-14.f, 0.f, 100.f), FVector(50.f, 250.f, 8.f), Wooden, false, -1, false, FRotator(-18.f, 0.f, 0.f));
+		const float Notes[6][4] = {{-72.f, 22.f, 44.f, 3.f}, {-20.f, 26.f, 38.f, -4.f}, {34.f, 20.f, 46.f, 2.f}, {78.f, 28.f, 34.f, -6.f}, {-50.f, -32.f, 42.f, -3.f}, {12.f, -34.f, 50.f, 5.f}};
+		for (const auto& Note : Notes)
+		{
+			Block(Cube, At + FVector(-6.f, Note[0], Note[1]), FVector(2.f, Note[2], Note[2] * 1.15f), Cloth, false, -1, false, FRotator(0.f, 0.f, Note[3]));
+			Block(Ball, At + FVector(-8.f, Note[0], Note[1] + Note[2] * 0.48f), FVector(4.f, 6.f, 6.f), Red);
+		}
+		Block(Tube, At + FVector(-7.f, 66.f, -34.f), FVector(28.f, 28.f, 3.f), Gold, false, -1, false, FRotator(90.f, 0.f, 0.f)); // the seal of whoever pays
+		Lamp(At + FVector(-90.f, 0.f, 90.f), 1400.f, FLinearColor(1.f, 0.78f, 0.45f), false);
+	}
+
 	// A ledge under the floor, where whoever is not wanted yet waits.
 	Block(Cube, FVector(0.f, 0.f, -525.f), FVector(200.f, 200.f, 50.f), Dark, true);
 

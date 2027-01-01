@@ -112,6 +112,7 @@ Pick a hero along the top. All six have their own gear and training, and you can
 - **Training.** Each class has two talent trees of eight, taken from the browser game. A hero gets a point for every second level, and rows open as you put points into a tree. "Start over" gives them all back, free. The warrior's Recklessness, Bladestorm, Last Stand and Shockwave are learnt here and go onto your action bars. The paladin who fights beside you wears the paladin's gear, but it and the paladin's talents change nothing yet.
 - **Bag, then Stash.** What you own. Sell what you do not want.
 - **Workshop.** Seven stations to unlock, each by reaching a level and bringing back the materials. Walk up to one and press E, or use the tab.
+- **Quests.** The story and the bounty board. Read the board on the far wall with E, or use the tab.
 
 | Station | Level | To build it | What it does |
 | --- | --- | --- | --- |
@@ -126,6 +127,21 @@ Pick a hero along the top. All six have their own gear and training, and you can
 **Until the Stash is built, what you bring home stays in your bag.** It goes out with you on the next run, and is lost if you die. A save from before the stations that had things stored starts with the Stash already built.
 
 **Potions** give a boon and nothing else: more damage, less damage taken, quicker swings, rage at once, or (the whetstone) more critical blows. Choose up to two kinds at the Cauldron, and up to three of each go into your bag when you set out. One can be drunk every 30 seconds. At the dummies they are not used up.
+
+### Quests
+
+**The Fall of Hollowmoor** is the story: eleven chapters, one at a time, through the gardens, the castle and the undercroft to Lord Malreth. Each pays money, experience and a piece of gear the warrior can wear, from uncommon at first to epic at the end. What you do for it counts at once, even if you die.
+
+**Bounties** hang on the board four at a time, and new ones go up after every run. Take up to three. They ask you to:
+
+- kill a number of one sort of enemy, or a boss
+- bring out a material
+- get out with enough money from one run
+- break off spells and attacks before they land
+- kill a number in one run while being caught by no more than two of the marked attacks
+- kill a number and be out before time runs out
+
+**Bounties only count once you get out alive.** One to three stars tell how hard they are. Harder ones pay more money and experience, and gear or gems rather than materials. Each star is a point of renown. Six ranks of renown make bounties pay up to half as much again, and the first rank brings the three-star ones. What you are after is listed down the right of the screen during a run. Claim rewards at the board, which needs room for them.
 
 ## Loot and getting out
 
@@ -152,6 +168,7 @@ Right click something in the bag to put it down. To try the higher levels, open 
 | `Source/Eidolon/Core/Generated.inl` | Moves, timings and stats copied from the browser game |
 | `Source/Eidolon/EidolonFighter.*` | The jointed body, and each kind of fighter that wears it |
 | `Source/Eidolon/Core/EidolonLoot.*` | Money, levels, what enemies drop, the bag, gear, the stations and getting out |
+| `Source/Eidolon/Core/EidolonQuests.cpp` | The story, the bounties and what they pay |
 | `Source/Eidolon/Core/EidolonTalents.*` | The talent trees, and what a hero is worth with talents and gear added up |
 | `Source/Eidolon/Core/GearMeshes.inl`, `Art/Tools/gear.py` | The shapes of armour, weapons, cloaks and hats, fitted to each hero, and the tool that makes them |
 | `Source/Eidolon/EidolonArmory.*` | The room you come home to |

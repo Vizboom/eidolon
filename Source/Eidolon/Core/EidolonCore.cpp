@@ -830,7 +830,7 @@ namespace Eidolon
 		const bool bMarked = Cast && !S.bAlly && (Cast->Kind() == EShape::Cone || Cast->Kind() == EShape::Ring || Cast->Kind() == EShape::Spot);
 		if (Cast && !S.bAlly) V *= S.Mob >= 0 && Mob(S.Mob).Stats.Power < 200.f ? (bMarked ? MobRedScale : MobHeavyScale) : bMarked ? RedScale : HeavyScale;
 		if (D.bAlly && D.BatteredT > 0) V *= 1.f + BatteredShare * static_cast<float>(D.Battered);
-		if (bMarked) { D.Battered = D.BatteredT > 0 ? std::min(MostBattered, D.Battered + 1) : 1; D.BatteredT = BatteredFor; }
+		if (bMarked) { ++D.Caught; D.Battered = D.BatteredT > 0 ? std::min(+MostBattered, D.Battered + 1) : 1; D.BatteredT = BatteredFor; }
 		const bool bReckless = S.RecklessT > 0;
 		const bool bCrit = bCanCrit && S.bAlly && Random.Next() < S.Stats.Crit + (bReckless ? 0.3f : 0.f) + (S.WhetT > 0 ? 0.08f : 0.f);
 		if (bCrit) V *= 1.6f + (S.bPlayer ? Build.CritDamage : 0.f);

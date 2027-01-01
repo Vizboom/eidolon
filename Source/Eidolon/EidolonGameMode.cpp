@@ -210,6 +210,7 @@ void AEidolonGameMode::GoHome()
 	bHome = true;
 	Pane = 0;
 	Delve = Eidolon::Loot::Run();
+	if (Career.Offers.empty()) Career.FillBoard();
 	Hero->SetActorHiddenInGame(false);
 	Hero->ResetBody(Hearth + FVector(-560.f, 0.f, 97.f), 0.f);
 	if (AController* Player = Hero->GetController()) Player->SetControlRotation(FRotator(-8.f, 0.f, 0.f));
@@ -346,6 +347,11 @@ int32 AEidolonGameMode::NearStation() const
 		if (Away < Best) { Best = Away; Near = i; }
 	}
 	return Near;
+}
+
+bool AEidolonGameMode::NearBoard() const
+{
+	return bHome && Pane == 0 && Hero && FVector::Dist2D(Hero->GetActorLocation() - Hearth, AEidolonArmory::BoardAt()) < 240.f;
 }
 
 void AEidolonGameMode::Drink(int32 Slot)
@@ -626,6 +632,7 @@ void AEidolonGameMode::BeginAgain(int32 At)
 	if (bCastle) StartAt(At);
 	Delve.Piles.clear();
 	Delve.Leaving = 0.f;
+	Delve.StartOver();
 	Lost.Empty();
 	Hero->ResetBody(HeroStart, HeroYaw);
 	if (Warden) Warden->ResetBody(WardenStart, WardenYaw);
@@ -741,6 +748,7 @@ void AEidolonGameMode::Reward(int32 Index)
 	Killed.bBoss = bBoss;
 	const int32 Lair = Bosses.IndexOfByKey(Body);
 	if (Lair != INDEX_NONE) Killed.Boss = Homes[Lair].Which;
+	Killed.Mob = One.Mob;
 	Killed.Model = Lair != INDEX_NONE ? Eidolon::Boss(Homes[Lair].Which).Model : Body == Warden ? "Warden" : One.Mob >= 0 ? Eidolon::Mob(One.Mob).Model : "Guard";
 	Eidolon::Loot::Pile Drop = Eidolon::Loot::Roll(Career, Killed, Chance);
 	const FVector At = Body->GetActorLocation();
@@ -761,6 +769,16 @@ void AEidolonGameMode::Reward(int32 Index)
 		KeepCareer(true);
 	}
 	else KeepCareer(false);
+
+	Delve.Caught = Battle.Units[0].Caught;
+	const std::vector<std::string> Done = Eidolon::Loot::Slew(Delve, Career, Killed);
+	if (Done.empty()) return;
+	FString News;
+	for (const std::string& One_ : Done) News += (News.IsEmpty() ? TEXT("") : TEXT("   ")) + FString(ANSI_TO_TCHAR(One_.c_str()));
+	if (NoticeLeft > 0.f && bTravelled) News = Notice + TEXT("   ") + News;
+	Announce(News, 6.f, true);
+	Effects->Play(Eidolon::ESound::Combo, 1.f);
+	KeepCareer(true);
 }
 
 void AEidolonGameMode::LoseRun()
@@ -814,6 +832,7 @@ void AEidolonGameMode::Scavenge(float Dt)
 	}
 	if (BeaconIn <= 0.f) BeaconIn = 1.2f;
 
+	Delve.Caught = Me.Caught;
 	if (Eidolon::Loot::Leave(Delve, Dt, bAtExit, Battle.InCombat(), Me.bAlive) != Eidolon::Loot::EOut::Out) return;
 	const Eidolon::Loot::Haul Out = Eidolon::Loot::Extract(Delve, Career);
 	KeepCareer(true);
@@ -822,7 +841,8 @@ void AEidolonGameMode::Scavenge(float Dt)
 	GoHome();
 	FString News = FString::Printf(TEXT("You got out!  %s banked and %d in %s."), ANSI_TO_TCHAR(Eidolon::Loot::Money(Out.Coins).c_str()), Out.Items - Out.Sold, Career.Stashed() ? TEXT("the stash") : TEXT("your bag"));
 	if (Out.Sold > 0) News += FString::Printf(TEXT("  %d would not fit, and sold for %s."), Out.Sold, ANSI_TO_TCHAR(Eidolon::Loot::Money(Out.SoldFor).c_str()));
-	Announce(News, 7.f, true);
+	for (const std::string& Met : Out.Met) News += FString::Printf(TEXT("  %s is done."), ANSI_TO_TCHAR(Met.c_str()));
+	Announce(News, Out.Met.empty() ? 7.f : 9.f, true);
 	Effects->Play(Eidolon::ESound::Slain, 0.8f);
 }
 
@@ -1132,6 +1152,7 @@ void AEidolonGameMode::Happened(const Eidolon::Event& Event)
 		if (Event.Cast && Battle.Units[Event.Source].bAlive) Effects->Stage.Fizzle(Eidolon::Spells::SchoolOf(*Event.Cast), AEidolonEffects::At(From->Focus()));
 		break;
 	case Eidolon::EEvent::Interrupt:
+		if (!bHome && Event.Source == 0) Eidolon::Loot::Kicked(Delve, Career);
 		if (To) { Float(To, TEXT("INTERRUPTED"), FLinearColor(0.4f, 0.85f, 1.f), 2.f, 190.f); Effects->Play(Eidolon::ESound::Combo, 1.f); }
 		break;
 	case Eidolon::EEvent::Dash: From->DashTo(FVector(Event.X, Event.Y, 0.f) * 100.f); break;

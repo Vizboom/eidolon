@@ -669,7 +669,11 @@ std::string Progress::Save() const
 	for (const bool B : Built) Text += B ? "1," : "0,";
 	Text += ";belt=";
 	for (const int B : Belt) Text += std::to_string(B) + ",";
-	Text += ";";
+	Text += ";offers=";
+	for (const Quest& Q : Offers) Text += Encode(Q) + ",";
+	Text += ";taken=";
+	for (const Quest& Q : Taken) Text += Encode(Q) + ",";
+	Text += ";board=" + std::to_string(Board) + ";renown=" + std::to_string(Renown) + ";chapter=" + std::to_string(Chapter) + ";chapterhave=" + std::to_string(ChapterHave) + ";";
 	for (int H = 0; H < HeroCount; ++H)
 	{
 		Text += "worn" + std::to_string(H) + "=";
@@ -709,6 +713,16 @@ void Progress::Load(const std::string& Text)
 		{
 			for (int i = 0; i < StationCount && i < static_cast<int>(List.size()); ++i) Built[i] = List[static_cast<size_t>(i)] == "1";
 		}
+		else if (Name == "offers" || Name == "taken")
+		{
+			std::vector<Quest>& To = Name == "taken" ? Taken : Offers;
+			To.clear();
+			for (const std::string& One : List) { const Quest Q = DecodeQuest(One); if (IsQuest(Q) && static_cast<int>(To.size()) < (Name == "taken" ? MostTaken : BoardSize)) To.push_back(Q); }
+		}
+		else if (Name == "board") Board = static_cast<unsigned>(std::max(0LL, std::min(4294967295LL, Number)));
+		else if (Name == "renown") Renown = Within(Number, 0, 1000000);
+		else if (Name == "chapter") Chapter = Within(Number, 0, ChapterCount());
+		else if (Name == "chapterhave") ChapterHave = Within(Number, 0, 1000);
 		else if (Name == "belt")
 		{
 			for (int i = 0; i < BeltSlots && i < static_cast<int>(List.size()); ++i)
@@ -802,7 +816,8 @@ bool PutDown(Run& Delve, int Index, float X, float Y, float Z)
 
 EOut Leave(Run& Delve, float Dt, bool bAtExit, bool bFighting, bool bAlive)
 {
-	if (!bAtExit || bFighting || !bAlive || !Delve.Carrying()) { Delve.Leaving = 0; return EOut::No; }
+	if (bAlive) Delve.Time += Dt;
+	if (!bAtExit || bFighting || !bAlive || (!Delve.Carrying() && Delve.Kills == 0)) { Delve.Leaving = 0; return EOut::No; }
 	Delve.Leaving += Dt;
 	if (Delve.Leaving < LeaveTime) return EOut::Leaving;
 	Delve.Leaving = 0;
@@ -864,6 +879,7 @@ Haul Abandon(Run& Delve)
 		if (Kept[i]) Stays.push_back(Delve.Bag[i]);
 		else ++Gone.Items;
 	Delve.Bag = Stays;
+	Delve.StartOver();
 	Delve.Purse = 0;
 	Delve.Leaving = 0;
 	return Gone;
@@ -872,6 +888,8 @@ Haul Abandon(Run& Delve)
 Haul Extract(Run& Delve, Progress& Career)
 {
 	Haul Out;
+	Out.Met = Report(Delve, Career);
+	Career.FillBoard();
 	Out.Coins = Delve.Purse;
 	Career.Bank += Delve.Purse;
 	Out.Items = static_cast<int>(Delve.Bag.size());
@@ -896,6 +914,7 @@ Haul Extract(Run& Delve, Progress& Career)
 Haul Lose(Run& Delve, Progress& Career)
 {
 	Haul Gone;
+	Career.FillBoard();
 	Gone.Coins = Delve.Purse;
 	Gone.Items = static_cast<int>(Delve.Bag.size());
 	if (!Career.Stashed()) Career.Stash.clear();

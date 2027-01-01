@@ -115,6 +115,47 @@ namespace Loot
 	/** Potions a brewing makes, and how many of each kind on the belt are taken out on a run. */
 	constexpr int Brewed = 3, OnBelt = 3, BeltSlots = 2;
 
+	// ------------------------------------------------------------------ quests
+
+	/** Kill so many of a family of enemies; kill a boss; bring out a material; get out with so much money; kick spells; kill without being caught
+	    by what you were warned of; kill and be out in time. The last two, and the money, have to be done in one run. */
+	enum class EQuest { None, Cull, Hunt, Bring, Haul, Kicks, Heedful, Swift };
+	struct Quest
+	{
+		EQuest Kind = EQuest::None;
+		/** Which family, boss or material. */
+		int What = 0;
+		int Need = 1, Have = 0, Stars = 1, Level = 1;
+		/** What its prize grows from. */
+		unsigned Seed = 0;
+		Quest() {}
+		Quest(EQuest InKind, int InWhat, int InNeed) : Kind(InKind), What(InWhat), Need(InNeed) {}
+		bool IsDone() const { return Kind != EQuest::None && Have >= Need; }
+	};
+	bool IsQuest(const Quest& Q);
+	std::string TitleOf(const Quest& Q);
+	/** What to do, and why. */
+	std::string TaskOf(const Quest& Q);
+	std::string TextOf(const Quest& Q);
+	/** "3 / 8", or for money "40c of 2s". */
+	std::string StandingText(const Quest& Q, int Have);
+	struct Prize { long long Coins = 0; int Xp = 0, Renown = 0; Thing Item; int Count = 0; };
+	Prize PrizeOf(const Quest& Q, int Rank);
+	/** The story goes through the castle boss by boss. Unlike a bounty, what is done for it counts at once. */
+	struct ChapterDef { const char* Title; const char* Text; Quest Task; int Rarity; };
+	int ChapterCount();
+	const ChapterDef& Chapter(int Index);
+	Prize PrizeOfChapter(int Index, int Level);
+	/** How many bounties are up at once and can be on the go, the blows that Heedful forgives, and the boss who has nowhere to stand yet. */
+	constexpr int BoardSize = 4, MostTaken = 3, MostCaught = 2, RankCount = 6, Unbuilt = 5;
+	/** In place of a bounty's number, the story. */
+	constexpr int TheStory = -1;
+	/** Renown is earned a star at a time. Each rank makes bounties pay a tenth more, and the first brings the hardest. */
+	const char* RankName(int Rank);
+	int RankStart(int Rank);
+	std::string Encode(const Quest& Q);
+	Quest DecodeQuest(const std::string& Text);
+
 	/** Talents, over both of a class's branches. */
 	constexpr int TalentCount = 16;
 
@@ -134,6 +175,24 @@ namespace Loot
 		bool Built[StationCount] = {};
 		/** Which potions are taken on runs, by item, or -1. */
 		int Belt[BeltSlots] = {-1, -1};
+		/** The bounties on the board, those being done, what the board grows from, and the name he has made. */
+		std::vector<Quest> Offers, Taken;
+		unsigned Board = 1;
+		int Renown = 0;
+		/** Which chapter of the story he is at, and how far through. */
+		int Chapter = 0, ChapterHave = 0;
+
+		int Rank() const;
+		/** Put up new bounties. Done whenever a run ends. */
+		void FillBoard();
+		bool Take(int Index);
+		bool GiveUp(int Index);
+		bool ChapterDone() const;
+		/** What one of Taken, or TheStory, pays. */
+		Prize PrizeFor(int Which) const;
+		/** Whether it is done and there is room for the prize. */
+		bool CanClaim(int Which) const;
+		bool Claim(int Which);
 
 		int Capacity() const;
 		/** What the next slot costs, or 0 if none can be bought. */
@@ -200,12 +259,12 @@ namespace Loot
 	/** What lies where an enemy fell, or where something was put down. */
 	struct Pile { float X = 0, Y = 0, Z = 0; long long Coins = 0; std::vector<Thing> Items; bool bPutDown = false; };
 	/** Who was killed: which boss, or -1, and the model an ordinary one wears. */
-	struct Foe { int Boss = -1; bool bBoss = false; std::string Model; };
+	struct Foe { int Boss = -1; bool bBoss = false; std::string Model; /** Its place in Mob(), or -1. */ int Mob = -1; };
 	/** What he was carrying. */
 	Pile Roll(const Progress& Career, const Foe& Killed, Rng& Random);
 
 	/** What was brought out or lost: coins, how many things, and what had to be sold for want of room. */
-	struct Haul { long long Coins = 0; int Items = 0, Sold = 0; long long SoldFor = 0; };
+	struct Haul { long long Coins = 0; int Items = 0, Sold = 0; long long SoldFor = 0; /** Bounties that are now done. */ std::vector<std::string> Met; };
 
 	/** A run: what is carried and at risk, and what still lies about. */
 	struct Run
@@ -217,6 +276,12 @@ namespace Loot
 		float Leaving = 0;
 		/** What was in the bag on setting out, which travelling on does not leave behind. */
 		std::vector<Thing> Brought;
+		/** For the bounties: how long it has lasted in seconds, the dead, the blows he was warned of and took all the same, and what has been done for each of Progress::Taken. */
+		float Time = 0;
+		int Kills = 0, Caught = 0;
+		int Tally[MostTaken] = {};
+		/** Everyone is back in their places, so nothing done so far counts. */
+		void StartOver() { Time = 0; Kills = Caught = 0; for (int& N : Tally) N = 0; }
 		bool Carrying() const { return Purse > 0 || !Bag.empty(); }
 		/** Whether anything has been picked up since setting out. */
 		bool Gathered() const;
@@ -234,6 +299,15 @@ namespace Loot
 	enum class EOut { No, Leaving, Out };
 	/** Stand at a way out, out of a fight, with something to take, for LeaveTime. */
 	EOut Leave(Run& Delve, float Dt, bool bAtExit, bool bFighting, bool bAlive);
+
+	/** Somebody died. Returns what that finished, to be told. */
+	std::vector<std::string> Slew(Run& Delve, Progress& Career, const Foe& Killed);
+	/** He kicked someone out of a spell. */
+	void Kicked(Run& Delve, const Progress& Career);
+	/** How far along one of Taken, or TheStory, is, with what this run would add. */
+	int Standing(const Progress& Career, const Run* Delve, int Which);
+	/** What a run that was got out of did for the bounties. Extract sees to it. */
+	std::vector<std::string> Report(const Run& Delve, Progress& Career);
 
 	/** Start a run: with no stash the bag goes along as it is; with one, potions from the belt do. */
 	Run SetOut(Progress& Career);

@@ -466,8 +466,152 @@ static void KeepingPace()
 	}
 }
 
+/** A kill of a kind of enemy, or of a boss. */
+static Foe Dead(const char* Id)
+{
+	Foe F;
+	F.Mob = FindMob(Id);
+	Expect(F.Mob >= 0, "there is such an enemy");
+	F.Model = Mob(F.Mob).Model;
+	return F;
+}
+static Foe DeadBoss(int Which) { Foe F; F.bBoss = true; F.Boss = Which; F.Model = Boss(Which).Model; return F; }
+static Quest Make(EQuest Kind, int What, int Need) { Quest Q(Kind, What, Need); Q.Level = 10; Q.Seed = 9; return Q; }
+
+static void Bounties()
+{
+	// Whatever goes up on the board can be done, says so, and pays.
+	int Seen[8] = {};
+	for (int Level = 1; Level <= MaxLevel; ++Level) for (unsigned Board = 1; Board < 30; ++Board)
+	{
+		Progress C;
+		C.Level = Level; C.Board = Board; C.Renown = Board % 2 ? 0 : 20;
+		C.FillBoard();
+		Expect(static_cast<int>(C.Offers.size()) == BoardSize && C.Offers[0].Stars == 1, "a full board, beginning with an easy one");
+		for (const Quest& Q : C.Offers)
+		{
+			++Seen[static_cast<int>(Q.Kind)];
+			Expect(IsQuest(Q) && !TitleOf(Q).empty() && !TaskOf(Q).empty() && !TextOf(Q).empty(), "a proper bounty");
+			Expect(C.Renown > 0 || Q.Stars < 3, "strangers are not trusted with the hardest");
+			const Prize P = PrizeOf(Q, C.Rank());
+			Expect(P.Coins > 0 && P.Xp > 0 && P.Renown == Q.Stars && P.Item.IsSet() && P.Count > 0, "with a prize");
+			Expect(P.Item.IsGear() || (P.Item.Id < FirstPotion), "which is never a potion");
+			Expect(Encode(DecodeQuest(Encode(Q))) == Encode(Q), "and is written down as it is");
+			if (Q.Kind != EQuest::Cull) continue;
+			// There have to be that many in the castle at once.
+			int There = 0;
+			Progress Alone; Alone.Chapter = ChapterCount(); Alone.Taken.push_back(Q); Run Delve;
+			for (int i = 0; i < SpotCount(); ++i) { Foe F; F.Mob = FindMob(Spot(i).Mob); Slew(Delve, Alone, F); }
+			There = Delve.Tally[0];
+			Expect(Q.Need >= 2 && There * 3 >= Q.Need * 2 && (Q.Stars == 3 || There >= Q.Need), "enough of them to be found in one run, or for the hardest, two");
+		}
+	}
+	for (int Kind = 1; Kind < 8; ++Kind) Expect(Seen[Kind] > 100, "every kind comes up");
+
+	// Harder pays better.
+	Quest Easy = Make(EQuest::Kicks, 0, 4), Hard = Easy;
+	Hard.Stars = 3;
+	Expect(PrizeOf(Hard, 0).Coins > 2 * PrizeOf(Easy, 0).Coins && PrizeOf(Hard, 0).Item.Rarity >= Rare && PrizeOf(Easy, 5).Coins > PrizeOf(Easy, 0).Coins, "the harder and the better known, the more");
+
+	// What is done counts only once he is out.
+	Progress C;
+	C.Level = 10; C.Chapter = ChapterCount();
+	C.Taken = {Make(EQuest::Cull, 0, 3), Make(EQuest::Hunt, 1, 1), Make(EQuest::Bring, Iron, 2)};
+	Run Delve = SetOut(C);
+	Slew(Delve, C, Dead("gardener")); Slew(Delve, C, Dead("rosewright")); Slew(Delve, C, Dead("watchman"));
+	Expect(Standing(C, &Delve, 0) == 2 && Standing(C, nullptr, 0) == 0 && Standing(C, &Delve, 1) == 0, "those asked for count, and only for now");
+	Lose(Delve, C);
+	Expect(C.Taken[0].Have == 0 && static_cast<int>(C.Offers.size()) == BoardSize, "dying loses it");
+	Delve = SetOut(C);
+	Expect(Slew(Delve, C, DeadBoss(0)).empty() && Slew(Delve, C, DeadBoss(1)).size() == 1, "the right boss is told of");
+	Slew(Delve, C, Dead("gardener")); Slew(Delve, C, Dead("gardener"));
+	Delve.Bag.push_back(Plain(Iron)); Delve.Bag.push_back(Plain(Iron));
+	Expect(!C.CanClaim(1), "not before he is out");
+	const Haul Out = Extract(Delve, C);
+	Expect(Out.Met.size() == 2 && C.Taken[0].Have == 2 && C.Taken[1].IsDone() && C.Taken[2].IsDone(), "getting out keeps it");
+	Delve = SetOut(C);
+	Expect(Standing(C, &Delve, 2) == 2, "done is done");
+	Lose(Delve, C);
+	const long long Bank = C.Bank;
+	const Prize Owed = C.PrizeFor(1);
+	Expect(!C.Claim(0) && C.Claim(1) && C.Bank == Bank + Owed.Coins && C.Renown == Owed.Renown && C.Taken.size() == 2, "and is paid for, once");
+	Expect(!C.Claim(5) && !C.Claim(-7) && !C.Take(-1) && !C.Take(99) && !C.GiveUp(9), "nothing that is not there");
+
+	// Materials he took along do not count.
+	Progress D;
+	D.Chapter = ChapterCount();
+	D.Stash = {Plain(Iron), Plain(Iron)};
+	D.Taken = {Make(EQuest::Bring, Iron, 2)};
+	Delve = SetOut(D);
+	Expect(Standing(D, &Delve, 0) == 0, "no carrying the same iron in and out");
+
+	// Those that have to be done in one go.
+	Progress E;
+	E.Chapter = ChapterCount();
+	E.Taken = {Make(EQuest::Heedful, 0, 3), Make(EQuest::Swift, 0, 3), Make(EQuest::Haul, 0, 100)};
+	Delve = SetOut(E);
+	for (int i = 0; i < 2; ++i) Slew(Delve, E, Dead("footman"));
+	Delve.Purse = 60;
+	Extract(Delve, E);
+	Expect(!E.Taken[0].Have && !E.Taken[1].Have && !E.Taken[2].Have, "half is nothing");
+	Delve = SetOut(E);
+	for (int i = 0; i < 3; ++i) Slew(Delve, E, Dead("footman"));
+	Delve.Purse = 100; Delve.Caught = MostCaught + 1; Delve.Time = 3600;
+	Expect(Standing(E, &Delve, 0) == 0 && Standing(E, &Delve, 1) == 0 && Standing(E, &Delve, 2) == 100, "careless and slow");
+	Delve.Caught = MostCaught; Delve.Time = 60;
+	Expect(Report(Delve, E).size() == 3, "careful and quick");
+	Progress K;
+	K.Taken = {Make(EQuest::Kicks, 0, 2)};
+	Run Kicks; Kicked(Kicks, K);
+	Expect(Standing(K, &Kicks, 0) == 1, "kicks are counted");
+	Kicks.StartOver();
+	Expect(Standing(K, &Kicks, 0) == 0, "until he starts over");
+
+	// Out with nothing in the bag, but with something done.
+	Run Bare; Bare.Kills = 1;
+	EOut Gone = EOut::No;
+	for (int i = 0; i < 100 && Gone != EOut::Out; ++i) Gone = Leave(Bare, 0.1f, true, false, true);
+	Expect(Gone == EOut::Out && Bare.Time > 5, "a kill is reason enough to go home");
+
+	// Gear needs room.
+	Progress F;
+	F.Taken = {Make(EQuest::Hunt, 0, 1)};
+	F.Taken[0].Have = 1;
+	while (static_cast<int>(F.Stash.size()) < F.Capacity()) F.Stash.push_back(Plain(0));
+	Expect(!F.CanClaim(0) && !F.Claim(0) && F.Taken.size() == 1, "no room, no prize lost");
+}
+
+static void Story()
+{
+	// From one end to the other, and every chapter is about somebody who is there.
+	Progress C;
+	for (int i = 0; i < ChapterCount(); ++i)
+	{
+		const Quest& Q = Chapter(i).Task;
+		Expect(C.Chapter == i && IsQuest(Q) && !C.CanClaim(TheStory), "the next chapter");
+		Run Delve = SetOut(C);
+		for (int Spot_ = 0; Spot_ < SpotCount(); ++Spot_) { Foe F; F.Mob = FindMob(Spot(Spot_).Mob); Slew(Delve, C, F); }
+		for (int Who = 0; Who < BossCount(); ++Who) if (Who != Unbuilt) Slew(Delve, C, DeadBoss(Who));
+		Lose(Delve, C);
+		Expect(C.ChapterDone() && C.PrizeFor(TheStory).Item.Rarity >= Chapter(i).Rarity, "counts even if he dies");
+		Progress Again;
+		Again.Load(C.Save());
+		Expect(Again.Save() == C.Save() && Again.ChapterDone(), "and is kept");
+		Expect(C.Claim(TheStory), "and pays");
+		C.Stash.clear();
+	}
+	Expect(C.Chapter == ChapterCount() && !C.Claim(TheStory) && C.PrizeFor(TheStory).Count == 0, "and then it is over");
+
+	// Nonsense in the file does no harm.
+	Progress Bad;
+	Bad.Load("taken=1.99.3.0.1.1.1,2.5.1.0.1.1.1,nonsense,1.0.3.9.1.1.7,..,1.0.-3.0.1.1.1,3.13.2.0.2.10.5,4.0.100.0.1.1.1,5.0.4.0.1.1.1;offers=;chapter=900;renown=-5;board=99999999999999;chapterhave=-3;");
+	Expect(Bad.Taken.size() == MostTaken && Bad.Taken[0].Have == 3 && Bad.Chapter == ChapterCount() && Bad.Renown == 0 && Bad.ChapterHave == 0, "only what makes sense is read");
+	Expect(Bad.Rank() == 0 && RankStart(RankCount - 1) > RankStart(1), "ranks");
+}
+
 int main()
 {
+	Bounties(); Story();
 	KeepingPace();
 	Money_(); Levels(); Pieces(); Kept(); Drops(); Bag(); GettingOut(); Dressing(); Armory(); Training(); Fighting(); Practising();
 	std::printf("loot ok\n");
