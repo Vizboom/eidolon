@@ -3,11 +3,11 @@
 #include "Camera/PlayerCameraManager.h"
 #include "CollisionQueryParams.h"
 #include "Components/DecalComponent.h"
-#include "Components/InstancedStaticMeshComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Components/PostProcessComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "EidolonCastle.h"
+#include "EidolonEffects.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "GameFramework/Pawn.h"
@@ -24,9 +24,6 @@ namespace
 		const FString Package = FString(TEXT("/Game/Eidolon/Fx/")) + Name;
 		return FPackageName::DoesPackageExist(Package) ? LoadObject<UMaterialInterface>(nullptr, *(Package + TEXT(".") + Name)) : nullptr;
 	}
-	// In the order of EKind.
-	const TCHAR* const Looks[] = {TEXT("M_Flame"), TEXT("M_Ember"), TEXT("M_Smoke"), TEXT("M_Dust"), TEXT("M_Mist"), TEXT("M_Drip"), TEXT("M_Leaves"), TEXT("M_Blood"), TEXT("M_Puff")};
-	const int32 Room[] = {700, 250, 300, 220, 70, 40, 80, 250, 120};
 	const int32 MostStains = 40;
 
 	/** The grade for outdoors, indoors and underground. */
@@ -55,31 +52,11 @@ AEidolonAtmosphere::AEidolonAtmosphere()
 	Clouds->bReceivesDecals = false;
 	Clouds->SetRelativeScale3D(FVector(2000.f)); // a kilometre to every side
 	Clouds->SetVisibility(false);
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> CardAt(TEXT("/Engine/BasicShapes/Plane.Plane"));
-	for (int32 i = 0; i < KindCount; ++i)
-	{
-		UInstancedStaticMeshComponent* Set = CreateDefaultSubobject<UInstancedStaticMeshComponent>(*FString::Printf(TEXT("Sprites%d"), i));
-		Set->SetupAttachment(RootComponent);
-		Set->SetStaticMesh(CardAt.Object);
-		Set->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-		Set->SetCastShadow(false);
-		Set->bReceivesDecals = false;
-		Set->NumCustomDataFloats = 1; // how much it has faded
-		Sprites.Add(Set);
-	}
 }
 
 void AEidolonAtmosphere::BeginPlay()
 {
 	Super::BeginPlay();
-	for (int32 i = 0; i < KindCount; ++i)
-	{
-		UMaterialInterface* Look = FindLook(Looks[i]);
-		if (!Look || !Sprites[i]) continue; // without its material it would show as a grey square
-		Sprites[i]->SetMaterial(0, Look);
-		Swarms[i].Motes.SetNum(Room[i]);
-		for (int32 n = 0; n < Room[i]; ++n) Sprites[i]->AddInstance(FTransform(FQuat::Identity, FVector::ZeroVector, FVector::ZeroVector));
-	}
 	StainLook = FindLook(TEXT("M_Stain"));
 	if (UMaterialInterface* Sky = FindLook(TEXT("M_Clouds"))) Clouds->SetMaterial(0, Sky);
 
@@ -103,11 +80,28 @@ void AEidolonAtmosphere::BeginPlay()
 
 void AEidolonAtmosphere::Emit(EKind Kind, const FVector& Where, const FVector& Speed, float Life, float Size, float Grow, float Gravity, float Sway)
 {
-	FSwarm& S = Swarms[Kind];
-	if (S.Motes.Num() == 0) return;
-	FMote& M = S.Motes[S.Next];
-	S.Next = (S.Next + 1) % S.Motes.Num(); // the oldest makes way
-	M.Where = Where; M.Speed = Speed; M.Age = 0.f; M.Life = Life; M.Size = Size; M.Grow = Grow; M.Gravity = Gravity; M.Sway = Sway;
+	if (!Painter) return;
+	using namespace Eidolon::Spells;
+	// In the order of EKind: picture, colour, brightness, how solid, size against the one asked for, tallness, softness, and whether it hides what is behind it.
+	struct FLook { ELook Look; Tint Colour; float Heat, Alpha, Size, Tall, Soft; bool bSmoke; EFace Face; float Spin; };
+	static const FLook Looks[] = {
+		{Flame, {1.f, 0.36f, 0.07f}, 3.6f, 1.f, 1.25f, 1.6f, 12.f, false, EFace::Upright, 0.f},
+		{ELook::Glow, {1.f, 0.34f, 0.07f}, 8.f, 1.f, 1.5f, 1.f, 5.f, false, EFace::Eye, 0.f},
+		{Smoke, {0.035f, 0.03f, 0.028f}, 1.f, 0.4f, 1.3f, 1.f, 40.f, true, EFace::Eye, 0.5f},
+		{ELook::Glow, {1.f, 0.84f, 0.6f}, 0.5f, 0.5f, 1.3f, 1.f, 30.f, false, EFace::Eye, 0.f},
+		{Smoke, {0.055f, 0.075f, 0.045f}, 1.f, 0.3f, 1.3f, 1.f, 180.f, true, EFace::Eye, 0.06f},
+		{Streak, {0.5f, 0.75f, 0.9f}, 0.5f, 0.6f, 0.6f, 9.f, 5.f, false, EFace::Along, 0.f},
+		{Leaf, {0.1f, 0.08f, 0.02f}, 1.f, 1.f, 0.9f, 1.5f, 5.f, true, EFace::Eye, 2.5f},
+		{Glob, {0.13f, 0.003f, 0.002f}, 1.f, 1.f, 1.f, 1.7f, 5.f, true, EFace::Along, 0.f},
+		{Smoke, {0.16f, 0.13f, 0.1f}, 1.f, 0.45f, 1.2f, 1.f, 40.f, true, EFace::Eye, 0.6f}};
+	const FLook& L = Looks[Kind];
+	Mote M;
+	M.Where = AEidolonEffects::At(Where); M.Speed = AEidolonEffects::At(Speed);
+	M.Life = Life; M.Size = Size * L.Size; M.Grow = Grow * L.Size; M.Gravity = Gravity; M.Sway = Sway;
+	M.Look = L.Look; M.Colour = L.Colour; M.Heat = L.Heat; M.Alpha = L.Alpha; M.Tall = L.Tall; M.Soft = L.Soft; M.bSmoke = L.bSmoke; M.Face = L.Face;
+	M.Turn = L.Face == EFace::Upright ? FMath::FRandRange(-0.15f, 0.15f) : FMath::FRandRange(0.f, 2.f * PI);
+	M.Spin = L.Spin * FMath::FRandRange(-1.f, 1.f);
+	Painter->Ambient.Emit(M);
 }
 
 void AEidolonAtmosphere::Splash(const FVector& Where, const FVector& Way, float Impact)
@@ -237,8 +231,6 @@ void AEidolonAtmosphere::Tick(float DeltaSeconds)
 	const APlayerCameraManager* Eye = UGameplayStatics::GetPlayerCameraManager(this, 0);
 	if (!Player || !Eye) return;
 	const FVector View = Eye->GetCameraLocation(), Feet = Player->GetActorLocation() - FVector(0.f, 0.f, 95.f);
-	const FRotationMatrix Look(Eye->GetCameraRotation());
-	const FVector Ahead = Look.GetUnitAxis(EAxis::X), Right = Look.GetUnitAxis(EAxis::Y);
 	Grade(Player->GetActorLocation(), Dt);
 	Clouds->SetWorldLocation(View);
 	const UMaterialInterface* Sky = Clouds->GetMaterial(0);
@@ -247,38 +239,5 @@ void AEidolonAtmosphere::Tick(float DeltaSeconds)
 	{
 		Burn(View, Dt);
 		Drift(Feet, View, Dt);
-	}
-
-	const FQuat Facing = FRotationMatrix::MakeFromZX(-Ahead, Right).ToQuat();
-	const FQuat Falling = FRotationMatrix::MakeFromXZ(FVector::UpVector, -Ahead).ToQuat(); // long side upright
-	const float Now = GetWorld()->GetTimeSeconds();
-	for (int32 k = 0; k < KindCount; ++k)
-	{
-		FSwarm& S = Swarms[k];
-		if (S.Motes.Num() == 0) continue;
-		TArray<FTransform> Moved;
-		Moved.Reserve(S.Motes.Num());
-		for (int32 i = 0; i < S.Motes.Num(); ++i)
-		{
-			FMote& M = S.Motes[i];
-			M.Age += Dt;
-			float Fade = 0.f, Size = 0.f;
-			if (M.Age < M.Life)
-			{
-				M.Speed.Z -= M.Gravity * Dt;
-				M.Where += M.Speed * Dt;
-				if (M.Sway > 0.f) M.Where += FVector(FMath::Sin(Now * 2.1f + i), FMath::Cos(Now * 1.7f + i * 1.3f), 0.f) * M.Sway * Dt;
-				const float Age = M.Age / M.Life;
-				Fade = FMath::Min3(1.f, Age * 6.f, (1.f - Age) * 2.5f);
-				Size = FMath::Max(0.f, M.Size + M.Grow * M.Age);
-			}
-			FVector Scale(Size / 100.f);
-			FQuat Turn = Facing;
-			if (k == KDrip) { Turn = Falling; Scale.X *= 6.f; Scale.Y *= 0.4f; }
-			else if (k == KLeaf) { Turn = Facing * FQuat(FVector::UpVector, Now * 2.f + i); Scale.Y *= 0.4f + 0.3f * FMath::Abs(FMath::Sin(Now * 3.f + i)); }
-			Moved.Add(FTransform(Turn, M.Where, Scale));
-			Sprites[k]->SetCustomDataValue(i, 0, Fade, false);
-		}
-		Sprites[k]->BatchUpdateInstancesTransforms(0, Moved, true, true, true);
 	}
 }

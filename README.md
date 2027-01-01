@@ -49,6 +49,8 @@ It needs no animation clips. `EidolonRig` bends the knees and elbows and keeps b
 
 The picture is graded differently outdoors, indoors and underground, with bloom, a vignette and stronger ambient occlusion. Haze catches the light round torches and in beams from the windows, and the three nearest torches cast shadows. Torches and chandeliers have moving flames, there are dust, mist, drips and falling leaves, and the undercroft has puddles. A hit lights up whoever takes it, throws blood and can stain the floor, the screen edge reddens when you are hurt, and your target has a red outline.
 
+Spells come in ten kinds: fire, frost, void, holy, thorn, grave, song, filth, blood and plain steel. Each has its own colours, circle, missile, landing and sound. Power gathers at the end of a caster's staff as they cast, missiles arrive as the cast ends, and a kicked spell fizzles. The hero's abilities, potions and the paladin's shield have effects of their own, and spells light the room. All of it, with the flames and dust of the castle, is worked out in `Core/EidolonSpells.cpp` and drawn in two meshes cut from one sheet, `Art/Fx/Spells.png`, which `Art/Tools/spells.py` paints. The Effects setting thins it out for slower PCs.
+
 **Ray tracing** is on, for reflections, shadows, ambient occlusion and bounced light. It needs Windows 10 (1809 or later) and a graphics card that supports it, such as an NVIDIA RTX; without one the game runs as before. G turns it off and on, as does the switch in the options. The project now uses DirectX 12, and the first opening after this change compiles shaders for a long while. If the editor will not start, set `DefaultGraphicsRHI` to `DefaultGraphicsRHI_DX11` and `r.RayTracing` to `False` in `Config/DefaultEngine.ini`.
 
 The mood of each place is the `Grades` table in `EidolonAtmosphere.cpp`. The materials are made by `Content/Python/eidolon_import.py`.
@@ -157,7 +159,7 @@ Right click something in the bag to put it down. To try the higher levels, open 
 | `Source/Eidolon/EidolonArt.*` | Plays a character pack's clips on Eidolon's combat timing |
 | `Source/Eidolon/EidolonHero.*` | The player's hero, camera and controls |
 | `Source/Eidolon/EidolonGameMode.*` | Runs the battle and turns its events into swings, flinches and numbers |
-| `Source/Eidolon/EidolonEffects.*` | Weapon trails, sparks, shockwaves and sound; sounds are made in `Core/EidolonSound.*` |
+| `Source/Eidolon/EidolonEffects.*` | Draws every spell, spark and flame and the lights they throw, from `Core/EidolonSpells.*`; weapon trails and sound, made in `Core/EidolonSound.*` |
 | `Source/Eidolon/EidolonAtmosphere.*` | Colour grade, flames, smoke, dust, mist, blood and the target outline |
 | `Source/Eidolon/EidolonCastle.*` | The gardens, the castle and the undercroft: puts the pieces, plants and lights in place |
 | `Art/Castle`, `Art/Tools/castle.mjs`, `Art/Tools/castle.py` | The castle's pieces and surfaces, and the tools that make them from the browser game's layout |

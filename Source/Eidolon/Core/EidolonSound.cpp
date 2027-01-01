@@ -77,6 +77,14 @@ namespace Eidolon
 		case ESound::Hurt: M.Noise(900, 160, 0.2f, 0.9f, 0.7f); M.Tone(95, 40, 0.24f, 0.7f, EWave::Triangle); break;
 		case ESound::Warn: M.Tone(330, 325, 0.25f, 0.2f, EWave::Triangle); M.Tone(247, 240, 0.4f, 0.22f, EWave::Triangle, 0.18f); break;
 		case ESound::Slain: M.Tone(70, 24, 1.1f, 0.9f); M.Noise(400, 80, 0.7f, 0.8f, 0.7f); M.Tone(294, 294, 1.1f, 0.12f, EWave::Triangle, 0.2f, 0.02f); M.Tone(440, 440, 1.2f, 0.1f, EWave::Triangle, 0.32f, 0.02f); M.Tone(587, 587, 1.3f, 0.1f, EWave::Triangle, 0.44f, 0.02f); break;
+		// Spells: one gathering, and each kind landing.
+		case ESound::Gather: M.Noise(500, 3800, 0.9f, 0.3f, 3.5f, 0, 0.5f); M.Tone(196, 392, 0.9f, 0.12f, EWave::Triangle, 0, 0.45f); M.Tone(294, 590, 0.9f, 0.08f, EWave::Sine, 0, 0.5f); break;
+		case ESound::Blaze: M.Noise(300, 90, 0.9f, 1.3f, 0.5f, 0, 0.02f); M.Noise(1700, 500, 0.6f, 0.5f, 0.7f, 0.02f, 0.05f); M.Tone(85, 32, 0.6f, 0.7f, EWave::Triangle); for (int i = 0; i < 7; ++i) M.Noise(3800, 2400, 0.03f, 0.4f, 2, 0.15f + Random.Next() * 0.6f); break;
+		case ESound::Shatter: M.Noise(6500, 3500, 0.12f, 0.8f); for (int i = 0; i < 9; ++i) M.Tone(1800 + Random.Next() * 2600, 1700 + Random.Next() * 2000, 0.22f, 0.1f, EWave::Sine, Random.Next() * 0.3f, 0.001f); M.Tone(160, 60, 0.25f, 0.4f, EWave::Triangle); break;
+		case ESound::Rift: M.Tone(64, 30, 1.1f, 0.8f, EWave::Triangle, 0, 0.04f); M.Tone(97, 41, 1.f, 0.35f, EWave::Square, 0, 0.08f); M.Noise(900, 120, 0.9f, 0.7f, 2.5f, 0, 0.1f); break;
+		case ESound::Toll: M.Ring(523, 1.3f, 0.2f); M.Ring(784, 1.1f, 0.1f, 0.04f); M.Noise(3000, 6000, 0.3f, 0.12f, 1, 0, 0.1f); break;
+		case ESound::Splat: M.Noise(900, 180, 0.3f, 1.1f, 0.8f); M.Noise(450, 1300, 0.12f, 0.6f, 3, 0.05f); M.Tone(130, 48, 0.2f, 0.5f, EWave::Triangle); for (int i = 0; i < 4; ++i) M.Tone(240 + Random.Next() * 200, 520 + Random.Next() * 300, 0.06f, 0.16f, EWave::Sine, 0.15f + Random.Next() * 0.35f); break;
+		case ESound::Rustle: for (int i = 0; i < 6; ++i) M.Noise(2600 + Random.Next() * 2200, 1500, 0.12f, 0.35f, 1.2f, static_cast<float>(i) * 0.05f, 0.02f); M.Noise(700, 250, 0.2f, 0.6f); M.Tone(180, 70, 0.14f, 0.3f, EWave::Triangle); break;
 		case ESound::Step: default: M.Noise(380, 140, 0.08f, 0.45f, 0.8f); break;
 		}
 		std::vector<short> Samples(M.Out.size());

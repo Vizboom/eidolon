@@ -26,7 +26,7 @@ struct FEidolonFloater { FVector Where; FString Text; FLinearColor Colour; float
 /** Where a boss waits, which of Eidolon::Boss it is, and the colour of what it casts. */
 struct FEidolonBossHome { int32 Which; FVector At; float Yaw; FLinearColor Magic; };
 /** Where one of the ordinary enemies stands, or for a piece of a slime, waits to be broken out of it. */
-struct FEidolonPost { FVector At; float Yaw; bool bPiece; FLinearColor Magic; };
+struct FEidolonPost { FVector At; float Yaw; bool bPiece; };
 
 /** Builds the hall, runs the battle, and passes what happens to the bodies on screen. */
 UCLASS()
@@ -55,6 +55,8 @@ public:
 	void SetRayTracing(bool bOn, bool bSay);
 	/** The player's own brightness and glow, each 1 as designed. */
 	void SetLight(float Brightness, float Bloom);
+	/** How much of the sparks, smoke and flames to show, from 0 to 3. */
+	void SetDetail(int32 Level);
 	/** The sound of a button. */
 	void Click();
 
@@ -174,8 +176,12 @@ private:
 	void Cull(float Dt);
 	/** Who looks at whom. */
 	void Glances();
-	/** What colour this one casts in, or shoots. */
-	FLinearColor MagicOf(const AEidolonFighter* Caster) const;
+	/** A frame of someone casting: the power gathering, the warning on the floor, and what he throws. */
+	void Casting(int32 Index, float Dt);
+	/** A frame of what hangs about the hero and the paladin. */
+	void Auras(float Dt);
+	/** Who has already thrown what they are casting. */
+	TSet<int32> Loosed;
 	float CullIn = 2.f;
 	float NoteIn = 0.f;
 	void WatchCooldowns(float Dt);

@@ -60,6 +60,14 @@ namespace
 		{1.7f, TEXT(""), 0.f, true, 600.f, 24600.f, -7000.f, 180.f, FLinearColor(1.f, 0.75f, 0.2f)}};
 	const float HeroYaw = 0.f, WardenYaw = 180.f, PaladinYaw = 0.f;
 	const int32 AbilityCount = static_cast<int32>(Eidolon::EAbility::BarCount);
+	using Eidolon::Spells::EAura;
+	using Eidolon::Spells::ESchool;
+	FVector FeetOf(const AEidolonFighter* Who) { return Who->GetActorLocation() - FVector(0.f, 0.f, Who->GetCapsuleComponent()->GetScaledCapsuleHalfHeight() - 2.f); }
+	/** The side of his chest that faces whoever is attacking him, where a blow would show. */
+	FVector NearSide(const AEidolonFighter* From, const AEidolonFighter* To)
+	{
+		return To->GetActorLocation() + (From->GetActorLocation() - To->GetActorLocation()).GetSafeNormal2D() * To->GetCapsuleComponent()->GetScaledCapsuleRadius() * 0.8f + FVector(0.f, 0.f, 25.f);
+	}
 	const FLinearColor Ember(1.f, 0.55f, 0.15f), Blood(0.8f, 0.05f, 0.03f), Gold(1.f, 0.8f, 0.2f);
 }
 
@@ -117,9 +125,10 @@ APawn* AEidolonGameMode::SpawnDefaultPawnFor_Implementation(AController* NewPlay
 		Effects = World->SpawnActor<AEidolonEffects>(FVector::ZeroVector, FRotator::ZeroRotator, Always);
 		if (Warden) Effects->Watch(Warden);
 		for (AEidolonGuard* Guard : Guards) Effects->Watch(Guard);
-		for (AEidolonBoss* Boss : Bosses) Effects->Watch(Boss);
+		for (int32 i = 0; i < Bosses.Num(); ++i) Effects->Watch(Bosses[i], Homes[i].Magic);
 		for (AEidolonBoss* Mob : Mobs) Effects->Watch(Mob);
-		Effects->Watch(Paladin);
+		Effects->Watch(Paladin, Gold);
+		if (Air) Air->Borrow(Effects);
 	}
 	Hero = World->SpawnActor<AEidolonHero>(HeroStart, FRotator(0.f, HeroYaw, 0.f), Always);
 	Effects->Watch(Hero);
@@ -425,8 +434,6 @@ void AEidolonGameMode::SpawnMobs()
 			Post.At = FVector(Spot.X * 100.f, Spot.Y * 100.f, Spot.Z * 100.f + (bSlime ? Half : 110.f));
 			Post.Yaw = Spot.Yaw;
 			Post.bPiece = Unit.bDormant;
-			Post.Magic = Id == TEXT("chaplain") ? FLinearColor(1.f, 0.8f, 0.3f) : Id == TEXT("magister") ? FLinearColor(1.f, 0.45f, 0.1f) : Id == TEXT("librarian") ? FLinearColor(0.35f, 0.55f, 1.f)
-				: Id == TEXT("courtier") ? FLinearColor(0.9f, 0.3f, 0.45f) : Id == TEXT("herbalist") || Id == TEXT("rosewright") || bSlime ? FLinearColor(0.4f, 0.75f, 0.2f) : FLinearColor(0.75f, 0.68f, 0.55f);
 			const FTransform Where(FRotator(0.f, Post.Yaw, 0.f), Post.At);
 			AEidolonBoss* Mob = GetWorld()->SpawnActorDeferred<AEidolonBoss>(AEidolonBoss::StaticClass(), Where, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
 			if (!Mob) { UE_LOG(LogTemp, Error, TEXT("Eidolon: could not make a %s"), *Id); Stations.Pop(); return; }
@@ -479,14 +486,6 @@ void AEidolonGameMode::Glances()
 		if (FVector::DistSquared(Companion->GetActorLocation(), Hero->GetActorLocation()) < FMath::Square(600.f)) Companion->Watch(Eyes(Hero));
 		else Companion->WatchNothing();
 	}
-}
-
-FLinearColor AEidolonGameMode::MagicOf(const AEidolonFighter* Caster) const
-{
-	const int32 Boss = Bosses.IndexOfByKey(Caster);
-	if (Boss != INDEX_NONE) return Homes[Boss].Magic;
-	const int32 Mob = Mobs.IndexOfByKey(Caster);
-	return Mob != INDEX_NONE ? Posts[Mob].Magic : FLinearColor(0.7f, 0.6f, 0.45f);
 }
 
 void AEidolonGameMode::Announce(const FString& Text, float Seconds, bool bGood)
@@ -546,6 +545,7 @@ void AEidolonGameMode::SetRayTracing(bool bOn, bool bSay)
 	Notice = !bCan ? TEXT("Ray tracing is not available on this PC") : bOn ? TEXT("Ray tracing on") : TEXT("Ray tracing off");
 }
 
+void AEidolonGameMode::SetDetail(int32 Level) { if (Effects) Effects->SetQuality(Level); }
 void AEidolonGameMode::SetLight(float Brightness, float Bloom) { if (Air) Air->Prefer(Brightness, Bloom); }
 void AEidolonGameMode::Click() { if (Effects) Effects->Play(Eidolon::ESound::Ready, 0.3f); }
 
@@ -905,13 +905,20 @@ void AEidolonGameMode::Tick(float DeltaSeconds)
 		const bool bWalking = One.WantX != 0.f || One.WantY != 0.f;
 		Bodies[i]->WantYaw = FMath::RadiansToDegrees(bWalking ? FMath::Atan2(One.WantY, One.WantX) : One.Dir);
 		Bodies[i]->bFighting = One.bEngaged;
-		if (One.Cast && One.bAlive)
+		if (One.Cast && One.bAlive && Effects && Effects->CanDraw()) Casting(i, Dt);
+		else if (One.Cast && One.bAlive) // without the sheet of pictures, plain strips on the floor
 		{
 			const bool bThere = One.Cast->Kind() == Eidolon::EShape::Spot;
 			Bodies[i]->ShowWarning(One.Cast->Kind(), bThere ? FVector(One.SpotX, One.SpotY, 0.f) * 100.f : Bodies[i]->GetActorLocation(), FMath::RadiansToDegrees(One.CastDir), One.Cast->Range, One.CastT / One.Cast->Cast);
 		}
-		else Bodies[i]->HideWarning();
+		else
+		{
+			Loosed.Remove(i);
+			if (!Effects || !Effects->CanDraw()) Bodies[i]->HideWarning();
+		}
+		if (One.bEnraged && One.bAlive && Effects) Effects->Stage.Aura(EAura::Enraged, AEidolonEffects::At(FeetOf(Bodies[i])), Bodies[i]->GetCapsuleComponent()->GetScaledCapsuleHalfHeight() * 2.f, Dt);
 	}
+	Auras(Dt);
 	Hero->bFighting = Battle.InCombat();
 	Hero->bAlert = Me.Target >= 0;
 	const Eidolon::Fighter& Friend = Battle.Units[FriendIndex()];
@@ -928,6 +935,61 @@ void AEidolonGameMode::Tick(float DeltaSeconds)
 	for (FEidolonFloater& F : Floaters) F.Age += DeltaSeconds;
 	Floaters.RemoveAll([](const FEidolonFloater& F) { return F.Age > 1.1f; });
 	Scavenge(Dt); // last, because getting out starts the battle afresh
+}
+
+void AEidolonGameMode::Casting(int32 Index, float Dt)
+{
+	const Eidolon::Fighter& One = Battle.Units[Index];
+	const AEidolonFighter* Body = BodyOf(Index);
+	if (FVector::DistSquared(Body->GetActorLocation(), Hero->GetActorLocation()) > FMath::Square(5000.f)) return;
+	const Eidolon::EShape Kind = One.Cast->Kind();
+	const ESchool School = Eidolon::Spells::SchoolOf(*One.Cast);
+	const float K = One.CastT / One.Cast->Cast, Left = One.Cast->Cast - One.CastT;
+	const FVector Feet = FeetOf(Body), From = Body->Focus();
+	const auto At = [](const FVector& V) { return AEidolonEffects::At(V); };
+	Effects->Stage.Gather(School, At(From), At(Feet), K, Body->GetCapsuleComponent()->GetScaledCapsuleHalfHeight() / 95.f, Dt);
+	const FVector Spot(One.SpotX * 100.f, One.SpotY * 100.f, Feet.Z);
+	Effects->Stage.Warn(Kind, School, At(Kind == Eidolon::EShape::Spot ? Spot : Feet), One.CastDir, One.Cast->Range * 100.f, K);
+
+	// What is thrown leaves early, to arrive as the casting ends.
+	if (Loosed.Contains(Index)) return;
+	if (Kind == Eidolon::EShape::Bolt && One.CastTarget >= 0 && One.CastTarget < Bodies.Num())
+	{
+		const FVector Mark = NearSide(Body, BodyOf(One.CastTarget));
+		if (Left > AEidolonEffects::Flight(From, Mark)) return;
+		Effects->Stage.Throw(School, At(From), At(Mark), 0.f, Left, 1.4f, 0.f, Index, true);
+		Loosed.Add(Index);
+	}
+	else if (Kind == Eidolon::EShape::Spot && Left <= 0.6f)
+	{
+		if (Body->Anim.bArcher) // a flight of arrows
+			for (int32 i = 0; i < 9; ++i)
+			{
+				const FVector Down = Spot + FVector(FMath::FRandRange(-0.7f, 0.7f), FMath::FRandRange(-0.7f, 0.7f), 0.f) * One.Cast->Range * 100.f;
+				Effects->Stage.Throw(School, At(Down + (From - Spot).GetSafeNormal2D() * 260.f + FVector(0.f, 0.f, 900.f)), At(Down), Left * 0.6f * i / 9.f, Left * 0.4f, 1.f, 0.f, Index, true);
+			}
+		else Effects->Stage.Throw(School, At(From), At(Spot), 0.f, Left, 1.3f, 220.f, Index, true);
+		Loosed.Add(Index);
+	}
+}
+
+void AEidolonGameMode::Auras(float Dt)
+{
+	if (!Effects || !Hero) return;
+	const Eidolon::Fighter& Me = Battle.Units[0];
+	const auto On = [&](const AEidolonFighter* Who, EAura Kind) { Effects->Stage.Aura(Kind, AEidolonEffects::At(FeetOf(Who)), Who->GetCapsuleComponent()->GetScaledCapsuleHalfHeight() * 2.f, Dt); };
+	if (Me.bAlive)
+	{
+		if (Me.FuryT > 0.f) On(Hero, EAura::Fury);
+		if (Me.StoneT > 0.f) On(Hero, EAura::Stoneskin);
+		if (Me.QuickT > 0.f) On(Hero, EAura::Quicksilver);
+		if (Me.WhetT > 0.f) On(Hero, EAura::Whetstone);
+		if (Me.RecklessT > 0.f) On(Hero, EAura::Reckless);
+		if (Me.LastStandT > 0.f) On(Hero, EAura::LastStand);
+		if (Me.StormT > 0.f) On(Hero, EAura::Storm);
+		if (Me.Battered > 1) On(Hero, EAura::Battered);
+	}
+	if (!bHome && Paladin && Battle.Units[FriendIndex()].bAlive && Battle.Units[FriendIndex()].ShieldT > 0.f) On(Paladin, EAura::Shield);
 }
 
 const Eidolon::Fighter* AEidolonGameMode::Goal() const
@@ -999,8 +1061,9 @@ void AEidolonGameMode::Happened(const Eidolon::Event& Event)
 		const Eidolon::Fighter& Swinger = Battle.Units[Event.Source];
 		if (!Swinger.bAlly && Swinger.Reach > 0.f && To) // an arrow, or a mote of whatever he casts, to arrive as the blow lands
 		{
-			const FVector Muzzle = From->GetActorLocation() + FVector(0.f, 0.f, 45.f), Mark = To->GetActorLocation() + FVector(0.f, 0.f, 20.f);
-			Effects->Shot(Muzzle, Mark, From->Anim.bArcher ? FLinearColor(0.8f, 0.72f, 0.55f) : MagicOf(From), FMath::Max(0.f, Swinger.BlowT - AEidolonEffects::Flight(Muzzle, Mark)), From->Anim.bArcher ? 1.5f : 5.f);
+			const FVector Muzzle = From->Focus(), Mark = NearSide(From, To);
+			const float Takes = FMath::Min(AEidolonEffects::Flight(Muzzle, Mark), FMath::Max(0.1f, Swinger.BlowT));
+			Effects->Stage.Throw(From->Anim.bArcher ? ESchool::Steel : Eidolon::Spells::SchoolOf(Swinger), AEidolonEffects::At(Muzzle), AEidolonEffects::At(Mark), FMath::Max(0.f, Swinger.BlowT - Takes), Takes, 0.7f, 0.f, Event.Source, true);
 		}
 		break;
 	}
@@ -1011,17 +1074,11 @@ void AEidolonGameMode::Happened(const Eidolon::Event& Event)
 		if (Event.Ability == Eidolon::EAbility::Charge) { From->Anim.WindUp("overhead", 0.4f); Effects->Play(Eidolon::ESound::Rush, 0.8f); }
 		else From->Anim.StrikeAbility(A.Id, A.Wind, Battle.Units[Event.Source].Haste);
 		if (!A.bAround) From->WantYaw = FMath::RadiansToDegrees(Battle.Units[Event.Source].Dir);
-		if (Event.Ability == Eidolon::EAbility::Dawn) Effects->Shockwave(Floor, 170.f, Gold);
-		if (Event.Ability == Eidolon::EAbility::Recklessness) { Effects->Shockwave(Floor, 220.f, Blood); From->Flash(FLinearColor(1.5f, 0.15f, 0.05f)); Float(From, TEXT("RECKLESS"), FLinearColor(1.f, 0.35f, 0.2f), 1.3f, 190.f); }
-		if (Event.Ability == Eidolon::EAbility::LastStand) { Effects->Shockwave(Floor, 220.f, Gold); From->Flash(FLinearColor(1.4f, 1.f, 0.35f)); Float(From, TEXT("LAST STAND"), Gold, 1.3f, 190.f); }
-		if (Event.Ability == Eidolon::EAbility::Shockwave) { Effects->Shockwave(Floor, 1000.f, Ember); if (Air) Air->Puff(Floor, 400.f); }
-		if (Event.Ability == Eidolon::EAbility::Bladestorm) Effects->Shockwave(Floor, 500.f, Ember);
-		if (Event.Ability == Eidolon::EAbility::Reckoning && To)
-		{
-			Effects->Shockwave(Floor, 260.f, Gold);
-			Effects->Burst(To->GetActorLocation() + FVector(0.f, 0.f, 100.f), FVector::UpVector, 0.5f, Gold);
-			Float(To, TEXT("TAUNTED"), Gold, 1.5f, 190.f);
-		}
+		Effects->Stage.Act(Event.Ability, AEidolonEffects::At(Floor), Battle.Units[Event.Source].Dir, AEidolonEffects::At(To ? FeetOf(To) : Floor));
+		if (Event.Ability == Eidolon::EAbility::Recklessness) { From->Flash(FLinearColor(1.5f, 0.15f, 0.05f)); Effects->Play(Eidolon::ESound::Blaze, 0.8f); Float(From, TEXT("RECKLESS"), FLinearColor(1.f, 0.35f, 0.2f), 1.3f, 190.f); }
+		if (Event.Ability == Eidolon::EAbility::LastStand) { From->Flash(FLinearColor(1.4f, 1.f, 0.35f)); Effects->Play(Eidolon::ESound::Toll, 1.f); Float(From, TEXT("LAST STAND"), Gold, 1.3f, 190.f); }
+		if (Event.Ability == Eidolon::EAbility::Dawn || Event.Ability == Eidolon::EAbility::Reckoning) Effects->Play(Eidolon::ESound::Toll, 0.35f);
+		if (Event.Ability == Eidolon::EAbility::Reckoning && To) Float(To, TEXT("TAUNTED"), Gold, 1.5f, 190.f);
 		break;
 	}
 	case Eidolon::EEvent::CastStart:
@@ -1041,44 +1098,37 @@ void AEidolonGameMode::Happened(const Eidolon::Event& Event)
 		From->SwingImpact = From == Warden || BossIndex != INDEX_NONE ? 0.9f : 0.5f;
 		From->Anim.WindUp(WindUp, Event.Cast->Cast);
 		Effects->Play(Eidolon::ESound::Warn, From == Warden || BossIndex != INDEX_NONE ? 0.6f : 0.35f);
+		if (Event.Cast && Eidolon::Spells::Colours(Eidolon::Spells::SchoolOf(*Event.Cast)).Circle != Eidolon::Spells::LookCount) Effects->Play(Eidolon::ESound::Gather, 0.5f);
 		break;
 	}
 	case Eidolon::EEvent::CastDone:
 		From->Anim.Strike();
-		if (From == Warden)
+		if (Event.Cast && !Battle.Units[Event.Source].bAlly)
 		{
-			Effects->Shockwave(Floor + From->GetActorForwardVector() * 150.f, 320.f, FLinearColor(0.7f, 0.6f, 0.45f));
-			if (Air) Air->Puff(Floor + From->GetActorForwardVector() * 150.f, 320.f);
-		}
-		else if (Event.Cast && !Battle.Units[Event.Source].bAlly)
-		{
-			const FLinearColor Magic = MagicOf(From);
-			if (Event.Cast->Kind() == Eidolon::EShape::Mend)
-			{
-				if (To) { Effects->Burst(To->GetActorLocation() + FVector(0.f, 0.f, 40.f), FVector::UpVector, 0.6f, FLinearColor(0.3f, 1.f, 0.35f)); Effects->Shockwave(To->GetActorLocation() - FVector(0.f, 0.f, To->GetCapsuleComponent()->GetScaledCapsuleHalfHeight() - 6.f), 140.f, Magic); }
-				break;
-			}
-			if (Event.Cast->Kind() == Eidolon::EShape::Bolt && To && BossIndex == INDEX_NONE) Effects->Shot(From->GetActorLocation() + FVector(0.f, 0.f, 60.f), To->GetActorLocation(), Magic, 0.f, 8.f);
+			const ESchool School = Eidolon::Spells::SchoolOf(*Event.Cast);
 			const Eidolon::Fighter& Caster = Battle.Units[Event.Source];
 			const float Range = Event.Cast->Range * 100.f;
-			FVector At = Floor + From->GetActorForwardVector() * 150.f;
-			float Across = 320.f;
+			const auto At = [](const FVector& V) { return AEidolonEffects::At(V); };
+			float Loud = 0.8f;
 			switch (Event.Cast->Kind())
 			{
-			case Eidolon::EShape::Cone: At = Floor + From->GetActorForwardVector() * Range * 0.45f; Across = Range * 0.55f; break;
-			case Eidolon::EShape::Ring: At = Floor; Across = Range; break;
-			case Eidolon::EShape::Spot: At = FVector(Caster.SpotX * 100.f, Caster.SpotY * 100.f, Floor.Z); Across = Range; Effects->Burst(At + FVector(0.f, 0.f, 30.f), FVector::UpVector, 0.8f, Magic); break;
-			case Eidolon::EShape::Raid: At = Floor; Across = 1400.f; break;
-			case Eidolon::EShape::Bolt:
-				if (To) { At = To->GetActorLocation() - FVector(0.f, 0.f, To->GetCapsuleComponent()->GetScaledCapsuleHalfHeight() - 6.f); Across = 180.f; Effects->Burst(To->GetActorLocation(), FVector::UpVector, 0.9f, Magic); }
-				break;
-			default: Across = BossIndex == INDEX_NONE ? 130.f : 240.f; break;
+			case Eidolon::EShape::Cone: Effects->Stage.Sweep(School, At(Floor), Caster.CastDir, Range); break;
+			case Eidolon::EShape::Ring: Effects->Stage.Erupt(School, At(Floor), Range); Loud = 1.f; break;
+			case Eidolon::EShape::Spot: Effects->Stage.Erupt(School, At(FVector(Caster.SpotX * 100.f, Caster.SpotY * 100.f, Floor.Z)), Range); break;
+			case Eidolon::EShape::Raid: Effects->Stage.Roar(School, At(Floor), 1400.f); Loud = 1.f; break;
+			case Eidolon::EShape::Mend: if (To) Effects->Stage.Mend(At(FeetOf(To)), To->GetCapsuleComponent()->GetScaledCapsuleHalfHeight() * 2.f); Loud = 0.5f; break;
+			case Eidolon::EShape::Bolt: if (To) Effects->Stage.Struck(School, At(NearSide(From, To)), At(From->GetActorLocation() - To->GetActorLocation()), 0.8f); break;
+			case Eidolon::EShape::Blow: if (To) { Effects->Stage.Struck(School, At(NearSide(From, To)), At(To->GetActorLocation() - From->GetActorLocation()), BossIndex == INDEX_NONE ? 0.6f : 1.f); Effects->Shockwave(FeetOf(To), BossIndex == INDEX_NONE ? 150.f : 260.f, Ember); } break;
 			}
-			Effects->Shockwave(At, Across, Magic);
-			if (Air && Event.Cast->Kind() != Eidolon::EShape::Raid) Air->Puff(At, FMath::Min(Across, 400.f));
+			Effects->Play(Eidolon::Spells::SoundOf(School), Loud);
+			if (Event.Cast->Kind() == Eidolon::EShape::Ring && Hero) Hero->Shake(0.5f * FMath::Clamp(1.f - FVector::Dist(Hero->GetActorLocation(), From->GetActorLocation()) / 2000.f, 0.f, 1.f));
 		}
 		break;
-	case Eidolon::EEvent::CastStop: From->Anim.CancelWindUp(); break;
+	case Eidolon::EEvent::CastStop:
+		From->Anim.CancelWindUp();
+		Effects->Stage.Douse(Event.Source);
+		if (Event.Cast && Battle.Units[Event.Source].bAlive) Effects->Stage.Fizzle(Eidolon::Spells::SchoolOf(*Event.Cast), AEidolonEffects::At(From->Focus()));
+		break;
 	case Eidolon::EEvent::Interrupt:
 		if (To) { Float(To, TEXT("INTERRUPTED"), FLinearColor(0.4f, 0.85f, 1.f), 2.f, 190.f); Effects->Play(Eidolon::ESound::Combo, 1.f); }
 		break;
@@ -1102,8 +1152,9 @@ void AEidolonGameMode::Happened(const Eidolon::Event& Event)
 		if (To == Warden || Bosses.Contains(To))
 		{
 			Effects->Play(Eidolon::ESound::Slain);
-			Effects->Shockwave(To->GetActorLocation() - FVector(0.f, 0.f, To->GetCapsuleComponent()->GetScaledCapsuleHalfHeight() - 6.f), 600.f, Gold);
-			Effects->Burst(To->GetActorLocation(), FVector::UpVector, 1.f, Gold);
+			Effects->Shockwave(FeetOf(To), 600.f, Gold);
+			Effects->Stage.Erupt(ESchool::Holy, AEidolonEffects::At(FeetOf(To)), 420.f);
+			Effects->Stage.Roar(ESchool::Grave, AEidolonEffects::At(FeetOf(To)), 700.f); // all he had taken, let go
 		}
 		else if (Event.Target > 0 && !Battle.Units[Event.Target].bAlly) Effects->Play(Eidolon::ESound::Slain, 0.45f);
 		if (Event.Target == 0) LoseRun();
@@ -1124,12 +1175,14 @@ void AEidolonGameMode::Happened(const Eidolon::Event& Event)
 			const FVector At(Event.X * 100.f, Event.Y * 100.f, From->GetActorLocation().Z - From->GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + Half + 5.f);
 			To->SetDormant(false);
 			To->ResetBody(At, From->GetActorRotation().Yaw);
-			Effects->Burst(At, FVector::UpVector, 0.5f, MagicOf(To));
+			Effects->Stage.Struck(ESchool::Filth, AEidolonEffects::At(At), AEidolonEffects::At(FVector::UpVector), 0.7f);
+			Effects->Play(Eidolon::ESound::Splat, 0.5f);
 		}
 		break;
 	case Eidolon::EEvent::Enrage:
 		Announce(From->Title + TEXT(" is enraged!"), 3.f, false);
 		From->Flash(FLinearColor(2.f, 0.1f, 0.05f));
+		Effects->Stage.Erupt(ESchool::Blood, AEidolonEffects::At(Floor), 260.f);
 		Effects->Shockwave(Floor, 450.f, Blood);
 		Effects->Play(Eidolon::ESound::Warn, 0.8f);
 		break;
@@ -1159,18 +1212,17 @@ void AEidolonGameMode::Landed(const Eidolon::Event& Event, AEidolonFighter* From
 	if (Impact > 0.4f) Hero->Shake(Impact * (From == Hero || To == Hero ? 0.2f : 0.07f));
 
 	const FVector Edge = To->GetActorLocation() - Way.GetSafeNormal2D() * To->GetCapsuleComponent()->GetScaledCapsuleRadius() * 0.7f + FVector(0.f, 0.f, 25.f);
-	Effects->Burst(Edge, Way, Impact, To == Hero ? Blood : Event.bCrit || Event.Ability == Eidolon::EAbility::Hammer ? Gold : Ember);
+	const Eidolon::Fighter& Striker = Battle.Units[Event.Source];
+	if (bAbility) Effects->Stage.Land(Event.Ability, AEidolonEffects::At(Edge), AEidolonEffects::At(Way), AEidolonEffects::At(FeetOf(To)), Event.bCrit);
+	else if (!Event.Cast && Striker.Reach > 0.f && !From->Anim.bArcher) Effects->Stage.Struck(Eidolon::Spells::SchoolOf(Striker), AEidolonEffects::At(Edge), AEidolonEffects::At(-Way), 0.3f);
+	else Effects->Burst(Edge, Way, Impact, To == Hero ? Blood : Event.bCrit ? Gold : Ember);
 	To->Flash(Event.bCrit ? FLinearColor(1.4f, 1.f, 0.4f) : To == Hero ? FLinearColor(0.9f, 0.05f, 0.02f) : FLinearColor(0.7f, 0.55f, 0.45f));
 	if (Air && !Dummies.Contains(To)) // straw does not bleed
 	{
 		Air->Splash(Edge, Way, Impact);
 		if (Impact > 0.35f) Air->Stain(Edge + Way.GetSafeNormal2D() * 70.f, 25.f + Impact * 55.f, To);
 	}
-	if (Impact > 0.7f)
-	{
-		const AEidolonFighter* Centre = Event.Ability == Eidolon::EAbility::Whirlwind ? From : To;
-		Effects->Shockwave(Centre->GetActorLocation() - FVector(0.f, 0.f, Centre->GetCapsuleComponent()->GetScaledCapsuleHalfHeight() - 6.f), Event.Ability == Eidolon::EAbility::Whirlwind ? 600.f : 200.f + Impact * 180.f, Ember);
-	}
+	if (Impact > 0.7f && Event.Ability != Eidolon::EAbility::Execute) Effects->Shockwave(FeetOf(Event.Ability == Eidolon::EAbility::Whirlwind ? From : To), Event.Ability == Eidolon::EAbility::Whirlwind ? 600.f : 200.f + Impact * 180.f, Ember);
 	Eidolon::ESound Sound = Eidolon::ESound::Hit;
 	if (To == Hero) Sound = Eidolon::ESound::Hurt;
 	else if (Event.Ability == Eidolon::EAbility::Pummel) Sound = Eidolon::ESound::Kick;

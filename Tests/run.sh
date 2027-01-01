@@ -12,9 +12,11 @@ check() # name, then the core files it needs
 check CoreTest $CORE/EidolonCore.cpp $CORE/EidolonRig.cpp $CORE/EidolonSound.cpp > "$OUT/core.txt" 2>&1 & CORE_JOB=$!
 check UiTest $CORE/EidolonCore.cpp $CORE/EidolonLoot.cpp $CORE/EidolonTalents.cpp $CORE/EidolonUI.cpp > "$OUT/ui.txt" 2>&1 & UI_JOB=$!
 check LootTest $CORE/EidolonCore.cpp $CORE/EidolonLoot.cpp $CORE/EidolonTalents.cpp > "$OUT/loot.txt" 2>&1 & LOOT_JOB=$!
+check SpellTest $CORE/EidolonCore.cpp $CORE/EidolonSpells.cpp > "$OUT/spells.txt" 2>&1 & SPELL_JOB=$!
 BAD=0
 wait $CORE_JOB || BAD=1
 wait $UI_JOB || BAD=1
 wait $LOOT_JOB || BAD=1
-cat "$OUT/core.txt" "$OUT/ui.txt" "$OUT/loot.txt"
+wait $SPELL_JOB || BAD=1
+cat "$OUT/core.txt" "$OUT/ui.txt" "$OUT/loot.txt" "$OUT/spells.txt"
 exit $BAD

@@ -281,6 +281,7 @@ void AEidolonHUD::Apply(AEidolonGameMode& Game, APlayerController& Player, bool 
 	Set(TEXT("sg.ShadowQuality"), O.Shadows);
 	Set(TEXT("sg.TextureQuality"), O.Textures);
 	Set(TEXT("sg.EffectsQuality"), O.Effects);
+	Game.SetDetail(O.Effects);
 	Set(TEXT("sg.PostProcessQuality"), O.Post);
 	Set(TEXT("sg.AntiAliasingQuality"), O.AntiAliasing);
 	Set(TEXT("r.ScreenPercentage"), O.Resolution);

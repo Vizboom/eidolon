@@ -59,6 +59,8 @@ public:
 	bool IsDormant() const { return bAsleep; }
 	/** Where the weapon was built, for effects. */
 	USceneComponent* GetHand() const { return Hand; }
+	/** Where his power gathers: near the end of what he holds. */
+	virtual FVector Focus() const;
 
 	/** Bend the knees and jump, a moment from now if After is more than 0. False if he can't. */
 	bool StartJump(float After = 0.f);
@@ -215,6 +217,7 @@ public:
 	/** Before BeginPlay: which of Eidolon::Mob this is. */
 	void BecomeMob(int32 Which);
 	static bool IsMobImported(int32 Which);
+	virtual FVector Focus() const override;
 	virtual void Tick(float DeltaSeconds) override;
 
 protected:

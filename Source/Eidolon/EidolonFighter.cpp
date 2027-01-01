@@ -498,6 +498,12 @@ void AEidolonFighter::SetDormant(bool bDormant)
 	GetCharacterMovement()->SetComponentTickEnabled(!bDormant);
 }
 
+FVector AEidolonFighter::Focus() const
+{
+	if (Anim.bArcher) return GetActorLocation() + GetActorForwardVector() * 55.f + FVector(0.f, 0.f, 45.f);
+	return Hand ? Hand->GetComponentTransform().TransformPosition(FVector(WeaponReach * 0.85f, 0.f, 0.f)) : GetActorLocation() + FVector(0.f, 0.f, 45.f);
+}
+
 void AEidolonFighter::MakeWarning()
 {
 	// The warnings lie on the floor and must not turn with the body, so they are placed in world space each time.
@@ -650,6 +656,8 @@ void AEidolonBoss::BeginPlay()
 	if (HeapSkin) HeapSkin->SetVectorParameterValue(TEXT("Tint"), Tint);
 	Heap->RegisterComponent();
 }
+
+FVector AEidolonBoss::Focus() const { return Heap ? GetActorLocation() + FVector(0.f, 0.f, GetCapsuleComponent()->GetScaledCapsuleHalfHeight() * 0.9f) : Super::Focus(); }
 
 void AEidolonBoss::Tick(float DeltaSeconds)
 {

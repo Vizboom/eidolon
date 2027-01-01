@@ -5,8 +5,8 @@
 #include "EidolonAtmosphere.generated.h"
 
 class AEidolonCastle;
+class AEidolonEffects;
 class UDecalComponent;
-class UInstancedStaticMeshComponent;
 class UMaterialInterface;
 class UPostProcessComponent;
 class UStaticMeshComponent;
@@ -23,6 +23,8 @@ public:
 	virtual void Tick(float DeltaSeconds) override;
 
 	void Watch(AEidolonCastle* Castle) { Keep = Castle; }
+	/** Whose sheet everything in the air is drawn with. */
+	void Borrow(AEidolonEffects* Effects) { Painter = Effects; }
 	/** The player's own brightness and glow round lights, each 1 as designed. Takes effect at once, even while the game waits. */
 	void Prefer(float Brightness, float Bloom);
 	/** Blood thrown along Way. Impact runs from 0 to 1. */
@@ -37,9 +39,7 @@ protected:
 	virtual void BeginPlay() override;
 
 private:
-	enum EKind { KFlame, KEmber, KSmoke, KDust, KMist, KDrip, KLeaf, KBlood, KCloud, KindCount };
-	struct FMote { FVector Where, Speed; float Age = 0.f, Life = 0.f, Size = 0.f, Grow = 0.f, Gravity = 0.f, Sway = 0.f; };
-	struct FSwarm { TArray<FMote> Motes; int32 Next = 0; };
+	enum EKind { KFlame, KEmber, KSmoke, KDust, KMist, KDrip, KLeaf, KBlood, KCloud };
 
 	void Emit(EKind Kind, const FVector& Where, const FVector& Speed, float Life, float Size, float Grow = 0.f, float Gravity = 0.f, float Sway = 0.f);
 	void Burn(const FVector& View, float Dt);
@@ -53,11 +53,10 @@ private:
 	float Exposure = 0.f, Glow = 0.8f, Brighter = 0.f, Glowier = 1.f;
 	/** A great ball of cloud round the camera, over the castle. */
 	UPROPERTY() UStaticMeshComponent* Clouds;
-	UPROPERTY() TArray<UInstancedStaticMeshComponent*> Sprites;
+	UPROPERTY() AEidolonEffects* Painter = nullptr;
 	UPROPERTY() TArray<UDecalComponent*> Stains;
 	UPROPERTY() UMaterialInterface* StainLook;
 	UPROPERTY() AEidolonCastle* Keep;
-	FSwarm Swarms[KindCount];
 	/** How much of each place the picture is graded for: outdoors, indoors, underground. */
 	float Mix[3] = {1.f, 0.f, 0.f};
 };

@@ -433,21 +433,41 @@ def castle():
         raise RuntimeError('These were imported but not saved: ' + ', '.join(lost))
 
 
-def sprite(colour, glows, strength, hardness=0.0, soft=30.0):
-    """A round speck that faces the camera. The game says how much of it has faded."""
+def sheet():
+    """The pictures every spell and flame is cut from. Kept whole and sharp: nothing tells Unreal how large they are shown."""
+    made = bring('Spells.png')
+    made.set_editor_property('srgb', False)
+    made.set_editor_property('compression_settings', unreal.TextureCompressionSettings.TC_GRAYSCALE)
+    made.set_editor_property('never_stream', True)
+    unreal.EditorAssetLibrary.save_loaded_asset(made)
+    return made
+
+
+def cutting(picture, glows):
+    """One picture off the sheet. Each corner carries its colour and how solid it is, how bright, and how far from a wall it starts to fade."""
     def build(made):
         prop = unreal.MaterialProperty
         made.set_editor_property('blend_mode', unreal.BlendMode.BLEND_ADDITIVE if glows else unreal.BlendMode.BLEND_TRANSLUCENT)
         made.set_editor_property('shading_model', unreal.MaterialShadingModel.MSM_UNLIT)
         made.set_editor_property('two_sided', True)
-        made.set_editor_property('used_with_instanced_static_meshes', True)
-        spot = node(made, 'SphereMask', attenuation_radius=0.5, hardness_percent=hardness)
-        wire(node(made, 'TextureCoordinate'), spot, 'A')
-        wire(node(made, 'Constant2Vector', r=0.5, g=0.5), spot, 'B')
-        fade = node(made, 'PerInstanceCustomData', data_index=0, const_default_value=1.0)
-        cover = join(made, 'Multiply', join(made, 'Multiply', spot, fade), value(made, strength))
-        near = wire(cover, node(made, 'DepthFade', fade_distance_default=soft))
-        output(rgb(made, *colour), prop.MP_EMISSIVE_COLOR)
+        shape = node(made, 'TextureSample', texture=picture, sampler_type=unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_GRAYSCALE)
+        wire(node(made, 'TextureCoordinate', coordinate_index=0), shape, 'UVs')
+        paint = node(made, 'VertexColor')
+        more = node(made, 'TextureCoordinate', coordinate_index=1)
+        heat = wire(more, node(made, 'ComponentMask', r=True, g=False, b=False, a=False))
+        soft = wire(more, node(made, 'ComponentMask', r=False, g=True, b=False, a=False))
+        colour = paint
+        if glows:  # white-hot where it is thickest
+            core = wire((shape), node(made, 'Power', const_exponent=4.0), 'Base', 'R')
+            pale = join(made, 'Add', join(made, 'Multiply', paint, value(made, .35)), value(made, .65))
+            colour = mix(made, paint, pale, core)
+        output(join(made, 'Multiply', colour, heat), prop.MP_EMISSIVE_COLOR)
+        near = node(made, 'DepthFade', fade_distance_default=25.0)
+        wire(join(made, 'Multiply', (shape, 'R'), (paint, 'A')), near)
+        try:
+            wire(soft, near, 'FadeDistance')
+        except RuntimeError:
+            unreal.log_warning('Every picture will fade into walls over the same distance')
         output(near, prop.MP_OPACITY)
     return build
 
@@ -499,16 +519,10 @@ def outline(made):
 def effects():
     """The materials for everything in the air, for blood on the floor and for the line round the target."""
     hero('Fx')
+    picture = sheet()
     looks = {
-        'M_Flame': sprite((7.0, 2.4, .5), True, .8, 0.0, 12.0),
-        'M_Ember': sprite((9.0, 3.0, .6), True, 1.0, 30.0, 5.0),
-        'M_Smoke': sprite((.035, .03, .028), False, .22, 0.0, 40.0),
-        'M_Dust': sprite((.5, .42, .3), True, .35, 0.0, 30.0),
-        'M_Mist': sprite((.055, .075, .045), False, .14, 0.0, 180.0),
-        'M_Drip': sprite((.25, .35, .4), True, .5, 20.0, 5.0),
-        'M_Leaves': sprite((.09, .075, .02), False, .95, 75.0, 5.0),
-        'M_Blood': sprite((.11, .003, .002), False, .95, 55.0, 5.0),
-        'M_Puff': sprite((.16, .13, .1), False, .3, 0.0, 40.0),
+        'M_SpellLight': cutting(picture, True),
+        'M_SpellSmoke': cutting(picture, False),
         'M_Stain': stain,
         'M_Clouds': clouds,
         'M_Outline': outline,
@@ -516,7 +530,7 @@ def effects():
     for name, build in looks.items():
         material(name, build)
     folder = os.path.join(os.path.dirname(ART), 'Content', 'Eidolon', 'Fx')
-    lost = [one for one in looks if not os.path.exists(os.path.join(folder, one + '.uasset'))]
+    lost = [one for one in ['Spells'] + list(looks) if not os.path.exists(os.path.join(folder, one + '.uasset'))]
     if lost:
         raise RuntimeError('These were made but not saved: ' + ', '.join(lost))
 
