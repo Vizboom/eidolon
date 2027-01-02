@@ -86,7 +86,7 @@ namespace Eidolon
 			std::vector<std::string> Other, Chain;
 			for (const std::string& N : Set) if (N != Last && !(bBlunt && N == "thrust")) Other.push_back(N);
 			const auto It = GFlow.find(Last);
-			if (It != GFlow.end()) for (const std::string& N : It->second) if (!(bBlunt && N == "thrust") && (Style != EStyle::Two || std::find(Set.begin(), Set.end(), N) != Set.end())) Chain.push_back(N);
+			if (It != GFlow.end()) for (const std::string& N : It->second) if (!(bBlunt && N == "thrust") && ((Style != EStyle::Two && Style != EStyle::Beast) || std::find(Set.begin(), Set.end(), N) != Set.end())) Chain.push_back(N);
 			Next = FindMove(Pick(!Chain.empty() && Random.Next() < 0.8f ? Chain : Other.empty() ? Set : Other));
 		}
 		Move = Next;
@@ -1040,6 +1040,13 @@ namespace Eidolon
 		if (E.Cast)
 		{
 			E.CastT += Dt;
+			// Away in time to be there as it lands: up to whoever is on the spot, and not into him.
+			const float Far = std::hypot(E.SpotX - E.X, E.SpotY - E.Y), Gap = Far - E.Stats.Radius - 0.9f, K = Gap / std::max(0.01f, Far);
+			if (E.Cast->bRush && !E.bRushed && Gap > 0.5f && E.CastT >= E.Cast->Cast - Gap / RushSpeed)
+			{
+				E.bRushed = true;
+				Emit(EEvent::Dash, Index, Prey, 0, false, EAbility::Count, E.Cast, E.X + (E.SpotX - E.X) * K, E.Y + (E.SpotY - E.Y) * K);
+			}
 			if (!E.Cast->bCone) E.Dir += WrapAngle(To - E.Dir) * std::min(1.f, Dt * 8.f);
 			if (E.CastT >= E.Cast->Cast) Release(Index, Prey);
 			return;
@@ -1061,11 +1068,11 @@ namespace Eidolon
 				}
 				if (Kind == EShape::Mend ? Patient < 0 : D > (Kind == EShape::Spot || Kind == EShape::Bolt || Kind == EShape::Raid ? 22.f : 4.5f + E.Stats.Radius)) continue;
 				E.SpotX = Units[static_cast<size_t>(Mark)].X; E.SpotY = Units[static_cast<size_t>(Mark)].Y;
-				E.Cast = E.Kit[i]; E.CastT = 0; E.CastTarget = Mark; E.CastDir = E.Dir = AngleTo(E, Units[static_cast<size_t>(Mark)]); E.AbilityT[i] = E.Cast->Every * (E.Mob >= 0 ? MobHurry : 1.f) * (0.92f + Random.Next() * 0.16f); E.NextAbility = Time + E.Cast->Cast + 2.f;
+				E.Cast = E.Kit[i]; E.CastT = 0; E.bRushed = false; E.CastTarget = Mark; E.CastDir = E.Dir = AngleTo(E, Units[static_cast<size_t>(Mark)]); E.AbilityT[i] = E.Cast->Every * (E.Mob >= 0 ? MobHurry : 1.f) * (0.92f + Random.Next() * 0.16f); E.NextAbility = Time + E.Cast->Cast + 2.f;
 				Emit(EEvent::CastStart, Index, Patient >= 0 ? Patient : Mark, 0, false, EAbility::Count, E.Cast);
 				return;
 			}
-		if (bHidden || D > (E.Reach > 0 ? E.Reach : (E.Style == EStyle::Brute ? 1.7f : 1.35f) + E.Stats.Radius)) Walk(P.X, P.Y); else E.Dir += WrapAngle(To - E.Dir) * std::min(1.f, Dt * 7.f);
+		if (bHidden || D > (E.Reach > 0 ? E.Reach : E.Style == EStyle::Beast ? 0.55f + 1.6f * E.Stats.Radius : (E.Style == EStyle::Brute ? 1.7f : 1.35f) + E.Stats.Radius)) Walk(P.X, P.Y); else E.Dir += WrapAngle(To - E.Dir) * std::min(1.f, Dt * 7.f);
 	}
 	bool Battle::Help(int Index, EAbility Id, int Target)
 	{

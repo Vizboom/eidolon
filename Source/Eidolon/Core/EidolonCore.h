@@ -8,7 +8,7 @@
 
 namespace Eidolon
 {
-	enum class EStyle { One, Two, Pole, Fist, Brute };
+	enum class EStyle { One, Two, Pole, Fist, Brute, Beast };
 
 	/** 0 twist, 1 lean, 2 roll | 3-5 right arm raise, swing, spread | 6 wrist | 7-9 left arm | 10 lunge, 11 crouch, 12 kick, 13 spin */
 	struct PoseRow { float V[14]; };
@@ -23,6 +23,8 @@ namespace Eidolon
 		EShape Shape = EShape::Blow;
 		/** Only used once health is below this fraction. */
 		float Below = 1.f;
+		/** Goes to the spot himself, to be there as it lands. */
+		bool bRush = false;
 		EShape Kind() const { return bCone ? EShape::Cone : Shape; }
 		/** Whether a kick stops it. The rest have to be stepped out of. */
 		bool Interruptible() const { const EShape K = Kind(); return K == EShape::Blow || K == EShape::Bolt || K == EShape::Raid || K == EShape::Mend; }
@@ -249,6 +251,8 @@ namespace Eidolon
 		float Hold = 1.f, IdleT = 0;
 		// Enemy casting.
 		const FoeAbility* Cast = nullptr;
+		/** Has left for the spot that his rush is aimed at. */
+		bool bRushed = false;
 		const FoeAbility* Kit[4] = {nullptr, nullptr, nullptr, nullptr}; // what an enemy can do besides swing
 		/** Height of the floor he stands on, so that nobody notices a fight a storey away. */
 		float Z = 0;
@@ -341,6 +345,8 @@ namespace Eidolon
 		/** How much harder than they look on paper: attacks marked on the floor, which can be stepped out of, and heavy blows and spells, which can be stopped. */
 		float RedScale = 2.1f, HeavyScale = 1.5f;
 		/** The same for ordinary enemies, whose plain blows are light (the wardens' are not); how much longer they last, and how much sooner they are ready with the next. */
+		/** How fast anyone who rushes goes, in metres a second. AEidolonFighter::DashTo moves the body at the same rate. */
+		static constexpr float RushSpeed = 30.f;
 		float MobRedScale = 10.f, MobHeavyScale = 4.5f, MobHealthScale = 1.6f, MobHurry = 0.6f;
 		/** Set before enemies are added. They keep pace with a hero of this level in ordinary gear for it. */
 		int FoeLevel = 1;

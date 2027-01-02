@@ -6,7 +6,6 @@ import { fileURLToPath } from 'url';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const world = await import(path.join(root, 'browser/src/world.js')), { MAPS } = await import(path.join(root, 'browser/src/maps.js'));
-const DOGS = new Set(['hound', 'terrier', 'mastiff']); // nothing yet moves a body on four legs
 
 const lines = [];
 let pack = 0;
@@ -20,7 +19,6 @@ for (const id of ['hollowmoor', 'undercroft']) {
     if (p.boss || unbuilt(p)) return;
     pack += 1;
     p.mobs.forEach((mob, k) => {
-      if (DOGS.has(mob)) return;
       // As the browser game places them: the first on the spot, the rest round about.
       const a = k * 2.4 + i, r = k ? 1.6 + k * 0.45 : 0, at = world.nearestFree(p.at[0] + Math.sin(a) * r, p.at[1] + Math.cos(a) * r);
       const turn = ((i * 37 + k * 101) % 47) - 23; // facing the way the player comes, give or take

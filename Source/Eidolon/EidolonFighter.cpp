@@ -35,6 +35,7 @@ namespace
 		{"duellist", TEXT("Cutlass"), TEXT(""), 1.f, 75.f, false}, {"sergeant", TEXT("IronSword"), TEXT(""), 1.1f, 110.f, false}, {"magister", TEXT("CandleStaff"), TEXT(""), 1.02f, 95.f, true},
 		{"chaplain", TEXT("Book"), TEXT(""), 1.f, 25.f, true}, {"courtier", TEXT("PlainStaff"), TEXT(""), 1.f, 95.f, true}, {"librarian", TEXT("Book"), TEXT(""), 1.f, 25.f, true},
 		{"hookwarden", TEXT("MeatHook"), TEXT(""), 1.3f, 65.f, false}, {"bloatwarden", TEXT("SpikedMaul"), TEXT(""), 1.35f, 70.f, true}, {"fleshwarden", TEXT("Cleaver"), TEXT(""), 1.25f, 120.f, false},
+		{"hound", TEXT(""), TEXT(""), 1.f, 0.f, true}, {"terrier", TEXT(""), TEXT(""), 1.f, 0.f, true}, {"mastiff", TEXT(""), TEXT(""), 1.f, 0.f, true},
 		{"sludge", TEXT(""), TEXT(""), 1.f, 0.f, true, FLinearColor(0.55f, 1.1f, 0.35f)}, {"sludgeling", TEXT(""), TEXT(""), 1.f, 0.f, true, FLinearColor(0.7f, 1.3f, 0.45f)}, {"greatsludge", TEXT(""), TEXT(""), 1.f, 0.f, true, FLinearColor(0.4f, 0.8f, 0.28f)},
 		{"tallow", TEXT(""), TEXT(""), 1.f, 0.f, true, FLinearColor(2.2f, 1.9f, 1.1f)}, {"tallowblob", TEXT(""), TEXT(""), 1.f, 0.f, true, FLinearColor(2.6f, 2.2f, 1.3f)},
 		{"offal", TEXT(""), TEXT(""), 1.f, 0.f, true, FLinearColor(1.5f, 0.35f, 0.28f)}, {"gobbet", TEXT(""), TEXT(""), 1.f, 0.f, true, FLinearColor(1.8f, 0.45f, 0.36f)}};
@@ -123,7 +124,7 @@ void AEidolonFighter::BeginPlay()
 	WantYaw = GetActorRotation().Yaw;
 	Home = GetActorLocation();
 	Model = UEidolonModel::Dress(this, Body, Hand, ModelName, WeaponName, ShieldName);
-	Anim.bFootwork = Model != nullptr;
+	Anim.bFootwork = Model != nullptr && !IsHound();
 	if (!Model && !ArtKey.IsEmpty()) Art = UEidolonArt::Dress(this, ArtKey, ArtHeight);
 	if (Model || Art) for (UStaticMeshComponent* C : Shapes) if (C) C->SetVisibility(false);
 }
@@ -171,7 +172,8 @@ void AEidolonFighter::ResetBody(const FVector& Where, float Yaw)
 	const Eidolon::EStyle Style = Anim.Style;
 	const bool bBlunt = Anim.bBlunt, bArcher = Anim.bArcher;
 	Anim = Eidolon::Animator();
-	Anim.bFootwork = Model != nullptr;
+	Anim.bFootwork = Model != nullptr && Style != Eidolon::EStyle::Beast;
+	if (Model) Model->StartAgain();
 	Anim.bBlunt = bBlunt;
 	Anim.bArcher = bArcher;
 	Anim.Style = Style; Anim.Scale = Size; Anim.Random.State = static_cast<unsigned>(FMath::Rand()) + 1u;
@@ -211,7 +213,7 @@ void AEidolonFighter::Tick(float DeltaSeconds)
 		if (DashLeft <= 0.f)
 		{
 			GetCharacterMovement()->StopMovementImmediately();
-			if (Anim.IsHolding()) Anim.Strike(); // the blow carried through the charge comes down on arrival
+			if (Anim.IsHolding() && !IsHound()) Anim.Strike(); // the blow carried through the charge comes down on arrival
 		}
 	}
 
@@ -269,7 +271,12 @@ void AEidolonFighter::Tick(float DeltaSeconds)
 	HeadTurn = FMath::FInterpTo(HeadTurn, Turned, Dt, 6.f);
 	Pose.HeadY += HeadTurn;
 	// Posing is the costly part, and there are very many enemies. It is skipped for whoever stands idle where nobody can see.
-	if (Model && (Posed < 3 || bFighting || bAlert || bFallen || WasRecentlyRendered(0.3f))) { Model->Pose(Pose, Dt); ++Posed; }
+	if (Model && (Posed < 3 || bFighting || bAlert || bFallen || WasRecentlyRendered(0.3f)))
+	{
+		if (Model->IsHound()) Model->Run(Dt, Move, Anim, Pose, HeadTurn, IsDashing());
+		else Model->Pose(Pose, Dt);
+		++Posed;
+	}
 	else if (!Model) ApplyPose(Pose);
 	if (Model && FlashLeft > 0.f)
 	{
@@ -278,7 +285,7 @@ void AEidolonFighter::Tick(float DeltaSeconds)
 	}
 
 	Fall = FMath::FInterpConstantTo(Fall, bFallen ? 1.f : 0.f, Dt, 1.6f);
-	Body->SetRelativeRotation(TurnX(-1.5f * Fall * Fall));
+	Body->SetRelativeRotation(IsHound() ? FQuat::Identity : TurnX(-1.5f * Fall * Fall)); // a dog goes over on its side by itself
 	if (Art)
 	{
 		Art->Drive(Dt, Anim, Move);
@@ -286,6 +293,12 @@ void AEidolonFighter::Tick(float DeltaSeconds)
 		const float Topple = Art->HasDeath() ? 0.f : -1.5f * Fall * Fall;
 		GetMesh()->SetRelativeRotation(EulerXYZ(Pose.RigPitch + Topple, 0.f, Pose.RigRoll) * FQuat(FVector(0.f, 0.f, 1.f), -HALF_PI));
 	}
+}
+
+bool AEidolonFighter::TakeFootfall()
+{
+	const bool bStep = Anim.TakeFootfall();
+	return IsHound() && Model ? Model->TakeFootfall() : bStep;
 }
 
 bool AEidolonFighter::HoldsWithBothHands() const { return Anim.Style == Eidolon::EStyle::Two && !(Anim.IsSwinging() && Anim.LastMove() == "kick"); }
@@ -500,6 +513,7 @@ void AEidolonFighter::SetDormant(bool bDormant)
 
 FVector AEidolonFighter::Focus() const
 {
+	if (IsHound()) return GetActorLocation() + GetActorForwardVector() * 60.f + FVector(0.f, 0.f, GetCapsuleComponent()->GetScaledCapsuleHalfHeight() * 0.6f);
 	if (Anim.bArcher) return GetActorLocation() + GetActorForwardVector() * 55.f + FVector(0.f, 0.f, 45.f);
 	return Hand ? Hand->GetComponentTransform().TransformPosition(FVector(WeaponReach * 0.85f, 0.f, 0.f)) : GetActorLocation() + FVector(0.f, 0.f, 45.f);
 }
@@ -634,7 +648,8 @@ void AEidolonBoss::BecomeMob(int32 Which)
 	{
 		ModelName = Name;
 		Size = Kit->Size;
-		GetCapsuleComponent()->SetCapsuleSize(FMath::Clamp(M.Stats.Radius * 90.f, 40.f, 70.f), 95.f * Size);
+		if (M.Style == Eidolon::EStyle::Beast) GetCapsuleComponent()->SetCapsuleSize(M.Stats.Radius * 90.f, M.Stats.Radius * 100.f); // as round as it is high
+		else GetCapsuleComponent()->SetCapsuleSize(FMath::Clamp(M.Stats.Radius * 90.f, 40.f, 70.f), 95.f * Size);
 	}
 	Skeleton(0.94f, 0.13f, FVector(0.33f, 1.46f, 0.f), FVector(0.f, 1.56f, 0.f), FVector(0.f, -0.64f, 0.05f), Size);
 }

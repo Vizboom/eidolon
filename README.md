@@ -2,7 +2,7 @@
 
 A fantasy dungeon crawler for a party of three, being rebuilt in Unreal 4.27. The complete two-dungeon version that plays in a web browser is in [`browser/`](browser/README.md).
 
-A move to Unreal in progress: one warrior with a paladin fighting beside him as the tank, both dungeons, their bosses and ordinary enemies, placed where the browser game's maps put them. The Midden Path, the open-air approach to the undercroft, is not built yet, so its enemies and its boss, Mudgett, are not in. The hounds are not here yet, there is no music, and the healer who completes the party of three is still to come.
+A move to Unreal in progress: one warrior with a paladin fighting beside him as the tank, both dungeons, their bosses and ordinary enemies, placed where the browser game's maps put them. The Midden Path, the open-air approach to the undercroft, is not built yet, so its enemies and its boss, Mudgett, are not in. Brannoc fights without his hounds for now, there is no music, and the healer who completes the party of three is still to come.
 
 **Status:** builds and opens in Unreal 4.27 on Windows. The combat rules and swing motion have automated tests; the Unreal layer is checked by playing it.
 
@@ -40,6 +40,8 @@ The bosses are described in `Core/Bosses.inl` and everyone else in `Core/Mobs.in
 Enemies stand in packs (`Fighter::Pack`): fight one and you fight them all. None notices you through a wall. Archers, magisters and the like attack from a distance, so you have to close on them. A chaplain or herbalist mends whoever near them is worst hurt, unless Pummel stops it. A slime breaks into smaller ones when it dies. Everyone in the fight has a small health bar overhead; the bar at the top of the screen is for the one you have targeted.
 
 Some who have no model of their own wear another's: the herbalist the housemaid's, the courtier, handler and duellist the watchman's, and so on, as `Core/Mobs.inl` says. The slimes are the Curdle made small and coloured.
+
+There are three dogs: the garden hound, the ratting terrier and the library mastiff, who marks a spot on the floor and bounds at whoever is standing there. `Core/EidolonHound` moves them without animation clips. They walk, trot and gallop according to their speed and the length of their legs, and a paw that is down stays where it is. Their bites keep to the same clock as everyone's blows. `Art/Tools/hound.py` makes their models and pictures from nothing (`pip install bpy pillow numpy`, then `python Art/Tools/hound.py .`); their shapes and colours are the table at its top.
 
 With nothing targeted the warrior is relaxed, with the sword on his shoulder and his left arm free. Target an enemy and he takes up a low two-handed stance. His feet plant and step, so they do not slide; how he paces and steps is in `Animator::Pace` and `Animator::Footwork`. The path a foot takes through the air comes from the `WalkSwing` and `RunSwing` tables, which follow the way people walk and run.
 
@@ -173,6 +175,7 @@ Right click something in the bag to put it down. To try the higher levels, open 
 | `Source/Eidolon/Core/GearMeshes.inl`, `Art/Tools/gear.py` | The shapes of armour, weapons, cloaks and hats, fitted to each hero, and the tool that makes them |
 | `Source/Eidolon/EidolonArmory.*` | The room you come home to |
 | `Source/Eidolon/Core/EidolonRig.*` | Turns the animator's pose into a full body with knees, elbows and gripping hands |
+| `Source/Eidolon/Core/EidolonHound.*`, `Art/Tools/hound.py` | How the dogs move, and the tool that makes them |
 | `Source/Eidolon/EidolonModel.*` | Wears one of Eidolon's own models |
 | `Art`, `Content/Python` | Model files, and the script that brings them into Unreal |
 | `Source/Eidolon/EidolonArt.*` | Plays a character pack's clips on Eidolon's combat timing |
@@ -188,7 +191,7 @@ Right click something in the bag to put it down. To try the higher levels, open 
 | `Source/Eidolon/EidolonHall.*` | The plain room used if the castle has not been imported |
 | `Source/Eidolon/Core/EidolonUI.*`, `EidolonHUD.*` | The interface: what it looks like and does is in `Core`; the HUD draws it and passes on the mouse and keys |
 | `UI`, `Tools/ui` | The interface pictures, and the code that paints them |
-| `Tests/run.sh` | Tests the core without Unreal: motion against a recording of the browser game, then 1,000 whole fights, alone and with the paladin |
+| `Tests/run.sh` | Tests the core without Unreal: motion against a recording of the browser game, how the dogs move, then 1,000 whole fights, alone and with the paladin |
 | `Tools/export.mjs` | Copies the numbers again after a change to the browser game: `node Tools/export.mjs` |
 
 There is no healer yet, so you have 1.6 times the health, the paladin has 2.9 times, and enemies do 70% damage. Some also have more health, since two of you are hitting them. These settings are at the top of `Battle` in `Core/EidolonCore.h`.

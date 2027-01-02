@@ -435,9 +435,9 @@ void AEidolonGameMode::SpawnMobs()
 			const Eidolon::Fighter& Unit = Plan.Units[u];
 			const FString Id = ANSI_TO_TCHAR(Eidolon::Mob(Unit.Mob).Id);
 			const float Half = Eidolon::Mob(Unit.Mob).Stats.Radius * 100.f;
-			const bool bSlime = FString(ANSI_TO_TCHAR(Eidolon::Mob(Unit.Mob).Model)) == TEXT("Curdle");
+			const bool bLow = Eidolon::Mob(Unit.Mob).Style == Eidolon::EStyle::Beast || FString(ANSI_TO_TCHAR(Eidolon::Mob(Unit.Mob).Model)) == TEXT("Curdle"); // a dog or a slime
 			FEidolonPost Post;
-			Post.At = FVector(Spot.X * 100.f, Spot.Y * 100.f, Spot.Z * 100.f + (bSlime ? Half : 110.f));
+			Post.At = FVector(Spot.X * 100.f, Spot.Y * 100.f, Spot.Z * 100.f + (bLow ? Half : 110.f));
 			Post.Yaw = Spot.Yaw;
 			Post.bPiece = Unit.bDormant;
 			const FTransform Where(FRotator(0.f, Post.Yaw, 0.f), Post.At);
@@ -1107,6 +1107,7 @@ void AEidolonGameMode::Happened(const Eidolon::Event& Event)
 	{
 		const bool bBrute = From->Anim.Style == Eidolon::EStyle::Brute;
 		const char* WindUp = Event.Cast && !FCStringAnsi::Strcmp(Event.Cast->Name, "Shield Bash") ? "bash" : "";
+		if (From->IsHound()) { WindUp = "overhead"; Effects->Play(Eidolon::ESound::Growl, 0.8f); }
 		if (!*WindUp) switch (Event.Cast->Kind())
 		{
 		case Eidolon::EShape::Cone: WindUp = bBrute ? "haul" : "cleave"; break;
@@ -1166,6 +1167,7 @@ void AEidolonGameMode::Happened(const Eidolon::Event& Event)
 		}
 		To->GetCapsuleComponent()->SetCollisionResponseToChannel(ECC_Pawn, ECR_Ignore); // lies on the floor, but can be walked over
 		To->HideWarning();
+		if (To->IsHound()) Effects->Play(Eidolon::ESound::Yelp, 0.7f);
 		if (Bosses.Contains(To))
 		{
 			const Eidolon::BossDef& Slain = Eidolon::Boss(Homes[Bosses.IndexOfByKey(To)].Which);
@@ -1190,6 +1192,7 @@ void AEidolonGameMode::Happened(const Eidolon::Event& Event)
 			const Eidolon::BossDef& Pulled = Eidolon::Boss(Homes[BossIndex].Which);
 			Announce(FString::Printf(TEXT("%s:   \"%s\""), ANSI_TO_TCHAR(Pulled.Title), ANSI_TO_TCHAR(Pulled.Pull)), 4.5f, false);
 		}
+		else if (From->IsHound()) Effects->Play(Eidolon::ESound::Bark, 0.7f);
 		break;
 	case Eidolon::EEvent::Spawn: // something has broken out of what was just killed
 		if (To)

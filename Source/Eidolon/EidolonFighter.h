@@ -39,6 +39,10 @@ public:
 	/** From the hand to the end of the weapon, for its trail, in centimetres before Size is applied. */
 	float WeaponReach = 142.f;
 	bool HasModel() const { return Model != nullptr; }
+	/** Goes on four legs. */
+	bool IsHound() const { return Anim.Style == Eidolon::EStyle::Beast; }
+	/** True once for each footfall. */
+	bool TakeFootfall();
 	/** Show the gear one hero wears, if he has a model to put it on. */
 	void Wear(int32 Who, const Eidolon::Loot::Thing* Worn);
 	bool IsWearingArt() const { return Art != nullptr; }

@@ -126,7 +126,7 @@ void AEidolonEffects::StepTrail(AEidolonFighter* Fighter, FTrail& Trail, const F
 	Trail.Edges.RemoveAll([](const FEdge& E) { return E.Age > TrailLife; });
 	const Eidolon::Animator& Anim = Fighter->Anim;
 	const FTransform Now = Fighter->GetHand()->GetComponentTransform();
-	const bool bCutting = Anim.Phase() > 0 && !Fighter->IsWearingArt() && Anim.LastMove() != "kick" && Anim.LastMove() != "club" && Anim.LastMove() != "bash" && Anim.LastMove() != "roar"; // a pack's own weapon moves differently from the hidden one
+	const bool bCutting = Anim.Phase() > 0 && !Fighter->IsHound() && !Fighter->IsWearingArt() && Anim.LastMove() != "kick" && Anim.LastMove() != "club" && Anim.LastMove() != "bash" && Anim.LastMove() != "roar"; // a pack's own weapon moves differently from the hidden one
 	if (bCutting)
 	{
 		if (Trail.Swing != Anim.SwingCount()) { Trail.Swing = Anim.SwingCount(); Trail.Edges.Reset(); Trail.Last = Now; }
@@ -203,8 +203,8 @@ void AEidolonEffects::Tick(float DeltaSeconds)
 		AEidolonFighter* F = Fighters[i];
 		if (!F || F->IsHidden()) continue;
 		StepTrail(F, Trails[i], Edges[i], Dt);
-		if (F->Anim.TakeWhoosh()) Play(F->Anim.LastMove() == "whirl" ? Eidolon::ESound::Whirl : F->SwingImpact > 0.4f ? Eidolon::ESound::HeavyWhoosh : Eidolon::ESound::Whoosh, 0.35f + 0.5f * F->SwingImpact);
-		if (F->Anim.TakeFootfall()) Play(Eidolon::ESound::Step, F->Anim.Scale > 1.1f ? 0.5f : 0.22f);
+		if (F->Anim.TakeWhoosh()) Play(F->IsHound() ? Eidolon::ESound::Bark : F->Anim.LastMove() == "whirl" ? Eidolon::ESound::Whirl : F->SwingImpact > 0.4f ? Eidolon::ESound::HeavyWhoosh : Eidolon::ESound::Whoosh, 0.35f + 0.5f * F->SwingImpact);
+		if (F->TakeFootfall()) Play(Eidolon::ESound::Step, F->IsHound() ? 0.1f : F->Anim.Scale > 1.1f ? 0.5f : 0.22f);
 	}
 
 	Stage.Step(Dt);

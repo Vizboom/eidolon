@@ -1,6 +1,7 @@
 // Checks the C++ port against motion recorded from the browser game, then plays whole fights.
 #include "../Source/Eidolon/Core/EidolonCore.h"
 #include "../Source/Eidolon/Core/EidolonRig.h"
+#include "../Source/Eidolon/Core/EidolonHound.h"
 #include "../Source/Eidolon/Core/EidolonSound.h"
 
 #include <algorithm>
@@ -735,7 +736,7 @@ static void Mobs()
 	int Packs = 0;
 	for (int i = 0; i < SpotCount(); ++i) { Expect(FindMob(Spot(i).Mob) >= 0, "every enemy on the map is known"); Packs = std::max(Packs, Spot(i).Pack); }
 	for (int i = 0; i < SpotCount(); ++i) Expect(Spot(i).Z > -30.f || Spot(i).X > -37.6f, "nobody is put outside the drains, where the undercroft has no floor");
-	for (int i = 0; i < MobCount(); ++i) Expect(std::string(Mob(i).Model) == "Curdle" || RigNamed(Mob(i).Model), "every enemy has a body to wear");
+	for (int i = 0; i < MobCount(); ++i) Expect(std::string(Mob(i).Model) == "Curdle" || (Mob(i).Style == EStyle::Beast ? HoundNamed(Mob(i).Model) != nullptr : RigNamed(Mob(i).Model) != nullptr), "every enemy has a body to wear");
 	for (int i = 0; i < MobCount(); ++i) if (Mob(i).Split) Expect(FindMob(Mob(i).Split) >= 0, "what it breaks into is known");
 	// How a fight with each pack goes for someone who heeds none, half, most or nearly all of the warnings.
 	const float Heed[4] = {0.f, 0.5f, 0.8f, 0.95f}; int Won[4] = {0, 0, 0, 0}, Deadly = 0; const int N = 20; float Seconds = 0;
@@ -754,6 +755,21 @@ static void Mobs()
 	Expect(Won[1] > Won[0] && Won[2] > Won[1] && Won[3] > Won[2], "the more warnings heeded the better");
 	Expect(Won[3] * 10 > All * 9, "paying attention wins");
 
+	{ // a mastiff marks the floor, is there as the blow lands, and can be stepped out of the way of
+		for (bool bStay : {true, false})
+		{
+			Battle B; B.Reset(0, 0, 0); B.AddMob(FindMob("mastiff"), 9, 0, 3.14f, 1); B.Units[1].Stats.Speed = 0; float Left = -1, Done = -1, Gap = -1; bool bHit = false;
+			B.OnEvent = [&](const Event& E)
+			{
+				if (E.Type == EEvent::CastStart && !bStay) B.Units[0].Y = 5;
+				if (E.Type == EEvent::Dash) { Left = B.Time; Gap = std::hypot(E.X - B.Units[1].SpotX, E.Y - B.Units[1].SpotY); B.Units[1].X = E.X; B.Units[1].Y = E.Y; }
+				if (E.Type == EEvent::CastDone && Done < 0) Done = B.Time;
+				if (E.Type == EEvent::Hit && E.Source == 1 && E.Cast) bHit = true;
+			};
+			for (int i = 0; i < 60 * 15 && Done < 0; ++i) B.Step(1.f / 60);
+			Expect(Left > 0 && Done - Left > 0.25f && Done - Left < 0.45f && Gap > 1 && Gap < 2, "a mastiff sets off in time to arrive with the blow"); Expect(bHit == bStay, "being bowled over can be avoided");
+		}
+	}
 	{ // a slime breaks into its pieces, and they fight on
 		Battle B; B.Reset(0, 0, 0); B.AddMob(FindMob("greatsludge"), 2, 0, 3.14f, 1);
 		Expect(B.Units.size() == 1u + 1u + 2u + 6u, "a great sludge holds two sludges of three sludgelings each");

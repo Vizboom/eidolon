@@ -14,7 +14,8 @@ HEROES = {'Warrior': ('IronSword',), 'Paladin': ('IronHammer', 'WoodShield'),
           # The ordinary enemies.
           'Watchman': ('Cutlass', 'PlainStaff'), 'Gardener': ('Pitchfork', 'PlainStaff'), 'Groundskeeper': ('WoodArrow', 'Longbow', 'BowString'),
           'Potboy': ('IronHammer', 'CaskMallet'), 'Housemaid': ('Broom', 'PlainStaff'), 'Footman': ('BoarSpear',), 'Sergeant': ('IronSword',),
-          'Magister': ('CandleStaff', 'Book'), 'Chaplain': ('Book',), 'Hookwarden': ('MeatHook',), 'Bloatwarden': ('SpikedMaul',)}
+          'Magister': ('CandleStaff', 'Book'), 'Chaplain': ('Book',), 'Hookwarden': ('MeatHook',), 'Bloatwarden': ('SpikedMaul',),
+          'Hound': (), 'Terrier': (), 'Mastiff': ()}
 INTO = HERO = ''
 
 

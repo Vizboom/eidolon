@@ -13,7 +13,8 @@ static Outcome Skirmish(unsigned Seed, float Heed, int Pack, int BossAt, const H
 	Rng Luck; Luck.State = Seed * 31u + 7u; std::map<int, bool> Minded; // by caster: whether he noticed this cast
 	B.OnEvent = [&](const Event& E)
 	{
-		if (E.Type == EEvent::Dash) { bDash = true; DashX = E.X; DashY = E.Y; }
+		if (E.Type == EEvent::Dash && E.Source != 0) { Fighter& F = B.Units[static_cast<size_t>(E.Source)]; F.X = E.X; F.Y = E.Y; }
+		else if (E.Type == EEvent::Dash) { bDash = true; DashX = E.X; DashY = E.Y; }
 		if (E.Type == EEvent::CastStart) Minded[E.Source] = Luck.Next() < Heed;
 	};
 	const float Dt = 1.f / 60; Outcome R{};

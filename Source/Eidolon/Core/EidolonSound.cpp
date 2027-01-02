@@ -85,6 +85,10 @@ namespace Eidolon
 		case ESound::Toll: M.Ring(523, 1.3f, 0.2f); M.Ring(784, 1.1f, 0.1f, 0.04f); M.Noise(3000, 6000, 0.3f, 0.12f, 1, 0, 0.1f); break;
 		case ESound::Splat: M.Noise(900, 180, 0.3f, 1.1f, 0.8f); M.Noise(450, 1300, 0.12f, 0.6f, 3, 0.05f); M.Tone(130, 48, 0.2f, 0.5f, EWave::Triangle); for (int i = 0; i < 4; ++i) M.Tone(240 + Random.Next() * 200, 520 + Random.Next() * 300, 0.06f, 0.16f, EWave::Sine, 0.15f + Random.Next() * 0.35f); break;
 		case ESound::Rustle: for (int i = 0; i < 6; ++i) M.Noise(2600 + Random.Next() * 2200, 1500, 0.12f, 0.35f, 1.2f, static_cast<float>(i) * 0.05f, 0.02f); M.Noise(700, 250, 0.2f, 0.6f); M.Tone(180, 70, 0.14f, 0.3f, EWave::Triangle); break;
+		// Dogs: a throat that buzzes low down, and a mouth that opens and shuts over it.
+		case ESound::Bark: M.Tone(210, 330, 0.05f, 0.5f, EWave::Square, 0, 0.008f); M.Tone(340, 170, 0.15f, 0.8f, EWave::Square, 0.04f, 0.01f); M.Noise(900, 520, 0.17f, 1.3f, 2.2f, 0.01f, 0.012f); M.Noise(2300, 1300, 0.1f, 0.4f, 2, 0.02f, 0.01f); break;
+		case ESound::Growl: for (int i = 0; i < 26; ++i) { const float K = static_cast<float>(i) / 26; M.Tone(98 + 14 * std::sin(K * 5) + Random.Next() * 12, 82, 0.06f, 0.25f + 0.4f * std::sin(K * 3.14f), EWave::Square, K * 0.95f, 0.006f); } M.Noise(520, 380, 1.f, 0.5f, 2.5f, 0, 0.3f); break;
+		case ESound::Yelp: M.Tone(620, 1250, 0.06f, 0.35f, EWave::Triangle, 0, 0.01f); M.Tone(1250, 480, 0.24f, 0.45f, EWave::Triangle, 0.055f, 0.01f); M.Noise(1800, 900, 0.2f, 0.25f, 3, 0.03f, 0.02f); break;
 		case ESound::Step: default: M.Noise(380, 140, 0.08f, 0.45f, 0.8f); break;
 		}
 		std::vector<short> Samples(M.Out.size());

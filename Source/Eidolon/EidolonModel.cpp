@@ -138,7 +138,8 @@ UEidolonModel* UEidolonModel::Dress(AActor* Wearer, USceneComponent* Body, UScen
 
 	UEidolonModel* Model = NewObject<UEidolonModel>(Wearer);
 	Model->SetSkeletalMesh(Mesh);
-	Model->Bones = Eidolon::RigNamed(TCHAR_TO_ANSI(*Name));
+	Model->Dog = Eidolon::HoundNamed(TCHAR_TO_ANSI(*Name));
+	if (!Model->Dog) Model->Bones = Eidolon::RigNamed(TCHAR_TO_ANSI(*Name));
 	if (!Model->Bones || !Model->Measure())
 	{
 		UE_LOG(LogTemp, Error, TEXT("Eidolon: %s does not have the bones the game expects"), *Name);
@@ -153,6 +154,8 @@ UEidolonModel* UEidolonModel::Dress(AActor* Wearer, USceneComponent* Body, UScen
 	Model->bReceivesDecals = false; // or blood on the floor would paint his boots
 	if (UMaterialInterface* Look = FindAsset<UMaterialInterface>(Folder, TEXT("M_") + Name)) Model->Skin = Model->CreateDynamicMaterialInstance(0, Look);
 	Model->RegisterComponent();
+	Model->StartAgain();
+	if (Model->Dog) return Model; // it has no hands
 
 	UStaticMeshComponent* Held = Hold(Wearer, Hand, Folder, Weapon);
 	Model->OwnWeapon = Held;
@@ -254,10 +257,11 @@ bool UEidolonModel::Measure()
 	TArray<FVector> At;
 	BindTurn.Reset();
 	BindScale.Reset();
-	for (int32 i = 0; i < Eidolon::BoneCount; ++i)
+	const int32 Count = Dog ? int32(Eidolon::HoundBoneCount) : int32(Eidolon::BoneCount);
+	for (int32 i = 0; i < Count; ++i)
 	{
-		const int32 Index = Joints.FindBoneIndex(FName(Eidolon::BoneNames[i]));
-		const bool bRoll = i == Eidolon::BRollL || i == Eidolon::BRollR; // older models have none, and do without
+		const int32 Index = Joints.FindBoneIndex(FName(Dog ? Eidolon::HoundBoneNames[i] : Eidolon::BoneNames[i]));
+		const bool bRoll = !Dog && (i == Eidolon::BRollL || i == Eidolon::BRollR); // older models have none, and do without
 		if (Index == INDEX_NONE && !bRoll) return false;
 		if (Index == INDEX_NONE) { At.Add(FVector::ZeroVector); BindTurn.Add(FQuat::Identity); BindScale.Add(FVector(0.f)); continue; }
 		At.Add(Whole[Index].GetLocation());
@@ -265,6 +269,18 @@ bool UEidolonModel::Measure()
 		BindScale.Add(Whole[Index].GetScale3D());
 	}
 	// Work out the axes and scale from the skeleton itself, so it does not matter how the importer turned it.
+	if (Dog)
+	{
+		const Eidolon::Vec* Stands = Dog->At;
+		const FVector Back = At[Eidolon::HRibs] - At[Eidolon::HHips];
+		Left = NearestAxis(At[Eidolon::HArmL] - At[Eidolon::HArmR]);
+		Up = NearestAxis(At[Eidolon::HThighL] - At[Eidolon::HHindPawL]);
+		Ahead = NearestAxis(Back);
+		Mirror = FVector::DotProduct(FVector::CrossProduct(Left, Up), Ahead);
+		Unit = Back.Size() / Eidolon::Length(Stands[Eidolon::HRibs] - Stands[Eidolon::HHips]);
+		Origin = At[Eidolon::HHips] - ToModel(Stands[Eidolon::HHips]);
+		return FMath::Abs(Mirror) > 0.5f && Unit > 0.001f;
+	}
 	const Eidolon::Vec* Bind = Bones->At;
 	const FVector Across = At[Eidolon::BArmL] - At[Eidolon::BArmR];
 	Left = NearestAxis(Across);
@@ -276,29 +292,41 @@ bool UEidolonModel::Measure()
 	return FMath::Abs(Mirror) > 0.5f && Unit > 0.001f;
 }
 
+void UEidolonModel::Place(const Eidolon::Vec* Ats, const Eidolon::Quat* Turns, const char* const* Names, int32 Count)
+{
+	// Unreal stops dead if it is asked to draw a bone turned by something that is not a rotation. Keep the last pose instead.
+	for (int32 i = 0; i < Count; ++i)
+	{
+		const Eidolon::Quat& Q = Turns[i];
+		const Eidolon::Vec& At = Ats[i];
+		if (FMath::IsFinite(Q.X + Q.Y + Q.Z + Q.W) && FMath::IsFinite(At.X + At.Y + At.Z)) continue;
+		if (!bSaidBroken) UE_LOG(LogTemp, Error, TEXT("Eidolon: %s was given a broken pose at %s. Please report this."), *SkeletalMesh->GetName(), ANSI_TO_TCHAR(Names[i]));
+		bSaidBroken = true;
+		return;
+	}
+	for (int32 i = 0; i < Count; ++i) // parents come before their children
+	{
+		if (BindScale[i].IsZero()) continue; // the model has no such bone
+		const Eidolon::Quat& Q = Turns[i];
+		const FVector Axis = (Left * Q.X + Up * Q.Y + Ahead * Q.Z) * Mirror;
+		const FQuat Turn(Axis.X, Axis.Y, Axis.Z, Q.W);
+		SetBoneTransformByName(FName(Names[i]), FTransform((Turn * BindTurn[i]).GetNormalized(), Origin + ToModel(Ats[i]), BindScale[i]), EBoneSpaces::ComponentSpace);
+	}
+	RefreshBoneTransforms(nullptr);
+}
+
+void UEidolonModel::Run(float Dt, const Eidolon::Motion& Move, const Eidolon::Animator& Anim, const Eidolon::BodyPose& Blow, float Look, bool bLeap)
+{
+	if (!Gait.IsValid()) return;
+	const Eidolon::HoundPose& Now = Gait->Step(Dt, Move, Anim, Blow, Look, bLeap);
+	Place(Now.At, Now.Turn, Eidolon::HoundBoneNames, Eidolon::HoundBoneCount);
+}
+
 void UEidolonModel::Pose(const Eidolon::BodyPose& Now, float Dt)
 {
 	Eidolon::RigPose Rig;
 	Eidolon::SolveRig(*Bones, Now, Rig, &Memory, Dt);
-	// Unreal stops dead if it is asked to draw a bone turned by something that is not a rotation. Keep the last pose instead.
-	for (int32 i = 0; i < Eidolon::BoneCount; ++i)
-	{
-		const Eidolon::Quat& Q = Rig.Turn[i];
-		const Eidolon::Vec& At = Rig.At[i];
-		if (FMath::IsFinite(Q.X + Q.Y + Q.Z + Q.W) && FMath::IsFinite(At.X + At.Y + At.Z)) continue;
-		if (!bSaidBroken) UE_LOG(LogTemp, Error, TEXT("Eidolon: %s was given a broken pose at %s. Please report this."), *SkeletalMesh->GetName(), ANSI_TO_TCHAR(Eidolon::BoneNames[i]));
-		bSaidBroken = true;
-		return;
-	}
-	for (int32 i = 0; i < Eidolon::BoneCount; ++i) // parents come before their children
-	{
-		if (BindScale[i].IsZero()) continue; // the model has no such bone
-		const Eidolon::Quat& Q = Rig.Turn[i];
-		const FVector Axis = (Left * Q.X + Up * Q.Y + Ahead * Q.Z) * Mirror;
-		const FQuat Turn(Axis.X, Axis.Y, Axis.Z, Q.W);
-		SetBoneTransformByName(FName(Eidolon::BoneNames[i]), FTransform((Turn * BindTurn[i]).GetNormalized(), Origin + ToModel(Rig.At[i]), BindScale[i]), EBoneSpaces::ComponentSpace);
-	}
-	RefreshBoneTransforms(nullptr);
+	Place(Rig.At, Rig.Turn, Eidolon::BoneNames, Eidolon::BoneCount);
 	for (int32 i = 0; i < Gear.Num(); ++i)
 	{
 		const int32 Bone = GearBones[i];
