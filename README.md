@@ -41,7 +41,7 @@ Enemies stand in packs (`Fighter::Pack`): fight one and you fight them all. None
 
 Some who have no model of their own wear another's: the herbalist the housemaid's, the courtier, handler and duellist the watchman's, and so on, as `Core/Mobs.inl` says. The slimes are the Curdle made small and coloured.
 
-There are three dogs: the garden hound, the ratting terrier and the library mastiff, who marks a spot on the floor and bounds at whoever is standing there. `Core/EidolonHound` moves them without animation clips. They walk, trot and gallop according to their speed and the length of their legs, and a paw that is down stays where it is. Their bites keep to the same clock as everyone's blows. `Art/Tools/hound.py` makes their models and pictures from nothing (`pip install bpy pillow numpy`, then `python Art/Tools/hound.py .`); their shapes and colours are the table at its top.
+There are three dogs: the garden hound, the ratting terrier and the library mastiff, who marks a spot on the floor and bounds at whoever is standing there. `Core/EidolonHound` moves them without animation clips. They walk, trot and gallop according to their speed and the length of their legs, and a paw that is down stays where it is. Their bites keep to the same clock as everyone's blows. Their models were generated from the paintings in `Art/Designs/dogs.jpg`. `Art/Tools/hound.py` gives each model its bones, cuts its mouth open, puts in a tongue, teeth and eyes, and writes the `.inl` file in `Core` that fits the skeleton to it. It needs the three original `.glb` files, which are not kept here.
 
 With nothing targeted the warrior is relaxed, with the sword on his shoulder and his left arm free. Target an enemy and he takes up a low two-handed stance. His feet plant and step, so they do not slide; how he paces and steps is in `Animator::Pace` and `Animator::Footwork`. The path a foot takes through the air comes from the `WalkSwing` and `RunSwing` tables, which follow the way people walk and run.
 
@@ -175,7 +175,7 @@ Right click something in the bag to put it down. To try the higher levels, open 
 | `Source/Eidolon/Core/GearMeshes.inl`, `Art/Tools/gear.py` | The shapes of armour, weapons, cloaks and hats, fitted to each hero, and the tool that makes them |
 | `Source/Eidolon/EidolonArmory.*` | The room you come home to |
 | `Source/Eidolon/Core/EidolonRig.*` | Turns the animator's pose into a full body with knees, elbows and gripping hands |
-| `Source/Eidolon/Core/EidolonHound.*`, `Art/Tools/hound.py` | How the dogs move, and the tool that makes them |
+| `Source/Eidolon/Core/EidolonHound.*`, `Art/Tools/hound.py` | How the dogs move, and the tool that makes their models ready |
 | `Source/Eidolon/EidolonModel.*` | Wears one of Eidolon's own models |
 | `Art`, `Content/Python` | Model files, and the script that brings them into Unreal |
 | `Source/Eidolon/EidolonArt.*` | Plays a character pack's clips on Eidolon's combat timing |

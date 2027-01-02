@@ -12,6 +12,8 @@ namespace Eidolon
 #include "Terrier.inl"
 #include "Mastiff.inl"
 		const float Pi = 3.14159265f;
+		/** How far a mouth opens. */
+		const float Wide = 0.55f;
 		float Mix(float A, float B, float K) { return A + (B - A) * K; }
 		Vec Mix(const Vec& A, const Vec& B, float K) { return A + (B - A) * K; }
 		float Hold(float V, float Lo, float Hi) { return std::min(Hi, std::max(Lo, V)); }
@@ -52,9 +54,16 @@ namespace Eidolon
 
 	HoundGait::HoundGait(const DogBind& InBind) : Bind(&InBind)
 	{
-		Hind = InBind.At[HThighL].Y - InBind.At[HHindPawL].Y; Fore = InBind.At[HArmL].Y - InBind.At[HForePawL].Y; Size = Length(InBind.At[HRibs] - InBind.At[HHips]) / 0.36f;
-		for (int i = 0; i < 4; ++i) Legs[i].Paw = Legs[i].From = InBind.At[Chain[i][3]];
+		Hind = InBind.At[HThighL].Y - InBind.At[HHindPawL].Y; Fore = InBind.At[HArmL].Y - InBind.At[HForePawL].Y; Size = InBind.At[HLoin].Y / 0.612f; // by its height: a terrier is long for its legs
+		for (int i = 0; i < 4; ++i) Legs[i].Paw = Legs[i].From = Stand(i);
 		for (int i = 0; i < HoundBoneCount; ++i) Out.At[i] = InBind.At[i];
+	}
+
+	Vec HoundGait::Stand(int Leg) const
+	{
+		// The models stand for their portraits with the hind legs stretched out behind.
+		Vec At = Bind->At[Chain[Leg][3]]; if (Leg > 1) At.Z = std::max(At.Z, Bind->At[Chain[Leg][0]].Z - 0.1f * Hind);
+		return At;
 	}
 
 	const HoundPose& HoundGait::Step(float Dt, const Motion& Move, const Animator& Anim, const BodyPose& Blow, float Look, bool bLeap)
@@ -117,7 +126,7 @@ namespace Eidolon
 		const auto Lift = [](Limb& L) { L.bSwing = true; L.From = L.Paw; L.Done = 0; };
 		for (int i = 0; i < 4; ++i)
 		{
-			Limb& L = Legs[i]; const Vec Rest = Bind->At[Chain[i][3]];
+			Limb& L = Legs[i]; const Vec Rest = Stand(i);
 			const bool bFore = i < 2;
 			if (Dead > 0 || Aloft > 0) // hanging from the body, not standing on the floor
 			{
@@ -201,7 +210,7 @@ namespace Eidolon
 		float Short = 0;
 		for (int i = 0; i < 4; ++i)
 		{
-			const int* C = Chain[i]; const float Most = 0.975f * (Length(B[C[1]] - B[C[0]]) + Length(B[C[2]] - B[C[1]]) + Length(B[C[3]] - B[C[2]]));
+			const int* C = Chain[i]; const float Most = 0.96f * (Length(B[C[1]] - B[C[0]]) + Length(B[C[2]] - B[C[1]]) + Length(B[C[3]] - B[C[2]]));
 			const Vec D = Out.At[C[0]] - Legs[i].Paw; const float Flat = D.X * D.X + D.Z * D.Z, High = std::sqrt(std::max(0.01f * Most * Most, Most * Most - Flat));
 			const float Weight = Legs[i].bSwing ? 1 - Ease(Legs[i].High * 1.5f) : 1.f; Short = std::max(Short, (D.Y - High) * Weight * (1 - Aloft) * Live);
 		}
@@ -237,9 +246,7 @@ namespace Eidolon
 		Out.Turn[HHead] = Out.Turn[HNeck] * TurnY(Aside * 0.55f + Worry + Glance + 0.26f * Side * Limp) * TurnX(Level * 0.5f - Low * 0.85f + 0.2f * Coil - 0.25f * Lunge + 0.12f * Wary * Still - 0.1f * Snap) * TurnZ(Tilt);
 		Out.At[HHead] = Out.At[HNeck] + Out.Turn[HNeck] * (B[HHead] - B[HNeck]);
 		const auto Hang = [&](int Bone, int From, const Quat& Turn) { Out.At[Bone] = Out.At[From] + Out.Turn[From] * (B[Bone] - B[From]); Out.Turn[Bone] = Out.Turn[From] * Turn; };
-		// The mouth was modelled ajar: turned up by this much it is shut.
-		const Vec Nose = Bind->Nose - B[HJaw], Chin = Bind->Chin - B[HJaw]; const float Shut = std::atan2(Nose.Y, Nose.Z) - std::atan2(Chin.Y, Chin.Z) - 0.2f;
-		Hang(HJaw, HHead, TurnX(-Shut * (1 - std::max(Gape * (1 - Hold(Lunge * 1.4f, 0, 1)), Snap * 1.15f))));
+		Hang(HJaw, HHead, TurnX(Wide * std::max(Gape * (1 - Hold(Lunge * 1.4f, 0, 1)), Snap * 1.15f)));
 		const float Ear = Flop * 0.55f, Prick = 0.05f * std::sin(T * 1.7f) * Still;
 		Hang(HEarL, HHead, TurnX(Ear) * TurnZ(0.25f * std::fabs(Flop) + Prick)); Hang(HEarR, HHead, TurnX(Ear) * TurnZ(-0.25f * std::fabs(Flop) + Prick));
 		// The tail wags at its ease, and is held out stiff in a fight.

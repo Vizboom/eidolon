@@ -14,7 +14,7 @@ namespace Eidolon
 	};
 	/** What the bones are called in the model files. */
 	extern const char* const HoundBoneNames[HoundBoneCount];
-	/** A dog as it was modelled, at its own size and with its mouth ajar. */
+	/** A dog as it was modelled, at its own size and with its mouth shut. */
 	struct DogBind { Vec At[HoundBoneCount]; Vec Nose, Chin; float Girth; };
 	/** The dog called Name, or null. */
 	const DogBind* HoundNamed(const char* Name);
@@ -35,6 +35,8 @@ namespace Eidolon
 
 	private:
 		struct Limb { Vec Paw, From; float Phase = 0, Done = 0, Curl = 0, High = 0; bool bSwing = false; };
+		/** Where a paw rests when the dog stands still. */
+		Vec Stand(int Leg) const;
 		void Advance(float Dt, const Motion& Move, const Animator& Anim, const BodyPose& Blow, float Look, bool bLeap);
 		void Tread(float Dt, const Motion& Move, float Lunging);
 		void Solve(float Dt, const Motion& Move, const BodyPose& Blow);
