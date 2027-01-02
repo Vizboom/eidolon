@@ -35,7 +35,7 @@ namespace
 		{"duellist", TEXT("Cutlass"), TEXT(""), 1.f, 75.f, false}, {"sergeant", TEXT("IronSword"), TEXT(""), 1.1f, 110.f, false}, {"magister", TEXT("CandleStaff"), TEXT(""), 1.02f, 95.f, true},
 		{"chaplain", TEXT("Book"), TEXT(""), 1.f, 25.f, true}, {"courtier", TEXT("PlainStaff"), TEXT(""), 1.f, 95.f, true}, {"librarian", TEXT("Book"), TEXT(""), 1.f, 25.f, true},
 		{"hookwarden", TEXT("MeatHook"), TEXT(""), 1.3f, 65.f, false}, {"bloatwarden", TEXT("SpikedMaul"), TEXT(""), 1.35f, 70.f, true}, {"fleshwarden", TEXT("Cleaver"), TEXT(""), 1.25f, 120.f, false},
-		{"hound", TEXT(""), TEXT(""), 1.f, 0.f, true}, {"terrier", TEXT(""), TEXT(""), 1.f, 0.f, true}, {"mastiff", TEXT(""), TEXT(""), 1.f, 0.f, true},
+		{"hound", TEXT(""), TEXT(""), 1.f, 0.f, true}, {"loosehound", TEXT(""), TEXT(""), 1.f, 0.f, true}, {"kennelhound", TEXT(""), TEXT(""), 1.f, 0.f, true}, {"terrier", TEXT(""), TEXT(""), 1.f, 0.f, true}, {"mastiff", TEXT(""), TEXT(""), 1.f, 0.f, true},
 		{"sludge", TEXT(""), TEXT(""), 1.f, 0.f, true, FLinearColor(0.55f, 1.1f, 0.35f)}, {"sludgeling", TEXT(""), TEXT(""), 1.f, 0.f, true, FLinearColor(0.7f, 1.3f, 0.45f)}, {"greatsludge", TEXT(""), TEXT(""), 1.f, 0.f, true, FLinearColor(0.4f, 0.8f, 0.28f)},
 		{"tallow", TEXT(""), TEXT(""), 1.f, 0.f, true, FLinearColor(2.2f, 1.9f, 1.1f)}, {"tallowblob", TEXT(""), TEXT(""), 1.f, 0.f, true, FLinearColor(2.6f, 2.2f, 1.3f)},
 		{"offal", TEXT(""), TEXT(""), 1.f, 0.f, true, FLinearColor(1.5f, 0.35f, 0.28f)}, {"gobbet", TEXT(""), TEXT(""), 1.f, 0.f, true, FLinearColor(1.8f, 0.45f, 0.36f)}};

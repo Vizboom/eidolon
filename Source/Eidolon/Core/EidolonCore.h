@@ -15,8 +15,8 @@ namespace Eidolon
 	/** End of the wind-up, moment of contact, end of the follow-through. */
 	struct MoveDef { const char* Name; PoseRow Key[3]; };
 	struct FighterStats { float Health, Power, Armour, Crit, Speed, Radius; };
-	/** Where a big attack lands: on whoever it is aimed at, in a cone ahead, all round the caster, on a spot of floor, from afar, or on everyone. */
-	enum class EShape { Blow, Cone, Ring, Spot, Bolt, Raid, Mend };
+	/** Where a big attack lands: on whoever it is aimed at, in a cone ahead, all round the caster, on a spot of floor, from afar, or on everyone. Mend heals a friend, and Call brings help. */
+	enum class EShape { Blow, Cone, Ring, Spot, Bolt, Raid, Mend, Call };
 	struct FoeAbility
 	{
 		const char* Name; bool bCone; float Every, First, Cast, Coef, Range;
@@ -29,6 +29,8 @@ namespace Eidolon
 		/** Whether a kick stops it. The rest have to be stepped out of. */
 		bool Interruptible() const { const EShape K = Kind(); return K == EShape::Blow || K == EShape::Bolt || K == EShape::Raid || K == EShape::Mend; }
 	};
+	/** Those who fight for a master: at his side from the start, or called once his health is below a fraction, for which he needs an attack of the shape Call. */
+	struct Helpers { const char* Mob = nullptr; int Count = 0; float Below = 0; };
 	/** A master of one of the dungeons. Where he stands and what he holds are the Unreal layer's business. */
 	struct BossDef
 	{
@@ -37,6 +39,7 @@ namespace Eidolon
 		float EnrageAt;
 		const FoeAbility* Kit[4];
 		const char* Pull; const char* Die;
+		Helpers Help[3] = {};
 	};
 	int BossCount();
 	const BossDef& Boss(int Index);
@@ -270,6 +273,8 @@ namespace Eidolon
 		float Reach = 0;
 		/** A piece of a slime that is not out yet, and the unit whose death lets it out. */
 		bool bDormant = false; int Parent = -1;
+		/** For one who is called by Parent instead: the share of health at which that happens. */
+		float CallBelow = 0;
 		float CastT = 0, CastDir = 0, NextAbility = 0, EngagedAt = 0, AbilityT[4] = {0, 0, 0, 0};
 		int CastTarget = 0;
 		/** How angry an enemy is with each unit. It goes for whoever tops the list, except for FixT seconds after a taunt. */
@@ -290,7 +295,7 @@ namespace Eidolon
 		float WantX = 0, WantY = 0;
 	};
 
-	enum class EEvent { Swing, Ability, Hit, CastStart, CastDone, CastStop, Interrupt, Dash, Death, Engage, Enrage, Spawn };
+	enum class EEvent { Swing, Ability, Hit, CastStart, CastDone, CastStop, Interrupt, Dash, Death, Engage, Enrage, Spawn, Recall };
 	struct Event { EEvent Type; int Source, Target; float Amount; bool bCrit; EAbility Ability; const FoeAbility* Cast; float X, Y; bool bBleed; };
 
 	/** What gear, talents and the armory add to the hero. Nothing, to begin with. */
@@ -355,6 +360,8 @@ namespace Eidolon
 		/** Each blow taken needlessly adds this much to whatever lands in the next BatteredFor seconds, up to MostBattered times. */
 		static constexpr float BatteredShare = 0.25f, BatteredFor = 12.f;
 		static constexpr int MostBattered = 4;
+		/** A boss and his helpers are a pack with this added to his place in Boss(). The maps count theirs from 1. */
+		static constexpr int HelperPack = 1000;
 		float Time = 0;
 
 		void Reset(float X, float Y, float Dir);
@@ -363,8 +370,8 @@ namespace Eidolon
 		int AddWarden(float X, float Y, float Dir);
 		/** A man of the castle guard, with a sword and shield. See Fighter::Pack. */
 		int AddGuard(float X, float Y, float Dir, int Pack = 0);
-		/** One of the bosses, by its place in Boss(). */
-		int AddBoss(int Which, float X, float Y, float Dir);
+		/** One of the bosses, by its place in Boss(). His helpers are added after him, those he has yet to call not yet alive. */
+		int AddBoss(int Which, float X, float Y, float Dir, bool bHelpers = true);
 		/** One of the ordinary enemies, by its place in Mob(). Whatever it will break into is added after it, not yet alive. */
 		int AddMob(int Which, float X, float Y, float Dir, int Pack = 0);
 		/** Call once, after the enemies are in. He tanks: follows the hero, then holds the enemy's attention and turns it away. */
@@ -396,6 +403,9 @@ namespace Eidolon
 		void Damage(int Source, int Target, float Coef, bool bCanCrit, EAbility Ability = EAbility::Count, const FoeAbility* Cast = nullptr, bool bBleed = false);
 		void Land(int Index);
 		void Break(int Dead, int Killer);
+		float Due(int Master) const;
+		void Call(int Master, int Prey);
+		void Recall(int Master);
 		int Hurt(int Healer) const;
 		int AddFoe(const FighterStats& Stats, EStyle Style, float X, float Y, float Dir, const FoeAbility* First, const FoeAbility* Second);
 		void Release(int Index, int Prey);

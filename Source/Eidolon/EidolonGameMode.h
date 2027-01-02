@@ -23,9 +23,9 @@ class APlayerController;
 
 /** A number that floats up from a fighter. */
 struct FEidolonFloater { FVector Where; FString Text; FLinearColor Colour; float Age, Size; };
-/** Where a boss waits, which of Eidolon::Boss it is, and the colour of what it casts. */
-struct FEidolonBossHome { int32 Which; FVector At; float Yaw; FLinearColor Magic; };
-/** Where one of the ordinary enemies stands, or for a piece of a slime, waits to be broken out of it. */
+/** Where a boss waits, which of Eidolon::Boss it is, the colour of what it casts, and how many of Mobs are its helpers. */
+struct FEidolonBossHome { int32 Which; FVector At; float Yaw; FLinearColor Magic; int32 Helpers; };
+/** Where one of the ordinary enemies stands. bPiece is for one who is not there at first: a piece of a slime, or a helper that a boss has yet to call. */
 struct FEidolonPost { FVector At; float Yaw; bool bPiece; };
 
 /** Builds the hall, runs the battle, and passes what happens to the bodies on screen. */
@@ -174,6 +174,8 @@ private:
 	void Announce(const FString& Text, float Seconds, bool bGood);
 	void SpawnBosses();
 	void SpawnMobs();
+	/** Make a body for one of the ordinary enemies, as the battle has him, on a floor at this height. */
+	bool PlaceMob(const Eidolon::Fighter& Unit, float Floor);
 	/** Stops thinking about, or drawing, enemies who are far away. There are a great many. */
 	void Cull(float Dt);
 	/** Who looks at whom. */
@@ -198,7 +200,7 @@ private:
 	/** The bosses whose models are in the project, with which of Eidolon::Boss each is and where it waits. */
 	UPROPERTY() TArray<AEidolonBoss*> Bosses;
 	TArray<FEidolonBossHome> Homes;
-	/** The ordinary enemies and the pieces of slimes, in the order Battle::AddMob makes them, with where each belongs. */
+	/** The helpers of each boss in turn, then the ordinary enemies and the pieces of slimes, in the order the battle makes them, with where each belongs. */
 	UPROPERTY() TArray<AEidolonBoss*> Mobs;
 	TArray<FEidolonPost> Posts;
 	/** Which of Eidolon::Spot have a model to wear. */

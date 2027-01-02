@@ -411,8 +411,39 @@ void AEidolonGameMode::SpawnBosses()
 		Boss->Become(i, Lair.Size, Lair.Weapon, Lair.Reach, Lair.bBlunt);
 		Boss->FinishSpawning(Where);
 		Bosses.Add(Boss);
-		Homes.Add({i, Where.GetLocation(), Lair.Yaw, Lair.Magic});
+		Homes.Add({i, Where.GetLocation(), Lair.Yaw, Lair.Magic, 0});
+
+		bool bModels = true;
+		for (const Eidolon::Helpers& Help : Eidolon::Boss(i).Help) bModels = bModels && (!Help.Mob || AEidolonBoss::IsMobImported(Eidolon::FindMob(Help.Mob)));
+		if (!bModels) { UE_LOG(LogTemp, Warning, TEXT("Eidolon: %s is alone, because his helpers have not been imported"), ANSI_TO_TCHAR(Eidolon::Boss(i).Title)); continue; }
+		// The battle decides who they are and where they stand.
+		Eidolon::Battle Plan;
+		Plan.Reset(0.f, 0.f, 0.f);
+		const int32 First = Mobs.Num();
+		bool bAll = true;
+		for (size_t u = static_cast<size_t>(Plan.AddBoss(i, Lair.X / 100.f, Lair.Y / 100.f, FMath::DegreesToRadians(Lair.Yaw))) + 1; bAll && u < Plan.Units.size(); ++u) bAll = PlaceMob(Plan.Units[u], Lair.Floor);
+		while (!bAll && Mobs.Num() > First) { Mobs.Pop()->Destroy(); Posts.Pop(); } // all of them or none, so that bodies and battle agree
+		Homes.Last().Helpers = Mobs.Num() - First;
 	}
+}
+
+bool AEidolonGameMode::PlaceMob(const Eidolon::Fighter& Unit, float Floor)
+{
+	const Eidolon::MobDef& Mob = Eidolon::Mob(Unit.Mob);
+	const bool bLow = Mob.Style == Eidolon::EStyle::Beast || FString(ANSI_TO_TCHAR(Mob.Model)) == TEXT("Curdle"); // a dog or a slime
+	FEidolonPost Post;
+	Post.At = FVector(Unit.X * 100.f, Unit.Y * 100.f, Floor + (bLow ? Mob.Stats.Radius * 100.f : 110.f));
+	Post.Yaw = FMath::RadiansToDegrees(Unit.Dir);
+	Post.bPiece = Unit.bDormant;
+	const FTransform Where(FRotator(0.f, Post.Yaw, 0.f), Post.At);
+	AEidolonBoss* Body = GetWorld()->SpawnActorDeferred<AEidolonBoss>(AEidolonBoss::StaticClass(), Where, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+	if (!Body) { UE_LOG(LogTemp, Error, TEXT("Eidolon: could not make a %s"), ANSI_TO_TCHAR(Mob.Id)); return false; }
+	Body->BecomeMob(Unit.Mob);
+	Body->FinishSpawning(Where);
+	if (Post.bPiece) Body->SetDormant(true);
+	Mobs.Add(Body);
+	Posts.Add(Post);
+	return true;
 }
 
 void AEidolonGameMode::SpawnMobs()
@@ -432,22 +463,7 @@ void AEidolonGameMode::SpawnMobs()
 		Plan.AddMob(Which, Spot.X, Spot.Y, FMath::DegreesToRadians(Spot.Yaw), Spot.Pack);
 		for (size_t u = First; u < Plan.Units.size(); ++u)
 		{
-			const Eidolon::Fighter& Unit = Plan.Units[u];
-			const FString Id = ANSI_TO_TCHAR(Eidolon::Mob(Unit.Mob).Id);
-			const float Half = Eidolon::Mob(Unit.Mob).Stats.Radius * 100.f;
-			const bool bLow = Eidolon::Mob(Unit.Mob).Style == Eidolon::EStyle::Beast || FString(ANSI_TO_TCHAR(Eidolon::Mob(Unit.Mob).Model)) == TEXT("Curdle"); // a dog or a slime
-			FEidolonPost Post;
-			Post.At = FVector(Spot.X * 100.f, Spot.Y * 100.f, Spot.Z * 100.f + (bLow ? Half : 110.f));
-			Post.Yaw = Spot.Yaw;
-			Post.bPiece = Unit.bDormant;
-			const FTransform Where(FRotator(0.f, Post.Yaw, 0.f), Post.At);
-			AEidolonBoss* Mob = GetWorld()->SpawnActorDeferred<AEidolonBoss>(AEidolonBoss::StaticClass(), Where, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
-			if (!Mob) { UE_LOG(LogTemp, Error, TEXT("Eidolon: could not make a %s"), *Id); Stations.Pop(); return; }
-			Mob->BecomeMob(Unit.Mob);
-			Mob->FinishSpawning(Where);
-			if (Post.bPiece) Mob->SetDormant(true);
-			Mobs.Add(Mob);
-			Posts.Add(Post);
+			if (!PlaceMob(Plan.Units[u], Spot.Z * 100.f)) { Stations.Pop(); return; }
 		}
 	}
 	for (const FString& Model : Lacking) UE_LOG(LogTemp, Warning, TEXT("Eidolon: %s has not been imported, so whoever wears it is not here"), *Model);
@@ -565,12 +581,13 @@ void AEidolonGameMode::StartBattle()
 	Battle.Reset(HeroStart.X / 100.f, HeroStart.Y / 100.f, FMath::DegreesToRadians(HeroYaw));
 	if (Warden) Battle.AddWarden(WardenStart.X / 100.f, WardenStart.Y / 100.f, FMath::DegreesToRadians(WardenYaw));
 	for (int32 i = 0; i < Guards.Num(); ++i) Battle.AddGuard(GuardStart.X / 100.f, GuardStart.Y * (i ? 1.f : -1.f) / 100.f, FMath::DegreesToRadians(WardenYaw), 1);
+	int32 Post = 0;
 	for (const FEidolonBossHome& Home : Homes)
 	{
-		const int32 Id = Battle.AddBoss(Home.Which, Home.At.X / 100.f, Home.At.Y / 100.f, FMath::DegreesToRadians(Home.Yaw));
+		const int32 Id = Battle.AddBoss(Home.Which, Home.At.X / 100.f, Home.At.Y / 100.f, FMath::DegreesToRadians(Home.Yaw), Home.Helpers > 0);
 		Battle.Units[Id].Z = Home.At.Z / 100.f;
+		for (size_t u = static_cast<size_t>(Id) + 1; u < Battle.Units.size() && Post < Posts.Num(); ++u) Battle.Units[u].Z = Posts[Post++].At.Z / 100.f;
 	}
-	int32 Post = 0;
 	for (int32 Station : Stations)
 	{
 		const Eidolon::MobSpot& Spot = Eidolon::Spot(Station);
@@ -582,8 +599,13 @@ void AEidolonGameMode::StartBattle()
 	Bodies.Add(Hero);
 	if (Warden) Bodies.Add(Warden);
 	for (AEidolonGuard* Guard : Guards) Bodies.Add(Guard);
-	for (AEidolonBoss* Boss : Bosses) Bodies.Add(Boss);
-	for (AEidolonBoss* Mob : Mobs) Bodies.Add(Mob);
+	int32 Placed = 0;
+	for (int32 i = 0; i < Bosses.Num(); ++i)
+	{
+		Bodies.Add(Bosses[i]);
+		for (int32 k = 0; k < Homes[i].Helpers; ++k) Bodies.Add(Mobs[Placed++]);
+	}
+	while (Placed < Mobs.Num()) Bodies.Add(Mobs[Placed++]);
 	FirstDummy = -1;
 	if (Career.Built[Eidolon::Loot::StationDummies] && Dummies.Num() > 0)
 	{
@@ -741,7 +763,7 @@ void AEidolonGameMode::Reward(int32 Index)
 {
 	const Eidolon::Fighter& One = Battle.Units[Index];
 	const AEidolonFighter* Body = BodyOf(Index);
-	// What breaks out of a slime carries nothing of its own, and the dead earn nothing.
+	// What breaks out of a slime or comes when called carries nothing of its own, and the dead earn nothing.
 	if (!Body || One.Parent >= 0 || !Battle.Units[0].bAlive) return;
 	const bool bBoss = Body == Warden || Bosses.Contains(Body);
 	Eidolon::Loot::Foe Killed;
@@ -1116,6 +1138,10 @@ void AEidolonGameMode::Happened(const Eidolon::Event& Event)
 		case Eidolon::EShape::Bolt:
 		case Eidolon::EShape::Mend: WindUp = "lift"; break;
 		case Eidolon::EShape::Raid: WindUp = "roar"; break;
+		case Eidolon::EShape::Call:
+			WindUp = "roar";
+			Announce(FString::Printf(TEXT("%s:   \"%s!\""), *From->Title, ANSI_TO_TCHAR(Event.Cast->Name)), 3.f, false);
+			break;
 		default: WindUp = bBrute ? "slam" : "overhead"; break;
 		}
 		From->SwingImpact = From == Warden || BossIndex != INDEX_NONE ? 0.9f : 0.5f;
@@ -1126,7 +1152,7 @@ void AEidolonGameMode::Happened(const Eidolon::Event& Event)
 	}
 	case Eidolon::EEvent::CastDone:
 		From->Anim.Strike();
-		if (Event.Cast && !Battle.Units[Event.Source].bAlly)
+		if (Event.Cast && Event.Cast->Kind() != Eidolon::EShape::Call && !Battle.Units[Event.Source].bAlly)
 		{
 			const ESchool School = Eidolon::Spells::SchoolOf(*Event.Cast);
 			const Eidolon::Fighter& Caster = Battle.Units[Event.Source];
@@ -1194,16 +1220,20 @@ void AEidolonGameMode::Happened(const Eidolon::Event& Event)
 		}
 		else if (From->IsHound()) Effects->Play(Eidolon::ESound::Bark, 0.7f);
 		break;
-	case Eidolon::EEvent::Spawn: // something has broken out of what was just killed
+	case Eidolon::EEvent::Spawn: // something has broken out of what was just killed, or has come when called
 		if (To)
 		{
 			const float Half = To->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
 			const FVector At(Event.X * 100.f, Event.Y * 100.f, From->GetActorLocation().Z - From->GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + Half + 5.f);
 			To->SetDormant(false);
 			To->ResetBody(At, From->GetActorRotation().Yaw);
+			if (Battle.Units[Event.Target].CallBelow > 0.f) { if (Air) Air->Puff(At - FVector(0.f, 0.f, Half), 110.f); break; }
 			Effects->Stage.Struck(ESchool::Filth, AEidolonEffects::At(At), AEidolonEffects::At(FVector::UpVector), 0.7f);
 			Effects->Play(Eidolon::ESound::Splat, 0.5f);
 		}
+		break;
+	case Eidolon::EEvent::Recall: // his master has gone back to where he waits
+		if (To) { To->HideWarning(); To->SetDormant(true); }
 		break;
 	case Eidolon::EEvent::Enrage:
 		Announce(From->Title + TEXT(" is enraged!"), 3.f, false);

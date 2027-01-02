@@ -46,6 +46,8 @@ static const MobDef GMobs[] = {
 	{"rosewright", "Gardener", "Rosewright", EStyle::One, {585.0f, 91.0f, 0.0f, 0.0f, 5.2f, 0.5f}, 12.0f, {&GBriarPatch, &GThornDart}, nullptr, 0},
 	{"handler", "Watchman", "Dog Handler", EStyle::One, {780.0f, 104.0f, 0.08f, 0.0f, 6.0f, 0.5f}, 0.0f, {&GCrackTheLead, nullptr}, nullptr, 0},
 	{"hound", "Hound", "Garden Hound", EStyle::Beast, {520.0f, 85.0f, 0.0f, 0.0f, 7.0f, 0.45f}, 0.0f, {nullptr, nullptr}, nullptr, 0},
+	{"loosehound", "Hound", "Loosed Hound", EStyle::Beast, {195.0f, 42.0f, 0.0f, 0.0f, 7.0f, 0.45f}, 0.0f, {nullptr, nullptr}, nullptr, 0}, // Brannoc calls these, and keeps the next at his side
+	{"kennelhound", "Hound", "Kennel Hound", EStyle::Beast, {520.0f, 50.0f, 0.0f, 0.0f, 7.0f, 0.45f}, 0.0f, {nullptr, nullptr}, nullptr, 0},
 	{"terrier", "Terrier", "Ratting Terrier", EStyle::Beast, {390.0f, 65.0f, 0.0f, 0.0f, 7.0f, 0.3f}, 0.0f, {nullptr, nullptr}, nullptr, 0},
 	{"mastiff", "Mastiff", "Library Mastiff", EStyle::Beast, {780.0f, 110.0f, 0.0f, 0.0f, 6.4f, 0.55f}, 0.0f, {&GBowlOver, nullptr}, nullptr, 0},
 	{"potboy", "Potboy", "Cellar Lad", EStyle::One, {585.0f, 91.0f, 0.04f, 0.0f, 6.2f, 0.45f}, 0.0f, {&GThrownCrock, nullptr}, nullptr, 0},

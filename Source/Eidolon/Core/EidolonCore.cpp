@@ -575,7 +575,7 @@ namespace Eidolon
 	}
 	int BossCount() { return static_cast<int>(sizeof(GBosses) / sizeof(GBosses[0])); }
 	const BossDef& Boss(int Index) { return GBosses[Index]; }
-	int Battle::AddBoss(int Which, float X, float Y, float Dir)
+	int Battle::AddBoss(int Which, float X, float Y, float Dir, bool bHelpers)
 	{
 		const BossDef& B = Boss(Which);
 		const int Id = AddFoe(B.Stats, B.Style, X, Y, Dir, B.Kit[0], B.Kit[1]);
@@ -583,6 +583,17 @@ namespace Eidolon
 		for (int i = 2; i < 4; ++i) if ((F.Kit[i] = B.Kit[i]) != nullptr) F.AbilityT[i] = F.Kit[i]->First;
 		F.EnrageAt = B.EnrageAt;
 		F.bBoss = true;
+		if (!bHelpers || !B.Help[0].Mob) return Id;
+		const int Pack = HelperPack + Which;
+		F.Pack = Pack;
+		int Beside = 0;
+		for (const Helpers& H : B.Help)
+			for (int i = 0; H.Mob && i < H.Count; ++i)
+			{
+				const float A = Dir + (Beside % 2 ? -1.2f : 1.2f), R = H.Below > 0 ? 0.f : 2.2f + 0.7f * static_cast<float>(Beside++ / 2);
+				Fighter& C = Units[static_cast<size_t>(AddMob(FindMob(H.Mob), X + std::cos(A) * R, Y + std::sin(A) * R, Dir, Pack))];
+				if (H.Below > 0) { C.bAlive = false; C.bDormant = true; C.Parent = Id; C.CallBelow = H.Below; }
+			}
 		return Id;
 	}
 	int MobCount() { return static_cast<int>(sizeof(GMobs) / sizeof(GMobs[0])); }
@@ -601,7 +612,7 @@ namespace Eidolon
 		{
 			Fighter& F = Units[static_cast<size_t>(Id)];
 			F.Mob = Which; F.Pack = Pack; F.Reach = M.Reach;
-			const float Seasoned = static_cast<float>(FoeLevel - 1); // talents tell most against a crowd
+			const float Seasoned = Pack >= HelperPack ? 0.f : static_cast<float>(FoeLevel - 1); // talents tell most against a crowd, but a boss makes up for that himself
 			F.Health = F.Stats.Health *= MobHealthScale * (1.f + 0.004f * Seasoned);
 			if (M.Stats.Power < 200.f) F.Stats.Power *= 1.f + 0.006f * Seasoned;
 			for (float& Left : F.AbilityT) Left *= 0.6f + Random.Next() * 0.8f; // two of a kind should not strike as one
@@ -635,6 +646,7 @@ namespace Eidolon
 		const EShape Kind = Done->Kind();
 		const float D = Dist(E, Units[static_cast<size_t>(Prey)]);
 		Emit(EEvent::CastDone, Index, Prey, 0, false, EAbility::Count, Done);
+		if (Kind == EShape::Call) { E.Cast = nullptr; Call(Index, Prey); return; }
 		if (Kind == EShape::Mend)
 		{
 			const int Patient = Hurt(Index);
@@ -850,17 +862,64 @@ namespace Eidolon
 	{
 		const Fighter& D = Units[static_cast<size_t>(Dead)];
 		int Pieces = 0, Out = 0;
-		for (const Fighter& U : Units) if (U.bDormant && U.Parent == Dead) ++Pieces;
+		for (const Fighter& U : Units) if (U.bDormant && U.Parent == Dead && U.CallBelow <= 0) ++Pieces;
 		for (size_t i = 0; Pieces > 0 && i < Units.size(); ++i)
 		{
 			Fighter& C = Units[i];
-			if (!C.bDormant || C.Parent != Dead) continue;
+			if (!C.bDormant || C.Parent != Dead || C.CallBelow > 0) continue;
 			const float A = D.Dir + 6.2831853f * (static_cast<float>(Out++) + 0.5f) / static_cast<float>(Pieces), R = D.Stats.Radius + C.Stats.Radius;
 			C.bDormant = false; C.bAlive = true; C.Health = C.Stats.Health; C.Z = D.Z;
 			C.X = D.X + std::cos(A) * R; C.Y = D.Y + std::sin(A) * R; C.HomeX = D.HomeX; C.HomeY = D.HomeY;
 			Emit(EEvent::Spawn, Dead, C.Id, 0, false, EAbility::Count, nullptr, C.X, C.Y);
 			Engage(C.Id, Killer);
 			C.SwingT = 1.2f;
+		}
+		// Those who were called have no fight in them without their master.
+		for (Fighter& C : Units)
+		{
+			if (!C.bAlive || C.Parent != Dead || C.CallBelow <= 0) continue;
+			StopCast(C.Id);
+			C.bAlive = false; C.Health = 0; C.BlowT = -1; C.WantX = C.WantY = 0;
+			Emit(EEvent::Death, Killer, C.Id);
+		}
+	}
+	/** The share of health at which the next of those Master can call should have come, or 0 if none is due. */
+	float Battle::Due(int Master) const
+	{
+		const Fighter& M = Units[static_cast<size_t>(Master)];
+		float Next = 0;
+		for (const Fighter& C : Units) if (C.bDormant && C.Parent == Master && M.Health <= M.Stats.Health * C.CallBelow) Next = std::max(Next, C.CallBelow);
+		return Next;
+	}
+	/** Everyone who is due comes running, from all round him. */
+	void Battle::Call(int Master, int Prey)
+	{
+		const Fighter& M = Units[static_cast<size_t>(Master)];
+		const float Now = Due(Master);
+		std::vector<int> Come;
+		for (const Fighter& C : Units) if (Now > 0 && C.bDormant && C.Parent == Master && C.CallBelow >= Now) Come.push_back(C.Id);
+		for (size_t i = 0; i < Come.size(); ++i)
+		{
+			Fighter& C = Units[static_cast<size_t>(Come[i])];
+			const float A = M.Dir + 6.2831853f * static_cast<float>(i) / static_cast<float>(Come.size()), Close = M.Stats.Radius + C.Stats.Radius + 0.1f;
+			C.Z = M.Z; C.Dir = M.Dir;
+			// Nearer to him if there is a wall in the way.
+			for (const float R : {3.5f, 2.f, Close}) { C.X = M.X + std::cos(A) * R; C.Y = M.Y + std::sin(A) * R; if (!CanSee || CanSee(M, C)) break; }
+			C.bDormant = false; C.bAlive = true; C.Health = C.Stats.Health; C.HomeX = M.HomeX; C.HomeY = M.HomeY;
+			Emit(EEvent::Spawn, Master, C.Id, 0, false, EAbility::Count, nullptr, C.X, C.Y);
+			Engage(C.Id, Prey);
+			C.SwingT = 0.8f;
+		}
+	}
+	/** He has given up the chase: whoever he called goes back to wait for the next time. */
+	void Battle::Recall(int Master)
+	{
+		for (Fighter& C : Units)
+		{
+			if (C.bDormant || C.Parent != Master || C.CallBelow <= 0) continue;
+			StopCast(C.Id);
+			C.bAlive = C.bEngaged = C.bReturning = false; C.bDormant = true; C.BlowT = -1; C.WantX = C.WantY = 0; C.BleedT = C.ExposedT = 0; C.Target = -1;
+			Emit(EEvent::Recall, Master, C.Id);
 		}
 	}
 	/** The enemy near Healer who is most in need, or -1 if all are well. */
@@ -1025,7 +1084,7 @@ namespace Eidolon
 		{
 			StopCast(Index); E.BlowT = -1;
 			if (std::hypot(E.HomeX - E.X, E.HomeY - E.Y) > 0.6f) { Walk(E.HomeX, E.HomeY); E.Health = std::min(E.Stats.Health, E.Health + E.Stats.Health * Dt * 0.4f); }
-			else { E.bEngaged = E.bReturning = false; E.Health = E.Stats.Health; E.BleedT = E.ExposedT = 0; E.Target = -1; }
+			else { E.bEngaged = E.bReturning = false; E.Health = E.Stats.Health; E.BleedT = E.ExposedT = 0; E.Target = -1; Recall(Index); }
 			return;
 		}
 		if (E.EnrageAt > 0 && !E.bEnraged && E.Health < E.Stats.Health * E.EnrageAt)
@@ -1058,6 +1117,7 @@ namespace Eidolon
 			{
 				if (!E.Kit[i] || E.AbilityT[i] > 0 || E.Health > E.Stats.Health * E.Kit[i]->Below) continue;
 				const EShape Kind = E.Kit[i]->Kind();
+				if (Kind == EShape::Call && Due(Index) <= 0) continue;
 				const int Patient = Kind == EShape::Mend ? Hurt(Index) : -1;
 				// What is thrown at a spot of floor, and most of what an ordinary enemy does, is meant for anyone in reach, whoever is holding his attention.
 				int Mark = Prey;
@@ -1066,7 +1126,7 @@ namespace Eidolon
 					int Near = 0; const float Far = Kind == EShape::Cone ? E.Kit[i]->Range * 0.8f : Kind == EShape::Blow ? 4.5f + E.Stats.Radius : 22.f;
 					for (const Fighter& U : Units) if (U.bAlly && U.bAlive && Dist(E, U) < Far && (!CanSee || CanSee(E, U)) && Random.Next() * static_cast<float>(++Near) < 1.f) Mark = U.Id;
 				}
-				if (Kind == EShape::Mend ? Patient < 0 : D > (Kind == EShape::Spot || Kind == EShape::Bolt || Kind == EShape::Raid ? 22.f : 4.5f + E.Stats.Radius)) continue;
+				if (Kind == EShape::Mend ? Patient < 0 : Kind != EShape::Call && D > (Kind == EShape::Spot || Kind == EShape::Bolt || Kind == EShape::Raid ? 22.f : 4.5f + E.Stats.Radius)) continue;
 				E.SpotX = Units[static_cast<size_t>(Mark)].X; E.SpotY = Units[static_cast<size_t>(Mark)].Y;
 				E.Cast = E.Kit[i]; E.CastT = 0; E.bRushed = false; E.CastTarget = Mark; E.CastDir = E.Dir = AngleTo(E, Units[static_cast<size_t>(Mark)]); E.AbilityT[i] = E.Cast->Every * (E.Mob >= 0 ? MobHurry : 1.f) * (0.92f + Random.Next() * 0.16f); E.NextAbility = Time + E.Cast->Cast + 2.f;
 				Emit(EEvent::CastStart, Index, Patient >= 0 ? Patient : Mark, 0, false, EAbility::Count, E.Cast);

@@ -787,6 +787,32 @@ static void Mobs()
 		Alive = 0; for (const Fighter& F : B.Units) Alive += !F.bAlly && F.bAlive;
 		Expect(Spawned == 8 && Alive == 0, "eight pieces come out, and every one can be killed");
 	}
+	{ // Brannoc has two hounds at his side, calls three more twice, and they fall with him or go back when he does
+		for (int Way = 0; Way < 3; ++Way) // he is worn down, killed outright, or led too far
+		{
+			Battle B; B.Reset(0, 0, 0); const int Master = B.AddBoss(2, 8, 0, 3.14f); const size_t M = static_cast<size_t>(Master);
+			const auto Up = [&B] { int N = 0; for (const Fighter& F : B.Units) N += F.Mob >= 0 && F.bAlive; return N; };
+			Expect(B.Units.size() == 1u + 1u + 8u && Up() == 2, "two hounds stand by him and six wait");
+			int Came = 0, Left = 0, Casts = 0, Fell = 0; bool bMaster = false;
+			B.OnEvent = [&](const Event& E) { Came += E.Type == EEvent::Spawn; Left += E.Type == EEvent::Recall; Casts += E.Type == EEvent::CastStart && E.Cast->Kind() == EShape::Call; if (E.Type == EEvent::Death && E.Target == Master) bMaster = true; else if (E.Type == EEvent::Death) Fell += bMaster; };
+			B.FoeDamageScale = 0; B.Step(1.f / 60); B.Units[0].bAuto = false;
+			const auto Wait = [&B, M](float For, float Share) { B.Units[M].Health = B.Units[M].Stats.Health * Share; for (int i = 0; i < static_cast<int>(For * 60); ++i) B.Step(1.f / 60); };
+			for (const Fighter& F : B.Units) Expect(F.bAlly || !F.bAlive || F.bEngaged, "wake him and you wake them");
+			Wait(12, 0.9f); Expect(Came == 0 && Casts == 0, "nobody is called before he is hurt");
+			if (Way != 1) { Wait(12, 0.6f); Expect(Came == 3 && Casts == 1 && Up() == 5, "three come at two thirds"); }
+			if (Way == 0) { Wait(12, 0.3f); Expect(Came == 6 && Casts == 2 && Up() == 8, "and three more at one third"); Wait(12, 0.2f); Expect(Casts == 2, "and then there are none left to call"); }
+			if (Way == 2)
+			{
+				B.Units[M].X = B.Units[M].HomeX + Battle::Leash + 1; B.Units[0].X = -200; B.Step(1.f / 60);
+				for (int i = 0; i < 60 * 20; ++i) { for (Fighter& F : B.Units) if (!F.bPlayer) { F.X += F.WantX * F.Stats.Speed / 60; F.Y += F.WantY * F.Stats.Speed / 60; } B.Step(1.f / 60); }
+				Expect(Left == 3 && Up() == 2 && B.Units[M].Health == B.Units[M].Stats.Health, "the called go back when he does");
+				continue;
+			}
+			B.Units[M].Health = 1; B.Units[0].X = B.Units[M].X - 2; B.Units[0].Y = B.Units[M].Y; B.Select(Master);
+			for (int i = 0; i < 60 * 20 && !bMaster; ++i) { B.Units[0].Rage = 100; B.Use(EAbility::Heroic); B.Step(1.f / 60); }
+			Expect(bMaster && Fell == (Way == 0 ? 6 : 0) && Came == (Way == 0 ? 6 : 0) && Up() == 2, "those he called fall with him, those he had not never come, and his own two fight on");
+		}
+	}
 	{ // a chaplain mends whoever is worst hurt, and can be stopped
 		Battle B; B.Reset(100, 0, 0); B.AddMob(FindMob("chaplain"), 0, 0, 0, 1); B.AddMob(FindMob("footman"), 1, 0, 0, 1);
 		B.Units[0].X = 8; B.FoeDamageScale = 0; B.Units[2].Health = B.Units[2].Stats.Health * 0.3f; B.Units[2].Stats.Speed = 0;

@@ -37,7 +37,7 @@ The paladin carries a war hammer and a wooden shield. He follows you, joins in o
 
 The bosses are described in `Core/Bosses.inl` and everyone else in `Core/Mobs.inl`. Where they stand comes from the browser game's maps: `node Art/Tools/packs.mjs` writes it into `Core/Packs.inl`.
 
-Enemies stand in packs (`Fighter::Pack`): fight one and you fight them all. None notices you through a wall. Archers, magisters and the like attack from a distance, so you have to close on them. A chaplain or herbalist mends whoever near them is worst hurt, unless Pummel stops it. A slime breaks into smaller ones when it dies. Everyone in the fight has a small health bar overhead; the bar at the top of the screen is for the one you have targeted.
+Enemies stand in packs (`Fighter::Pack`): fight one and you fight them all. None notices you through a wall. Archers, magisters and the like attack from a distance, so you have to close on them. A chaplain or herbalist mends whoever near them is worst hurt, unless Pummel stops it. A slime breaks into smaller ones when it dies. Houndmaster Brannoc has two hounds at his side and calls three more at two thirds of his health and again at one third; those he called fall when he does. Any boss can be given helpers this way (`Helpers` in `Core/Bosses.inl`, with an attack of the shape `Call`). Everyone in the fight has a small health bar overhead; the bar at the top of the screen is for the one you have targeted.
 
 Some who have no model of their own wear another's: the herbalist the housemaid's, the courtier, handler and duellist the watchman's, and so on, as `Core/Mobs.inl` says. The slimes are the Curdle made small and coloured.
 
